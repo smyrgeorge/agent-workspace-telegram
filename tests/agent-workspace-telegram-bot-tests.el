@@ -1,0 +1,640 @@
+;;; agent-workspace-telegram-bot-tests.el --- Tests for Agent workspace Telegram: bot  -*- lexical-binding: t; -*-
+
+;;; Commentary:
+
+;; agent-workspace-telegram-bot.el and agent-workspace-telegram-bot-http.el, on
+;; the stand-in Telegram (the test helper, its Bot API and keyring): setting the
+;; bot up (its token checked and kept, the pairing's code), only you heard, long
+;; polling (again at once, after a while when Telegram is out of reach, stopped
+;; on a refused token), sending (HTML, long text cut, a file, buttons and their
+;; presses (a popup), a reply traced to what it's about, an edit, answered
+;; elsewhere), the rate, forgetting it.  curl: its configuration on its stdin,
+;; the token on no command line.
+
+;;; Code:
+
+(require 'agent-workspace-telegram-test-helper)
+
+(defvar agent-workspace-telegram-bot-retries)
+(defvar agent-workspace-telegram-bot-rate)
+(defvar agent-workspace-telegram-bot-rate-window)
+(defvar agent-workspace-telegram-bot--code)
+(defvar agent-workspace-telegram-bot-qrencode-program)
+(defvar agent-workspace-telegram-bot-token-get-function)
+(defvar agent-workspace-telegram-bot-token-save-function)
+(defvar agent-workspace-telegram-bot-token-delete-function)
+(defvar agent-workspace-telegram-bot-token-read-function)
+(defvar auth-sources)
+(defvar auth-source-save-behavior)
+(defvar auth-source-netrc-use-gpg-tokens)
+
+(defun agent-workspace-telegram-test-bot--sent-texts ()
+  "The texts the bot sent, the oldest first."
+  (mapcar (lambda (params) (plist-get params :text)) (agent-workspace-telegram-test-bot-calls-of "sendMessage")))
+
+(defun agent-workspace-telegram-test-bot--wait-sent (n)
+  "Wait until the bot sent N messages."
+  (agent-workspace-telegram-test-wait (lambda () (>= (length (agent-workspace-telegram-test-bot-calls-of "sendMessage")) n))
+                       (format "%d messages sent" n)))
+
+;; ====== SETTING IT UP ======
+
+(ert-deftest agent-workspace-telegram-bot/set-up-and-paired ()
+  "The token checked (getMe), kept in the keyring under the bot's name; a
+code shown; polling; a wrong code nothing; the right one from you: paired,
+said, kept in its file (no secret), the window with its QR code closed."
+  (agent-workspace-telegram-test-with
+    (let ((code (agent-workspace-telegram-test-bot-setup-code)))
+      (should (equal (agent-workspace-telegram-test--keyring-get :host "api.telegram.org" :user "stand_in_emacs_bot")
+                     agent-workspace-telegram-test-bot-token))
+      (agent-workspace-telegram-test-wait #'agent-workspace-telegram-test-bot-polling-p "polling")
+      (should-not (agent-workspace-telegram-bot-paired-p))
+      (let ((inhibit-message t))
+        (agent-workspace-telegram-test-bot-message "/start 000000")
+        (agent-workspace-telegram-test-bot-handled))
+      (should-not (agent-workspace-telegram-bot-paired-p))
+      (let ((window (display-buffer "*Telegram bot*" '(display-buffer-pop-up-window))))
+        (should (window-live-p window))
+        (agent-workspace-telegram-test-bot-message (concat "/start " code))
+        (agent-workspace-telegram-test-wait #'agent-workspace-telegram-bot-paired-p "paired")
+        (should-not (window-live-p window)))
+      (should-not (get-buffer "*Telegram bot*"))
+      (should (equal (plist-get (agent-workspace-telegram-bot-pairing) :user-id) 4242))
+      (agent-workspace-telegram-test-bot--wait-sent 1)
+      (should (string-prefix-p "Paired" (car (agent-workspace-telegram-test-bot--sent-texts))))
+      (let ((file (with-temp-buffer (insert-file-contents agent-workspace-telegram-bot-file) (buffer-string))))
+        (should (string-search ":user-id 4242" file))
+        (should-not (string-search agent-workspace-telegram-test-bot-token file))))))
+
+(ert-deftest agent-workspace-telegram-bot/a-token-refused-or-malformed ()
+  (agent-workspace-telegram-test-with
+    (should-error (agent-workspace-telegram-bot-setup "not a token") :type 'user-error)
+    (push '("getMe" . (:ok nil :error_code 401 :description "Unauthorized")) agent-workspace-telegram-test-bot-replies)
+    (let (said)
+      (cl-letf (((symbol-function 'message) (lambda (format &rest args) (push (apply #'format format args) said))))
+        (agent-workspace-telegram-bot-setup agent-workspace-telegram-test-bot-token)
+        (agent-workspace-telegram-test-wait (lambda () said) "said"))
+      (should (string-search "refused" (car said))))
+    (should-not agent-workspace-telegram-test-keyring)))
+
+(ert-deftest agent-workspace-telegram-bot/pairing-by-a-link ()
+  "The pairing's code: 32 of a link's characters, the system's random, a new
+one each time; shown as the bot's link (a button opening it) and as the
+/start line; no QR code without qrencode."
+  (agent-workspace-telegram-test-with
+    (let ((code (agent-workspace-telegram-test-bot-setup-code))
+          (link nil))
+      (should (string-match-p "\\`[A-Za-z0-9_-]\\{32\\}\\'" code))
+      (with-current-buffer "*Telegram bot*"
+        (should (string-search (concat "/start " code) (buffer-string)))
+        (should-not (string-search "scan this" (buffer-string)))
+        (goto-char (point-min))
+        (search-forward "https://t.me/")
+        (let ((button (button-at (point))))
+          (should button)
+          (cl-letf (((symbol-function 'browse-url) (lambda (url &rest _) (setq link url))))
+            (button-activate button))))
+      (should (equal link (concat "https://t.me/stand_in_emacs_bot?start=" code)))
+      (agent-workspace-telegram-bot-stop)
+      (should-not (equal code (agent-workspace-telegram-test-bot-setup-code))))))
+
+(ert-deftest agent-workspace-telegram-bot/pairing-qr-code ()
+  "With qrencode: the link drawn as a QR code (text in a batch Emacs), the
+link on qrencode's stdin, never on its command line."
+  (agent-workspace-telegram-test-with
+    (let ((qrencode (agent-workspace-telegram-test-tmp-file "telegram/qrencode")))
+      (with-temp-file qrencode
+        (insert "#!/bin/sh\nprintf 'ARGS[%s] ' \"$*\"; printf 'IN<'; cat; printf '>\\n'\n"))
+      (set-file-modes qrencode #o755)
+      (let* ((agent-workspace-telegram-bot-qrencode-program qrencode)
+             (code (agent-workspace-telegram-test-bot-setup-code))
+             (text (with-current-buffer "*Telegram bot*" (buffer-string))))
+        (should (string-search "scan this" text))
+        (should (string-search (format "IN<https://t.me/stand_in_emacs_bot?start=%s>" code) text))
+        (should (string-match "ARGS\\[\\([^]]*\\)\\]" text))
+        (should-not (string-search code (match-string 1 text)))))))
+
+(ert-deftest agent-workspace-telegram-bot/wrong-pairing-codes-counted ()
+  "Wrong codes, from anyone, counted and said with who sent them; a bare
+/start not counted; at the fifth, the code dropped, said: the right one
+then pairs no one."
+  (agent-workspace-telegram-test-with
+    (let ((code (agent-workspace-telegram-test-bot-setup-code))
+          said warned)
+      (agent-workspace-telegram-test-wait #'agent-workspace-telegram-test-bot-polling-p "polling")
+      (cl-letf (((symbol-function 'message)
+                 (lambda (format &rest args) (push (apply #'format format args) said)))
+                ((symbol-function 'display-warning)
+                 (lambda (_type text &rest _) (push text warned))))
+        (dotimes (i 4)
+          (agent-workspace-telegram-test-bot-message (format "/start wrong%d" i) :from agent-workspace-telegram-test-stranger)
+          (agent-workspace-telegram-test-bot-handled))
+        (should (string-search "a wrong pairing code from stranger, id 6666 (4 of 5)" (car said)))
+        (agent-workspace-telegram-test-bot-message "/start" :from agent-workspace-telegram-test-stranger)
+        (agent-workspace-telegram-test-bot-handled)
+        (should (= (length (plist-get agent-workspace-telegram-bot--code :wrong)) 4))
+        (should-not warned)
+        (agent-workspace-telegram-test-bot-message "/start wrong-again")
+        (agent-workspace-telegram-test-bot-handled)
+        (should-not agent-workspace-telegram-bot--code)
+        (should (string-search "dropped after 5 wrong ones (from stranger, id 6666; me, id 4242)" (car warned)))
+        (agent-workspace-telegram-test-bot-message (concat "/start " code))
+        (agent-workspace-telegram-test-bot-handled))
+      (should-not (agent-workspace-telegram-bot-paired-p)))))
+
+(ert-deftest agent-workspace-telegram-bot/pairing-code-expired ()
+  "The right code after 10 minutes: not paired, said, the code dropped."
+  (agent-workspace-telegram-test-with
+    (let ((code (agent-workspace-telegram-test-bot-setup-code))
+          said)
+      (agent-workspace-telegram-test-wait #'agent-workspace-telegram-test-bot-polling-p "polling")
+      (plist-put agent-workspace-telegram-bot--code :until (time-subtract nil 1))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (format &rest args) (push (apply #'format format args) said))))
+        (agent-workspace-telegram-test-bot-message (concat "/start " code))
+        (agent-workspace-telegram-test-bot-handled))
+      (should-not (agent-workspace-telegram-bot-paired-p))
+      (should-not agent-workspace-telegram-bot--code)
+      (should (seq-some (lambda (line) (string-search "expired" line)) said)))))
+
+(ert-deftest agent-workspace-telegram-bot/only-you ()
+  "Someone else writing: ignored, kept, never answered."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (cl-letf (((symbol-function 'message) #'ignore))
+      (agent-workspace-telegram-test-bot-message "let me in" :from agent-workspace-telegram-test-stranger)
+      (agent-workspace-telegram-test-bot-handled))
+    (should-not (agent-workspace-telegram-test-bot-calls-of "sendMessage"))
+    (should (equal (plist-get (car agent-workspace-telegram-bot-ignored) :text) "let me in"))))
+
+(ert-deftest agent-workspace-telegram-bot/its-own-messages-nothing ()
+  "Its own messages coming back (with topics on, a topic made): nothing
+done, nothing kept, nothing said."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let (said)
+      (cl-letf (((symbol-function 'message) (lambda (&rest args) (push args said))))
+        (agent-workspace-telegram-test-bot-message nil :from agent-workspace-telegram-test-bot-me)
+        (agent-workspace-telegram-test-bot-handled))
+      (should-not said))
+    (should-not (agent-workspace-telegram-test-bot-calls-of "sendMessage"))
+    (should-not agent-workspace-telegram-bot-ignored)))
+
+;; ====== RECEIVING ======
+
+(ert-deftest agent-workspace-telegram-bot/polls-again-at-once ()
+  "Each answer, the next call at once, past the updates seen."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let ((update (agent-workspace-telegram-test-bot-message "/unknown")))
+      (agent-workspace-telegram-test-bot--wait-sent 1)
+      (agent-workspace-telegram-test-wait #'agent-workspace-telegram-test-bot-polling-p "polling again")
+      (should (equal (plist-get (car (last (agent-workspace-telegram-test-bot-calls-of "getUpdates"))) :offset)
+                     (1+ (plist-get update :update_id)))))))
+
+(ert-deftest agent-workspace-telegram-bot/out-of-reach-then-again ()
+  "No answer (the network down): again after a while; a refused token
+\(401): stopped, said, the token forgotten."
+  (agent-workspace-telegram-test-with
+    (let ((agent-workspace-telegram-bot-retries '(0.05)))
+      (push '("getUpdates" . network-error) agent-workspace-telegram-test-bot-replies)
+      (agent-workspace-telegram-test-bot-paired)
+      (should (>= (length (agent-workspace-telegram-test-bot-calls-of "getUpdates")) 2)))
+    (agent-workspace-telegram-bot-stop)
+    (push '("getUpdates" . (:ok nil :error_code 401 :description "Unauthorized")) agent-workspace-telegram-test-bot-replies)
+    (let (warned)
+      (cl-letf (((symbol-function 'display-warning) (lambda (_type text &rest _) (push text warned))))
+        (agent-workspace-telegram-bot-start)
+        (agent-workspace-telegram-test-wait (lambda () warned) "the warning"))
+      (should (string-search "agent-workspace-telegram-bot-setup" (car warned))))
+    (should-not (agent-workspace-telegram-bot-polling-p))
+    (should-not agent-workspace-telegram-bot--token)))
+
+(ert-deftest agent-workspace-telegram-bot/your-message-to-the-hook ()
+  "Your message to agent-workspace-telegram-bot-message-functions, with what the
+message it replies to is about; none takes it: how to answer, said."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let (got)
+      (add-hook 'agent-workspace-telegram-bot-message-functions
+                (lambda (message about) (push (list (plist-get message :text) about) got) (equal about 'q1)))
+      (unwind-protect
+          (progn
+            (agent-workspace-telegram-bot-send "What colour?" :about 'q1)
+            (agent-workspace-telegram-test-bot--wait-sent 1)
+            (let ((id (plist-get (agent-workspace-telegram-test-bot-last-sent) :message_id)))
+              (agent-workspace-telegram-test-bot-message "blue" :reply-to id)
+              (agent-workspace-telegram-test-wait (lambda () got) "the hook")
+              (should (equal (car got) '("blue" q1)))
+              (should (= (length (agent-workspace-telegram-test-bot-calls-of "sendMessage")) 1))
+              (agent-workspace-telegram-test-bot-message "hello")
+              (agent-workspace-telegram-test-bot--wait-sent 2)
+              (should (equal (car got) '("hello" nil)))
+              (should (string-search "Your agents are in their crews' groups" (car (last (agent-workspace-telegram-test-bot--sent-texts)))))))
+        (setq agent-workspace-telegram-bot-message-functions nil)))))
+
+(ert-deftest agent-workspace-telegram-bot/what-a-reply-nobody-takes-is-told ()
+  "Not a reply: where your agents are. A reply to a message from before
+Emacs started: said. A reply to one taking no answer: said."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (agent-workspace-telegram-test-bot-message "hello")
+    (agent-workspace-telegram-test-bot--wait-sent 1)
+    (should (string-search "write to one in its topic there" (car (last (agent-workspace-telegram-test-bot--sent-texts)))))
+    (agent-workspace-telegram-test-bot-message "and this?" :reply-to 999)
+    (agent-workspace-telegram-test-bot--wait-sent 2)
+    (should (string-search "before Emacs started" (car (last (agent-workspace-telegram-test-bot--sent-texts)))))
+    (agent-workspace-telegram-bot-send "The tests pass")
+    (agent-workspace-telegram-test-bot--wait-sent 3)
+    (agent-workspace-telegram-test-bot-message "great" :reply-to (plist-get (agent-workspace-telegram-test-bot-last-sent) :message_id))
+    (agent-workspace-telegram-test-bot--wait-sent 4)
+    (should (string-search "takes no answer" (car (last (agent-workspace-telegram-test-bot--sent-texts)))))))
+
+;; ====== SENDING ======
+
+(ert-deftest agent-workspace-telegram-bot/html ()
+  (should (equal (agent-workspace-telegram-bot-html "a < b & c > d") "a &lt; b &amp; c &gt; d"))
+  (should (equal (agent-workspace-telegram-bot-html "run `npm install` **now**") "run <code>npm install</code> <b>now</b>"))
+  (should (equal (agent-workspace-telegram-bot-html "```elisp\n(message \"<hi>\")\n```") "<pre>(message \"&lt;hi&gt;\")</pre>"))
+  (should (equal (agent-workspace-telegram-bot-html "Then:\n```\nmake\n```\nand **go**" "ada")
+                 "<b>ada</b>\nThen:\n<pre>make</pre>\nand <b>go</b>")))
+
+(ert-deftest agent-workspace-telegram-bot/html-a-table ()
+  "A table in aligned columns, a ─ line under its header, in <pre>: its
+cells' inline markup plain, \\| a |, a missing cell empty, the text around
+it as before."
+  (should (equal (agent-workspace-telegram-bot-html
+                  (concat "The **roles**:\n"
+                          "| Role | Labels |\n"
+                          "|------|--------|\n"
+                          "| builder | `build` |\n"
+                          "| reviewer | **review** |\n"
+                          "| x \\| y |\n"
+                          "Done.")
+                  "ada")
+                 (concat "<b>ada</b>\nThe <b>roles</b>:\n<pre>"
+                         "Role      Labels\n"
+                         "────────  ──────\n"
+                         "builder   build\n"
+                         "reviewer  review\n"
+                         "x | y"
+                         "</pre>\nDone.")))
+  ;; Not a table: no rule under it, or not as many cells as its header.
+  (should (equal (agent-workspace-telegram-bot-html "a | b\nc | d") "a | b\nc | d"))
+  (should (equal (agent-workspace-telegram-bot-html "a | b\n|---|") "a | b\n|---|")))
+
+(ert-deftest agent-workspace-telegram-bot/html-a-table-right-aligned-escaped-after ()
+  "A column the rule right-aligns (---:) right-aligned, :---: centred;
+widths by the text as typed, escaped after."
+  (should (equal (agent-workspace-telegram-bot-html
+                  "| Test | Time | Runs |\n|:--|--:|:-:|\n| a<b | 1.2s | 1 |\n| c&d | 10s | 100 |")
+                 (concat "<pre>"
+                         "Test  Time  Runs\n"
+                         "────  ────  ────\n"
+                         "a&lt;b   1.2s   1\n"
+                         "c&amp;d    10s  100"
+                         "</pre>"))))
+
+(ert-deftest agent-workspace-telegram-bot/html-a-table-wide-characters ()
+  "Wide characters and emoji line up: widths by `string-width'."
+  (should (equal (agent-workspace-telegram-bot-html "| Country | Code |\n|---|---|\n| 日本 | ja |\n| 🙂 | ok |\n| Italy | it |")
+                 (concat "<pre>"
+                         "Country  Code\n"
+                         "───────  ────\n"
+                         "日本     ja\n"
+                         "🙂       ok\n"
+                         "Italy    it"
+                         "</pre>"))))
+
+(ert-deftest agent-workspace-telegram-bot/html-headings ()
+  "A heading's text in bold, its #s gone, its inline markup plain; a
+#hashtag, or # in a line, as typed."
+  (should (equal (agent-workspace-telegram-bot-html "## The **plan**\nFirst `x`, issue #12\n#hashtag\n### Done ###\n####### seven")
+                 "<b>The plan</b>\nFirst <code>x</code>, issue #12\n#hashtag\n<b>Done</b>\n####### seven"))
+  (should (equal (agent-workspace-telegram-bot-html "# A < B") "<b>A &lt; B</b>")))
+
+(ert-deftest agent-workspace-telegram-bot/html-code-blocks-untouched ()
+  "In a code block nothing's converted: a table, a heading, `code` as
+typed. After it, mid-line, no heading."
+  (should (equal (agent-workspace-telegram-bot-html "```\n| a | b |\n|---|---|\n# not a heading\n`x`\n```")
+                 "<pre>| a | b |\n|---|---|\n# not a heading\n`x`</pre>"))
+  (should (equal (agent-workspace-telegram-bot-html "```(+ 1 2)``` # no\n# yes")
+                 "<pre>(+ 1 2)</pre> # no\n<b>yes</b>")))
+
+(ert-deftest agent-workspace-telegram-bot/sends-to-you ()
+  "To your chat, as HTML, no link preview; a long text in pieces."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (agent-workspace-telegram-bot-send "Tests **pass**")
+    (agent-workspace-telegram-test-bot--wait-sent 1)
+    (let ((params (car (agent-workspace-telegram-test-bot-calls-of "sendMessage"))))
+      (should (equal (plist-get params :chat_id) 4242))
+      (should (equal (plist-get params :parse_mode) "HTML"))
+      (should (equal (plist-get params :text) "Tests <b>pass</b>")))
+    (agent-workspace-telegram-bot-send (mapconcat (lambda (n) (format "line %d of a long log" n)) (number-sequence 1 500) "\n"))
+    (agent-workspace-telegram-test-bot--wait-sent 4)
+    (should (seq-every-p (lambda (text) (<= (length text) 4096)) (agent-workspace-telegram-test-bot--sent-texts)))))
+
+(ert-deftest agent-workspace-telegram-bot/a-table-across-two-messages ()
+  "A table too long for one message: cut between two, each piece in <pre>,
+its columns the same in both (as the whole table's), its rows whole."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let* ((table (string-join (append '("| Name | Value |" "|---|---:|" "| A much longer name than the others | 0 |")
+                                       (mapcar (lambda (n) (format "| item %d | %d |" n n)) (number-sequence 1 150)))
+                               "\n"))
+           (whole (agent-workspace-telegram-bot-html table)))
+      (should (> (length whole) 4500))
+      (agent-workspace-telegram-bot-send table)
+      (agent-workspace-telegram-test-bot--wait-sent 2)
+      (let ((texts (agent-workspace-telegram-test-bot--sent-texts)))
+        (should (= (length texts) 2))
+        (should (seq-every-p (lambda (text) (string-match-p "\\`<pre>[^<]+</pre>\\'" text)) texts))
+        (should (equal (car (last (split-string (substring (cadr texts) 5 -6) "\n")))
+                       (format "%-34s  %5s" "item 150" "150")))
+        (should (equal (mapconcat (lambda (text) (substring text 5 -6)) texts "\n")
+                       (substring whole 5 -6)))))))
+
+(ert-deftest agent-workspace-telegram-bot/a-file-or-a-photo ()
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let ((log (agent-workspace-telegram-test-file "telegram/build.log" "error\n")))
+      (agent-workspace-telegram-bot-send "The build's log" :file log)
+      (agent-workspace-telegram-bot-send "What I see" :photo log)
+      (agent-workspace-telegram-test-wait (lambda () (and (agent-workspace-telegram-test-bot-calls-of "sendDocument") (agent-workspace-telegram-test-bot-calls-of "sendPhoto")))
+                           "both sent")
+      (let ((document (car (agent-workspace-telegram-test-bot-calls-of "sendDocument"))))
+        (should (equal (plist-get document :document) (list :file log)))
+        (should (equal (plist-get document :caption) "The build's log"))))))
+
+(ert-deftest agent-workspace-telegram-bot/buttons-and-their-presses ()
+  "Buttons under the last piece; a press: acknowledged, the callback gets
+its value and what the message is about. A press on a message from before
+Emacs started: said, its buttons gone."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let (pressed)
+      (agent-workspace-telegram-bot-send "Run npm install?" :about 'perm
+                             :buttons '((("Allow" . allow) ("Reject" . reject)))
+                             :callback (lambda (value about) (push (list value about) pressed)))
+      (agent-workspace-telegram-test-bot--wait-sent 1)
+      (let* ((sent (agent-workspace-telegram-test-bot-last-sent))
+             (row (car (plist-get (plist-get sent :reply_markup) :inline_keyboard))))
+        (should (equal (mapcar (lambda (b) (plist-get b :text)) row) '("Allow" "Reject")))
+        (agent-workspace-telegram-test-bot-press (plist-get (nth 1 row) :callback_data) (plist-get sent :message_id))
+        (agent-workspace-telegram-test-wait (lambda () pressed) "the press")
+        (should (equal pressed '((reject perm))))
+        (should (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery"))
+        ;; An old message's button.
+        (agent-workspace-telegram-test-bot-press "999:0" 12345)
+        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-of "editMessageReplyMarkup")) "buttons gone")
+        (should (string-search "before Emacs started"
+                               (plist-get (car (last (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery"))) :text)))))))
+
+(ert-deftest agent-workspace-telegram-bot/buttons-fit-a-phone ()
+  "As many buttons a row as a phone shows uncut, by the widest: three when
+each fits 7 columns, two when 14, else one. A label too long for a row
+of its own cut to fit, \"…\" at its end; cut alike another, numbered by
+its place first, so each still tells its option apart."
+  (should (= (agent-workspace-telegram-bot-per-row '("Allow" "Reject" "pbk.237")) 3))
+  (should (= (agent-workspace-telegram-bot-per-row '("Allow" "Reject (C-c C-c)")) 1))
+  (should (= (agent-workspace-telegram-bot-per-row '("Yes (y)" "No (C-c C-c)")) 2))
+  (should (= (agent-workspace-telegram-bot-per-row '("Yes, and don't ask again for git log commands (!)")) 1))
+  (should (= (agent-workspace-telegram-bot-per-row nil) 3))
+  (should (equal (agent-workspace-telegram-bot-short-labels '("Yes (y)" "No (C-c C-c)" "Yes, and don't ask again for git log commands (!)"))
+                 '("Yes (y)" "No (C-c C-c)" "Yes, and don't ask again for…")))
+  ;; Alike once cut: numbered.
+  (let ((shorts (agent-workspace-telegram-bot-short-labels
+                 '("Yes" "Yes, and always allow access to src/ from this project"
+                   "Yes, and always allow access to docs/ from this project"))))
+    (should (equal shorts '("Yes" "2. Yes, and always allow acce…" "3. Yes, and always allow acce…")))
+    (dolist (short shorts)
+      (should (<= (string-width short) (alist-get 1 agent-workspace-telegram-test-phone))))))
+
+(ert-deftest agent-workspace-telegram-bot/a-button-s-popup ()
+  "A button of `agent-workspace-telegram-bot-button-functions' answered with a
+popup \(`agent-workspace-telegram-bot-popup'): what the bot says meanwhile shown
+there, cut to 200 characters, nothing sent; nothing said, no text. Without one:
+no popup, what it says sent where it was pressed."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let ((agent-workspace-telegram-bot-button-functions
+           (list (lambda (data _chat _id)
+                   (pcase data
+                     ("pop:two" (agent-workspace-telegram-bot-popup (lambda () (agent-workspace-telegram-bot-say "Done.") (agent-workspace-telegram-bot-say "Also this."))))
+                     ("pop:long" (agent-workspace-telegram-bot-popup (lambda () (agent-workspace-telegram-bot-say (make-string 250 ?x)))))
+                     ("pop:none" (agent-workspace-telegram-bot-popup #'ignore))
+                     ("say" (agent-workspace-telegram-bot-say "Said.") t)))))
+          (popup (lambda (data)
+                   (agent-workspace-telegram-test-bot-press data 12345)
+                   (let* ((id (format "cb%d" agent-workspace-telegram-test-bot--update-id))
+                          (answer (lambda () (seq-find (lambda (params) (equal (plist-get params :callback_query_id) id))
+                                                       (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery")))))
+                     (agent-workspace-telegram-test-wait answer "the press answered")
+                     (funcall answer)))))
+      (should (equal (funcall popup "pop:two") (list :callback_query_id (format "cb%d" agent-workspace-telegram-test-bot--update-id)
+                                                     :text "Done. Also this.")))
+      (let ((text (plist-get (funcall popup "pop:long") :text)))
+        (should (= (length text) 200))
+        (should (string-suffix-p "x…" text)))
+      (should-not (plist-member (funcall popup "pop:none") :text))
+      (agent-workspace-telegram-test-settle 0.1)
+      (should-not (agent-workspace-telegram-test-bot-calls-of "sendMessage"))
+      (should-not (plist-member (funcall popup "say") :text))
+      (agent-workspace-telegram-test-wait (lambda () (member "Said." (agent-workspace-telegram-test-bot--sent-texts))) "said where pressed"))))
+
+(ert-deftest agent-workspace-telegram-bot/edited-and-answered-elsewhere ()
+  "An edit: the message's text changed, its buttons gone; answered in
+Emacs: said under its text. Asked before its id came: done once it did."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let ((handle (agent-workspace-telegram-bot-send "Allow?" :buttons '(("Yes")))))
+      (agent-workspace-telegram-bot-answered handle "answered in Emacs")
+      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-of "editMessageText")) "the edit")
+      (let ((edit (car (agent-workspace-telegram-test-bot-calls-of "editMessageText"))))
+        (should (equal (plist-get edit :message_id) (plist-get (agent-workspace-telegram-test-bot-last-sent) :message_id)))
+        (should (equal (plist-get edit :text) "Allow?\n\n— answered in Emacs"))
+        (should-not (plist-get edit :reply_markup))))))
+
+(ert-deftest agent-workspace-telegram-bot/sent-again-as-last-edited ()
+  "Its buttons changed by an edit: sent again (/status) with those, a
+press on them as on the first."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let* (pressed
+           (handle (agent-workspace-telegram-bot-send "Which?" :buttons '((("main" . main)) (("next" . next)))
+                                          :callback (lambda (value _about) (push value pressed)))))
+      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-bot-message-id handle)) "its id")
+      (agent-workspace-telegram-bot-edit handle "Which? main" :buttons '((("✓ main" . main)) (("next" . next))))
+      (agent-workspace-telegram-bot-resend handle)
+      (agent-workspace-telegram-test-bot--wait-sent 2)
+      (let* ((sent (agent-workspace-telegram-test-bot-last-sent))
+             (buttons (apply #'append (plist-get (plist-get sent :reply_markup) :inline_keyboard))))
+        (should (equal (plist-get sent :text) "Which? main"))
+        (should (equal (mapcar (lambda (b) (plist-get b :text)) buttons) '("✓ main" "next")))
+        (agent-workspace-telegram-test-bot-press (plist-get (nth 1 buttons) :callback_data) (plist-get sent :message_id))
+        (agent-workspace-telegram-test-wait (lambda () pressed) "the press")
+        (should (equal pressed '(next)))))))
+
+(ert-deftest agent-workspace-telegram-bot/not-set-up ()
+  (agent-workspace-telegram-test-with
+    (should-error (agent-workspace-telegram-bot-send "Hi") :type 'user-error)))
+
+;; ====== THE RATE ======
+
+(ert-deftest agent-workspace-telegram-bot/the-rate ()
+  "At most agent-workspace-telegram-bot-rate in its window: the rest wait their
+turn; Telegram's 429: again after its retry_after."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let ((agent-workspace-telegram-bot-rate 2) (agent-workspace-telegram-bot-rate-window 0.3))
+      (dotimes (n 3) (agent-workspace-telegram-bot-send (format "message %d" n)))
+      (agent-workspace-telegram-test-settle 0.1)
+      (should (= (length (agent-workspace-telegram-test-bot-calls-of "sendMessage")) 2))
+      (agent-workspace-telegram-test-bot--wait-sent 3))
+    (push '("sendMessage" . (:ok nil :error_code 429 :description "Too Many Requests" :parameters (:retry_after 0)))
+          agent-workspace-telegram-test-bot-replies)
+    (agent-workspace-telegram-bot-send "again")
+    ;; The call refused (429), then the same again.
+    (agent-workspace-telegram-test-wait (lambda () (= (length (seq-filter (lambda (text) (equal text "again"))
+                                                          (agent-workspace-telegram-test-bot--sent-texts)))
+                                       2))
+                         "sent again after its 429")))
+
+;; ====== FORGETTING IT ======
+
+(ert-deftest agent-workspace-telegram-bot/forgotten ()
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+              ((symbol-function 'message) #'ignore))
+      (agent-workspace-telegram-bot-forget))
+    (should-not (agent-workspace-telegram-bot-polling-p))
+    (should-not (agent-workspace-telegram-test--keyring-get :host "api.telegram.org" :user "stand_in_emacs_bot"))
+    (should-not (file-exists-p agent-workspace-telegram-bot-file))
+    (should-not (agent-workspace-telegram-bot-paired-p))))
+
+(ert-deftest agent-workspace-telegram-bot/its-token-kept-where-its-options-say ()
+  "This config keeps the token in its keyring, asked for as the keyring
+asks; other functions given, the bot asks, keeps, reads and deletes it
+through them alone, the keyring untouched."
+  (agent-workspace-telegram-test-with
+    (let* ((kept nil)
+           (asked nil)
+           (agent-workspace-telegram-bot-token-get-function
+            (cl-function (lambda (&key host user) (cdr (assoc (list host user) kept)))))
+           (agent-workspace-telegram-bot-token-save-function
+            (cl-function (lambda (&key host user secret) (push (cons (list host user) secret) kept) t)))
+           (agent-workspace-telegram-bot-token-delete-function
+            (cl-function (lambda (&key host user) (setq kept (assoc-delete-all (list host user) kept)))))
+           (agent-workspace-telegram-bot-token-read-function
+            (lambda (prompt confirm) (push (list prompt confirm) asked) agent-workspace-telegram-test-bot-token)))
+      (should (equal (eval (cadr (interactive-form #'agent-workspace-telegram-bot-setup)) t) (list agent-workspace-telegram-test-bot-token)))
+      (should (string-prefix-p "Your bot's token" (car (car asked))))
+      (agent-workspace-telegram-test-bot-setup-code)
+      (should (equal kept (list (cons '("api.telegram.org" "stand_in_emacs_bot") agent-workspace-telegram-test-bot-token))))
+      (should-not agent-workspace-telegram-test-keyring)
+      (setq agent-workspace-telegram-bot--token nil)
+      (should (equal (agent-workspace-telegram-bot--token-get) agent-workspace-telegram-test-bot-token))
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+                ((symbol-function 'message) #'ignore))
+        (agent-workspace-telegram-bot-forget))
+      (should-not kept))))
+
+(ert-deftest agent-workspace-telegram-bot/its-token-in-auth-source-by-default ()
+  "agent-workspace-telegram-bot.el's own keeping (its options' defaults):
+auth-source, the token saved in a file of `auth-sources' (port 443), read from
+it; one kept already stays, said; deleting it, which a file can't, said."
+  (require 'auth-source)
+  (let* ((file (make-temp-file (agent-workspace-telegram-test-tmp-file "telegram/authinfo-")))
+         (auth-sources (list file))
+         (auth-source-save-behavior t)
+         (auth-source-netrc-use-gpg-tokens 'never)
+         (inhibit-message t)
+         (warned nil))
+    (cl-letf (((symbol-function 'display-warning) (lambda (_type text &rest _) (push text warned))))
+      (should (agent-workspace-telegram-bot-auth-source-save :host "api.telegram.org" :user "my_bot" :secret "123:abc"))
+      (should (string-search "machine api.telegram.org login my_bot port 443 password 123:abc"
+                             (with-temp-buffer (insert-file-contents file) (buffer-string))))
+      (should (equal (agent-workspace-telegram-bot-auth-source-get :host "api.telegram.org" :user "my_bot") "123:abc"))
+      (should-not (agent-workspace-telegram-bot-auth-source-get :host "api.telegram.org" :user "other_bot"))
+      (should-error (agent-workspace-telegram-bot-auth-source-save :host "api.telegram.org" :user "my_bot" :secret "456:def")
+                    :type 'user-error)
+      (should (equal (agent-workspace-telegram-bot-auth-source-get :host "api.telegram.org" :user "my_bot") "123:abc"))
+      (should-not warned)
+      (should-not (agent-workspace-telegram-bot-auth-source-delete :host "api.telegram.org" :user "my_bot"))
+      (should (string-search file (car warned))))))
+
+(ert-deftest agent-workspace-telegram-bot/its-token-never-saved-in-macos-keychain ()
+  "auth-source can't write macOS's Keychain (its create is a TODO calling
+`debug'): left out of `auth-sources' when saving; none left that can
+write, not kept, said."
+  (require 'auth-source)
+  (let ((auth-sources '(macos-keychain-internet macos-keychain-generic "~/no-such-authinfo"))
+        (created nil))
+    (cl-letf (((symbol-function 'auth-source-search)
+               (lambda (&rest spec)
+                 (when (plist-get spec :create)
+                   (push auth-sources created))
+                 nil)))
+      (should-error (agent-workspace-telegram-bot-auth-source-save :host "api.telegram.org" :user "my_bot" :secret "123:abc")
+                    :type 'user-error))
+    (should (equal created '(("~/no-such-authinfo"))))))
+
+(ert-deftest agent-workspace-telegram-bot/started-once-idle-if-set-up ()
+  "As the mode starts it: once Emacs is idle, if the bot is set up and
+paired."
+  (agent-workspace-telegram-test-with
+    (let ((timer-idle-list nil))
+      (agent-workspace-telegram-bot-start-idle)
+      (timer-event-handler (car timer-idle-list))
+      (should-not (agent-workspace-telegram-bot-polling-p))
+      (agent-workspace-telegram-test-bot-paired)
+      (agent-workspace-telegram-bot-stop)
+      (agent-workspace-telegram-bot-start-idle)
+      (timer-event-handler (car timer-idle-list))
+      (should (agent-workspace-telegram-bot-polling-p)))))
+
+;; ====== CURL ======
+
+(ert-deftest agent-workspace-telegram-bot/curl-reads-its-configuration-on-stdin ()
+  "curl's command line: -K - alone (the token never there); its stdin: the
+URL with the token, the body as JSON; its answer parsed; no answer: nil.
+The token in nothing said."
+  (let* ((dir (file-name-as-directory (make-temp-file (agent-workspace-telegram-test-tmp-file "telegram/curl-") t)))
+         (curl (expand-file-name "curl" dir))
+         (agent-workspace-telegram-bot-curl-program curl)
+         (agent-workspace-telegram-bot--token "123:SECRET-TOKEN"))
+    (with-temp-file curl
+      (insert "#!/bin/sh\n"
+              "echo \"$*\" > \"$(dirname \"$0\")/args\"\n"
+              "cat > \"$(dirname \"$0\")/config\"\n"
+              "printf '{\"ok\":true,\"result\":{\"message_id\":7,\"text\":\"hi\"}}'\n"))
+    (set-file-modes curl #o755)
+    (let (answer)
+      (agent-workspace-telegram-bot--curl "sendMessage" '(:chat_id 4242 :text "He said \"hi\"") (lambda (a) (setq answer (or a :none))))
+      (agent-workspace-telegram-test-wait (lambda () answer) "curl's answer")
+      (should (equal answer '(:ok t :result (:message_id 7 :text "hi")))))
+    (let ((args (with-temp-buffer (insert-file-contents (expand-file-name "args" dir)) (buffer-string)))
+          (config (with-temp-buffer (insert-file-contents (expand-file-name "config" dir)) (buffer-string))))
+      (should (equal (string-trim args) "-K -"))
+      (should (string-search "url = \"https://api.telegram.org/bot123:SECRET-TOKEN/sendMessage\"" config))
+      (should (string-search "data-binary = \"{\\\"chat_id\\\":4242,\\\"text\\\":\\\"He said \\\\\\\"hi\\\\\\\"\\\"}\"" config)))
+    ;; Failing: no answer.
+    (with-temp-file curl (insert "#!/bin/sh\ncat >/dev/null\nexit 6\n"))
+    (let (answer (done nil))
+      (agent-workspace-telegram-bot--curl "getMe" nil (lambda (a) (setq answer a done t)))
+      (agent-workspace-telegram-test-wait (lambda () done) "curl failing")
+      (should-not answer))
+    (should (equal (agent-workspace-telegram-bot-redact "bot123:SECRET-TOKEN/getMe failed") "bot[redacted]/getMe failed"))))
+
+(ert-deftest agent-workspace-telegram-bot/curl-multipart-for-a-file ()
+  "A file: multipart, the file by its path, the other fields as strings."
+  (let ((agent-workspace-telegram-bot--token "1:T"))
+    (let ((config (agent-workspace-telegram-bot--curl-config "sendDocument" '(:chat_id 4242 :document (:file "/tmp/a.log") :caption "@everyone look") 20)))
+      (should (string-search "form = \"document=@/tmp/a.log\"" config))
+      (should (string-search "form-string = \"caption=@everyone look\"" config))
+      (should (string-search "form-string = \"chat_id=4242\"" config))
+      (should-not (string-search "data-binary" config)))))
+
+;;; agent-workspace-telegram-bot-tests.el ends here

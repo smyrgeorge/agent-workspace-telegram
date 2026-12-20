@@ -1,0 +1,222 @@
+;;; agent-workspace-telegram-crew-requests.el --- The Requests topic in a crew's group  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Yorgos S.
+
+;; Author: Yorgos S.  <https://github.com/smyrgeorge>
+;; Assisted-by: Claude:claude-opus-5-5
+;; URL: https://github.com/smyrgeorge/agent-workspace-telegram
+
+;; This file is not part of GNU Emacs.
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; The Requests topic in a crew's group (agent-workspace-telegram.el, THE
+;; REQUESTS TOPIC): what the crew's agents ask of you when they've no thread
+;; open to ask in.  Loaded by agent-workspace-telegram-parts.el, after
+;; agent-workspace-telegram-crew-listing.el (the topic's) and
+;; agent-workspace-telegram-crew-board.el (the agents' colours).
+;;
+;; In a linked group (agent-workspace-telegram-groups.el), a topic named
+;; Requests, its icon ❓: a listing topic without items
+;; (agent-workspace-telegram-crew-listing.el: kept with the link, given its
+;; icon, closed with the crew, reopened when it's back), made as the group is
+;; linked, as an agent joins (the crew back: reopened) and as the bot starts.
+;; Deleted in Telegram (a request there refused, sent to General instead): made
+;; again.
+;;
+;; A REQUEST: what an agent asks of you, of a kind
+;; (`agent-workspace-telegram-crew-request-kinds'): a raised hand (a permission,
+;; a question, a decision: agent-workspace-telegram-crews.el), here when its
+;; agent has no thread open (`agent-workspace-telegram-crew-thread-open-p'), or
+;; Telegram refused it a topic.  Its message: the agent's colour, name and role,
+;; its issue, then its kind's mark and what it asks, its options as buttons; a
+;; reply to it in your own words answers it, as in the agent's topic.  Each kept
+;; while it waits, by its message's handle
+;; (`agent-workspace-telegram-crew-requests--waiting').
+;;
+;; ANSWERED (here, in Emacs, or by the agent going on): its message edited to
+;; say what was chosen and by whom, its buttons gone, so the topic shows what
+;; still waits at a glance.  The crew closing: each still waiting says so, its
+;; buttons gone, then the topic closes.
+;;
+;; The topic off (`agent-workspace-telegram-crew-requests' nil) or refused by
+;; Telegram: a request goes to the group's General, labelled with its agent.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'seq)
+(require 'subr-x)
+(require 'agent-workspace-telegram-crew-room)
+
+(declare-function agent-workspace-crews "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core")
+(declare-function agent-workspace-agent-role "agent-workspace-core")
+(declare-function agent-workspace-agent-colour "agent-workspace-core")
+(declare-function agent-workspace-agent-project "agent-workspace-core")
+(declare-function agent-workspace-agent-issue "agent-workspace-core")
+(declare-function agent-workspace-agent-issue-title "agent-workspace-core")
+
+(defvar agent-workspace-telegram-crew-request-kinds
+  '((hand :mark "✋"))
+  "The kinds of request an agent makes of you:
+\(KIND :mark MARK)..., MARK what starts what it asks in the Requests topic.
+`hand': its raised hand (a permission, a question, a decision:
+agent-workspace-telegram-crews.el).")
+
+(defvar agent-workspace-telegram-crew-requests--waiting (make-hash-table)
+  "The requests sent that still wait for you:
+their message's handle (the bot's) → (:kind KIND :project PROJECT :agent NAME
+:body TEXT), TEXT their message above how to answer it.")
+
+(agent-workspace-telegram-crew-listing-define
+ 'requests
+ :title "Requests"
+ :icon "5377316857231450742"            ; ❓
+ :prop :requests
+ :on (lambda () agent-workspace-telegram-crew-requests)
+ :handles #'ignore)
+
+;; WHERE
+(defun agent-workspace-telegram-crew-requests-where (agent then)
+  "Where a request of AGENT's goes, to THEN as the bot's sending takes it.
+Its arguments, `agent-workspace-telegram-bot-send''s: its crew's Requests topic,
+\(:chat CHAT :thread THREAD :request t); the topic off or refused by Telegram,
+the group's General, labelled with AGENT.  Its crew not linked: nothing."
+  (let* ((project (agent-workspace-agent-project agent))
+         (general (lambda (chat)
+                    (funcall then (list :chat chat :thread nil :label (agent-workspace-telegram--agent-name agent))))))
+    (cond ((not (agent-workspace-telegram-group project)))
+          ((agent-workspace-telegram-crew-listing-on-p 'requests)
+           (agent-workspace-telegram-crew-listing-topic 'requests project
+                                            (lambda (chat thread)
+                                              (cond (thread (funcall then (list :chat chat :thread thread :request t)))
+                                                    (chat (funcall general chat))))))
+          (t (funcall general (agent-workspace-telegram-group project))))))
+
+;; A REQUEST
+(defun agent-workspace-telegram-crew-request-text (kind agent text)
+  "A request of KIND from AGENT asking TEXT, as the Requests topic shows it.
+In Markdown: AGENT's colour, name and role, its issue and its title,
+then KIND's mark and TEXT."
+  (let ((issue (agent-workspace-agent-issue agent))
+        (title (agent-workspace-agent-issue-title agent))
+        (mark (plist-get (alist-get kind agent-workspace-telegram-crew-request-kinds) :mark)))
+    (concat (or (cdr (assoc (agent-workspace-agent-colour agent) agent-workspace-telegram-crew-board--colours)) "⚪")
+            (format " **%s** · %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent))
+            (if issue
+                (format "\n📋 %s%s" issue (if (and title (not (string-empty-p title))) (concat " " title) ""))
+              "")
+            "\n\n" (if mark (concat mark " ") "") text)))
+
+(cl-defun agent-workspace-telegram-crew-request-send (kind agent text where &key hint buttons callback still about)
+  "Ask you a request of KIND from AGENT, TEXT what it asks.
+WHERE its crew's Requests topic
+\(`agent-workspace-telegram-crew-requests-where''s): its message
+\(`agent-workspace-telegram-crew-request-text'), HINT under it (how to
+answer it), BUTTONS, CALLBACK, STILL and ABOUT as
+`agent-workspace-telegram-bot-send' takes them.  Kept while it waits.  Its
+handle."
+  (let* ((body (agent-workspace-telegram-crew-request-text kind agent text))
+         (handle (agent-workspace-telegram-bot-send (concat body (or hint ""))
+                                        :buttons buttons :callback callback :still still :about about
+                                        :chat (plist-get where :chat) :thread (plist-get where :thread))))
+    (puthash handle (list :kind kind :project (agent-workspace-agent-project agent)
+                          :agent (agent-workspace-agent-name agent) :body body)
+             agent-workspace-telegram-crew-requests--waiting)
+    handle))
+
+(defun agent-workspace-telegram-crew-request-settle (handle outcome &optional where)
+  "HANDLE's request no longer waits:
+its message edited to the request and OUTCOME under it (what was chosen and by
+whom), without how to answer it, its buttons gone; answered WHERE (`telegram';
+nil, `emacs').  Non-nil if it waited."
+  (when-let* ((request (gethash handle agent-workspace-telegram-crew-requests--waiting)))
+    (remhash handle agent-workspace-telegram-crew-requests--waiting)
+    (agent-workspace-telegram-bot-mark-answered handle (or where 'emacs))
+    (agent-workspace-telegram-bot-edit handle (format "%s\n\n%s" (plist-get request :body) outcome))
+    t))
+
+(defun agent-workspace-telegram-crew-requests-waiting (project)
+  "The handles of PROJECT's requests still waiting, the oldest first."
+  (let (handles)
+    (maphash (lambda (handle request)
+               (when (equal (plist-get request :project) project)
+                 (push handle handles)))
+             agent-workspace-telegram-crew-requests--waiting)
+    (sort handles #'<)))
+
+;; THE TOPIC
+(defun agent-workspace-telegram-crew-requests--topic (project)
+  "PROJECT's Requests topic made, or reopened, if it has one.
+It's on, the bot set up, the crew linked."
+  (when (agent-workspace-telegram-crew-listing-on-p 'requests)
+    (agent-workspace-telegram-crew-listing-topic 'requests project #'ignore)))
+
+(defun agent-workspace-telegram-crew-requests--linked-h (project _chat)
+  "PROJECT's crew just linked to a group: its Requests topic made."
+  (agent-workspace-telegram-crew-requests--topic project))
+
+(defun agent-workspace-telegram-crew-requests--change-h (agent what)
+  "AGENT changed (WHAT, `agent-workspace-change-functions'):
+joined (or its crew back), its crew's Requests topic made or reopened."
+  (when (eq what 'created)
+    (agent-workspace-telegram-crew-requests--topic (agent-workspace-agent-project agent))))
+
+(defun agent-workspace-telegram-crew-requests--closing-h (project)
+  "PROJECT's crew closing (`agent-workspace-closing-functions'):
+each of its requests still waiting says so, its buttons gone; then its Requests
+topic closed.  An error only said: the crew closes all the same."
+  (with-demoted-errors "Telegram's Requests topic: %S"
+    (dolist (handle (agent-workspace-telegram-crew-requests-waiting project))
+      (agent-workspace-telegram-crew-request-settle handle "— no longer asked: its crew closed in Emacs"))
+    (when (agent-workspace-telegram-crew-listing-on-p 'requests)
+      (agent-workspace-telegram-crew-listing--close 'requests project))))
+
+(defun agent-workspace-telegram-crew-requests--failed-h (chat thread _why)
+  "Telegram refused a message to topic THREAD of group CHAT.
+In `agent-workspace-telegram-bot-group-thread-failed-functions': the
+Requests topic, deleted there, forgotten and made again (that message in
+General)."
+  (when-let* ((project (agent-workspace-telegram-group-crew chat))
+              ((equal (plist-get (agent-workspace-telegram-crew-listing-kept 'requests project) :thread) thread)))
+    (agent-workspace-telegram-crew-listing--topic-gone 'requests project thread)
+    (agent-workspace-telegram-crew-requests--topic project)))
+
+(defun agent-workspace-telegram-crew-requests--started-h ()
+  "The bot started: each linked crew's Requests topic made, or reopened."
+  (when (agent-workspace-telegram-crew-listing-on-p 'requests)
+    (mapc #'agent-workspace-telegram-crew-requests--topic (agent-workspace-crews))))
+
+(defun agent-workspace-telegram-crew-requests--forget ()
+  "The requests waiting forgotten here (the bot forgotten)."
+  (clrhash agent-workspace-telegram-crew-requests--waiting))
+
+(add-hook 'agent-workspace-telegram-group-linked-functions #'agent-workspace-telegram-crew-requests--linked-h)
+(add-hook 'agent-workspace-telegram-bot-group-thread-failed-functions #'agent-workspace-telegram-crew-requests--failed-h)
+;; After agent-workspace-telegram-crew-listing.el's: a topic refused before
+;; asked again.
+(add-hook 'agent-workspace-telegram-bot-started-functions #'agent-workspace-telegram-crew-requests--started-h 90)
+(add-hook 'agent-workspace-telegram-bot-forgotten-functions #'agent-workspace-telegram-crew-requests--forget)
+
+;; Loaded into an Emacs whose bot runs already (scripts/config-reload.sh): each
+;; linked crew's Requests topic made now, not as an agent next joins.
+(when (agent-workspace-telegram-bot-polling-p)
+  (agent-workspace-telegram-crew-requests--started-h))
+
+(provide 'agent-workspace-telegram-crew-requests)
+
+;;; agent-workspace-telegram-crew-requests.el ends here
