@@ -67,7 +67,7 @@ Ready: topics on, the bot an admin with Manage Topics.  LINK as
 the one of the project you're in, else the only one open, else picked."
   (let* ((crews (or (and (featurep 'agent-workspace-core) (agent-workspace-crews))
                     (user-error "No crew is open: open one (M-x agent-workspace-open in its project), then link it")))
-         (here (ignore-errors (agent-workspace-project)))
+         (here (and (fboundp 'agent-workspace-project) (agent-workspace-project)))
          (same (lambda (a b) (equal (file-name-as-directory (expand-file-name a))
                                     (file-name-as-directory (expand-file-name b))))))
     (or (and here (seq-find (lambda (project) (funcall same project here)) crews))
@@ -229,11 +229,6 @@ MESSAGE's :migrate_to_chat_id
   "The bot forgotten: no link waits."
   (setq agent-workspace-telegram-crew-link--waiting nil
         agent-workspace-telegram-crew-link--groups nil))
-
-(add-hook 'agent-workspace-telegram-bot-message-functions #'agent-workspace-telegram-crew-link--start-h -65)
-(add-hook 'agent-workspace-telegram-bot-unlinked-message-functions #'agent-workspace-telegram-crew-link--start-h)
-(add-hook 'agent-workspace-telegram-bot-chat-changed-functions #'agent-workspace-telegram-crew-link--changed-h)
-(add-hook 'agent-workspace-telegram-bot-forgotten-functions #'agent-workspace-telegram-crew-link--forget-h)
 
 (provide 'agent-workspace-telegram-crew-link)
 

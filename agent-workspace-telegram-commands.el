@@ -45,8 +45,8 @@
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-role "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-state-text "agent-workspace-core")
 
 (defconst agent-workspace-telegram-commands
@@ -162,16 +162,11 @@ the others)."
                                                     agent-workspace-telegram-commands "\n")))
            t))))))
 
-(add-hook 'agent-workspace-telegram-bot-message-functions #'agent-workspace-telegram--command-h -50)
-
 (defun agent-workspace-telegram--register-commands ()
   "The commands in Telegram's menu (setMyCommands)."
   (agent-workspace-telegram-bot-call "setMyCommands"
                          (list :commands (mapcar (lambda (c) (list :command (car c) :description (cdr c)))
                                                  agent-workspace-telegram-commands))))
-
-(add-hook 'agent-workspace-telegram-bot-started-functions #'agent-workspace-telegram--register-commands)
-(add-hook 'agent-workspace-telegram-bot-paired-functions #'agent-workspace-telegram--register-commands)
 
 (provide 'agent-workspace-telegram-commands)
 

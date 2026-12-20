@@ -79,7 +79,7 @@
 (declare-function agent-workspace-telegram-crew-link-expected-p "agent-workspace-telegram-crew-link")
 
 (declare-function agent-workspace-crews "agent-workspace-core")
-(declare-function agent-workspace-telegram-crew-link-expected-p "crew-link")
+(declare-function agent-workspace-telegram-crew-link-expected-p "agent-workspace-telegram-crew-link")
 
 (defvar agent-workspace-telegram-groups--links nil
   "The crews' groups:
@@ -121,10 +121,13 @@ Only the current bot's."
     (setq agent-workspace-telegram-groups--read t
           agent-workspace-telegram-groups--links
           (let ((kept (and (file-readable-p agent-workspace-telegram-groups-file)
-                           (ignore-errors
-                             (with-temp-buffer
-                               (insert-file-contents agent-workspace-telegram-groups-file)
-                               (read (current-buffer)))))))
+                           ;; Not Lisp (cut short, written by hand): taken as
+                           ;; none.
+                           (condition-case nil
+                               (with-temp-buffer
+                                 (insert-file-contents agent-workspace-telegram-groups-file)
+                                 (read (current-buffer)))
+                             ((end-of-file invalid-read-syntax file-error) nil)))))
             (and (equal (plist-get kept :bot-id) (agent-workspace-telegram-bot-id))
                  (plist-get kept :links)))))
   agent-workspace-telegram-groups--links)
@@ -199,8 +202,6 @@ kept, if it's linked."
 (defun agent-workspace-telegram-crew-name (project)
   "PROJECT's crew as Telegram names it: crew · NAME."
   (format "crew · %s" (agent-workspace-telegram-project-name project)))
-
-(add-hook 'agent-workspace-telegram-bot-group-functions #'agent-workspace-telegram-group-crew)
 
 ;; LINKING
 (defun agent-workspace-telegram-groups--say (chat thread text)
@@ -326,9 +327,6 @@ before the others, and
           (agent-workspace-telegram-groups--unlink-here message)))
       t)))
 
-(add-hook 'agent-workspace-telegram-bot-message-functions #'agent-workspace-telegram-groups--command-h -60)
-(add-hook 'agent-workspace-telegram-bot-unlinked-message-functions #'agent-workspace-telegram-groups--command-h)
-
 ;; THE MENUS
 ;; Telegram gives a group one menu, General's and its topics' alike. A linked
 ;; group has its own (setMyCommands, scope chat): its crew's commands; the
@@ -351,9 +349,6 @@ before the others, and
   (dolist (link (agent-workspace-telegram-groups--read))
     (agent-workspace-telegram-groups--menu-set (plist-get (cdr link) :chat))))
 
-(add-hook 'agent-workspace-telegram-bot-started-functions #'agent-workspace-telegram-groups--register-commands)
-(add-hook 'agent-workspace-telegram-bot-paired-functions #'agent-workspace-telegram-groups--register-commands)
-
 (defun agent-workspace-telegram-groups--menu-linked-h (_project chat)
   "A crew linked to group CHAT: its menu, the crew's commands."
   (when (agent-workspace-telegram-bot-paired-p)
@@ -364,9 +359,6 @@ before the others, and
 /link)."
   (when (agent-workspace-telegram-bot-paired-p)
     (agent-workspace-telegram-bot-call "deleteMyCommands" (list :scope (list :type "chat" :chat_id chat)))))
-
-(add-hook 'agent-workspace-telegram-group-linked-functions #'agent-workspace-telegram-groups--menu-linked-h)
-(add-hook 'agent-workspace-telegram-group-unlinked-functions #'agent-workspace-telegram-groups--menu-unlinked-h)
 
 ;; THE BOT ADDED OR REMOVED
 (defun agent-workspace-telegram-groups--membership-h (chat _from status old)
@@ -394,8 +386,6 @@ brought it there: that says what's next)."
      ((and (equal status "administrator") (not (equal old "administrator")))
       (agent-workspace-telegram-groups--say id nil "Now send /link to link this group to a crew.")))))
 
-(add-hook 'agent-workspace-telegram-bot-membership-functions #'agent-workspace-telegram-groups--membership-h)
-
 ;; RENAMED IN TELEGRAM
 (defun agent-workspace-telegram-groups--changed-h (message)
   "A group renamed: a linked one's new title kept.
@@ -405,8 +395,6 @@ MESSAGE's :new_chat_title
   (when-let* ((title (plist-get message :new_chat_title))
               (project (agent-workspace-telegram-group-crew (plist-get (plist-get message :chat) :id))))
     (agent-workspace-telegram-groups--set project :title title)))
-
-(add-hook 'agent-workspace-telegram-bot-chat-changed-functions #'agent-workspace-telegram-groups--changed-h)
 
 ;; THE OLD PINS
 (defconst agent-workspace-telegram-groups--old-pin-text
@@ -445,14 +433,10 @@ from it."
     (when changed
       (agent-workspace-telegram-groups--save))))
 
-(add-hook 'agent-workspace-telegram-bot-started-functions #'agent-workspace-telegram-groups--old-pins-h)
-
 ;; ANOTHER BOT, OR NONE
 (defun agent-workspace-telegram-groups--paired-h ()
   "Paired (a bot set up again, maybe another): its links read again."
   (setq agent-workspace-telegram-groups--read nil))
-
-(add-hook 'agent-workspace-telegram-bot-paired-functions #'agent-workspace-telegram-groups--paired-h)
 
 (defun agent-workspace-telegram-groups--forget-h ()
   "The bot forgotten: its groups' links too."
@@ -460,8 +444,6 @@ from it."
         agent-workspace-telegram-groups--read t)
   (when (file-exists-p agent-workspace-telegram-groups-file)
     (delete-file agent-workspace-telegram-groups-file)))
-
-(add-hook 'agent-workspace-telegram-bot-forgotten-functions #'agent-workspace-telegram-groups--forget-h)
 
 (provide 'agent-workspace-telegram-groups)
 

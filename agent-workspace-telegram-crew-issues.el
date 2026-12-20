@@ -100,10 +100,10 @@
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-colour "agent-workspace-core")
-(declare-function agent-workspace-agent-project "agent-workspace-core")
-(declare-function agent-workspace-agent-issue "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-issue "agent-workspace-core" (agent) t)
 ;; The issues as the app last fetched them, used when there (this file loaded
 ;; after a fetch: config-reload.sh).
 (declare-function agent-workspace-issues-data "agent-workspace-issues")
@@ -188,13 +188,14 @@ seconds): later, never within this call."
                                (funcall callback
                                         (or (and (eq (process-status process) 'exit)
                                                  (eql (process-exit-status process) 0)
-                                                 (ignore-errors
-                                                   (json-parse-string text :object-type 'alist :array-type 'list
-                                                                      :null-object nil :false-object nil)))
+                                                 (condition-case nil
+                                                     (json-parse-string text :object-type 'alist :array-type 'list
+                                                                        :null-object nil :false-object nil)
+                                                   (json-error nil)))
                                             'error))))))
             ;; No bd, or the project gone.
             (error (kill-buffer output)
-                   (run-at-time 0 nil callback 'error)
+                   (run-at-time 0 nil (lambda () (funcall callback 'error)))
                    nil))))
     (when process
       (process-put process 'timer (run-at-time agent-workspace-telegram-crew-issues--bd-timeout nil #'delete-process process)))
@@ -204,7 +205,9 @@ seconds): later, never within this call."
 (defun agent-workspace-telegram-crew-issues--time (text)
   "TEXT, a time as bd writes it (ISO 8601), as a `float-time';
 nil if it isn't one."
-  (and (stringp text) (ignore-errors (float-time (date-to-time text)))))
+  ;; date-to-time signals a plain error for a text it can't read.
+  (and (stringp text)
+       (condition-case nil (float-time (date-to-time text)) (error nil))))
 
 (defun agent-workspace-telegram-crew-issues--since (project id)
   "When PROJECT's issue ID started, as bd said:
@@ -428,8 +431,6 @@ if it was a Show (the popup's text, if any)."
         (agent-workspace-telegram-crew-issues-show project id chat agent-workspace-telegram-bot--reply-thread message)
         t))))
 
-(add-hook 'agent-workspace-telegram-bot-button-functions #'agent-workspace-telegram-crew-issues--button-h)
-
 (defconst agent-workspace-telegram-crew-issues--show-regexp
   "\\`/show\\(?:@[A-Za-z0-9_]+\\)?\\(?:\\s-+\\(.*\\)\\)?\\'"
   "/show and the id after it.")
@@ -452,8 +453,6 @@ else where to send it said.  Non-nil if it was one
               (t (agent-workspace-telegram-crew-issues-show project id chat (plist-get message :message_thread_id)
                                                 (plist-get message :message_id))))
         t))))
-
-(add-hook 'agent-workspace-telegram-bot-message-functions #'agent-workspace-telegram-crew-issues--command-h -55)
 
 ;; WHEN IT CHANGES
 (defun agent-workspace-telegram-crew-issues--update (project &optional now)

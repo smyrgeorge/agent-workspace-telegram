@@ -116,8 +116,9 @@ multipart when a value is a file, (:file PATH)), at most TIMEOUT seconds."
 (defun agent-workspace-telegram-bot--parse (text)
   "Telegram's answer TEXT (JSON) as a plist (true t, false and null nil);
 nil if it isn't JSON."
-  (ignore-errors
-    (json-parse-string text :object-type 'plist :array-type 'list :null-object nil :false-object nil)))
+  (condition-case nil
+      (json-parse-string text :object-type 'plist :array-type 'list :null-object nil :false-object nil)
+    (json-error nil)))
 
 (defun agent-workspace-telegram-bot--curl (method params callback)
   "Call METHOD with PARAMS through curl (see above);

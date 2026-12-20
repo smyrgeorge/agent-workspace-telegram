@@ -51,12 +51,12 @@
 ;; Defined by later parts, loaded after this one.
 (declare-function agent-workspace-telegram-crew-threads-buttons "agent-workspace-telegram-crew-threads")
 
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-state "agent-workspace-core")
-(declare-function agent-workspace-agent-issue "agent-workspace-core")
-(declare-function agent-workspace-agent-issue-title "agent-workspace-core")
-(declare-function agent-workspace-agent-branch "agent-workspace-core")
-(declare-function agent-workspace-agent-loop "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-state "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-issue "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-issue-title "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-branch "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-loop "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-activity "agent-workspace-activity")
 (declare-function agent-workspace-activity-where "agent-workspace-activity")
 (declare-function agent-workspace-inbox-count "agent-workspace-inbox")
@@ -80,12 +80,12 @@ agent-workspace-telegram-crew-agents.el); nil, not (a card is in its topic)."
          (state (agent-workspace-agent-state agent))
          (issue (agent-workspace-agent-issue agent))
          (title (agent-workspace-agent-issue-title agent))
-         (branch (ignore-errors (agent-workspace-agent-branch agent)))
+         (branch (and (fboundp 'agent-workspace-agent-branch) (agent-workspace-agent-branch agent)))
          (activity (and (fboundp 'agent-workspace-activity) (agent-workspace-activity agent)))
          (where (and (eq state 'working) (fboundp 'agent-workspace-activity-where)
                      (agent-workspace-activity-where agent)))
          (changed (plist-get activity :changed))
-         (events (or (and (fboundp 'agent-workspace-inbox-count) (ignore-errors (agent-workspace-inbox-count agent)))
+         (events (or (and (fboundp 'agent-workspace-inbox-count) (agent-workspace-inbox-count agent))
                      0)))
     (string-join
      (delq nil

@@ -63,12 +63,12 @@
 (require 'agent-workspace-telegram-crew-room)
 
 (declare-function agent-workspace-crews "agent-workspace-core")
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-role "agent-workspace-core")
-(declare-function agent-workspace-agent-colour "agent-workspace-core")
-(declare-function agent-workspace-agent-project "agent-workspace-core")
-(declare-function agent-workspace-agent-issue "agent-workspace-core")
-(declare-function agent-workspace-agent-issue-title "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-issue "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-issue-title "agent-workspace-core" (agent) t)
 
 (defvar agent-workspace-telegram-crew-request-kinds
   '((hand :mark "✋"))
@@ -205,12 +205,8 @@ General)."
   "The requests waiting forgotten here (the bot forgotten)."
   (clrhash agent-workspace-telegram-crew-requests--waiting))
 
-(add-hook 'agent-workspace-telegram-group-linked-functions #'agent-workspace-telegram-crew-requests--linked-h)
-(add-hook 'agent-workspace-telegram-bot-group-thread-failed-functions #'agent-workspace-telegram-crew-requests--failed-h)
 ;; After agent-workspace-telegram-crew-listing.el's: a topic refused before
 ;; asked again.
-(add-hook 'agent-workspace-telegram-bot-started-functions #'agent-workspace-telegram-crew-requests--started-h 90)
-(add-hook 'agent-workspace-telegram-bot-forgotten-functions #'agent-workspace-telegram-crew-requests--forget)
 
 ;; Loaded into an Emacs whose bot runs already (scripts/config-reload.sh): each
 ;; linked crew's Requests topic made now, not as an agent next joins.

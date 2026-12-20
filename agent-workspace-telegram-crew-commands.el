@@ -64,18 +64,18 @@
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-project "agent-workspace-core")
-(declare-function agent-workspace-agent-state "agent-workspace-core")
-(declare-function agent-workspace-agent-loop "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-state "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-loop "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-sleep "agent-workspace-core")
 (declare-function agent-workspace-wake "agent-workspace-core")
 (declare-function agent-workspace-restart "agent-workspace-core")
 (declare-function agent-workspace-interrupt "agent-workspace-core")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
 (declare-function agent-workspace-room-post "agent-workspace-room")
-(declare-function agent-workspace-telegram-crew-chat "crew-threads")
-(declare-function agent-workspace-telegram-crew-close "crew-threads")
+(declare-function agent-workspace-telegram-crew-chat "agent-workspace-telegram-crew-threads")
+(declare-function agent-workspace-telegram-crew-close "agent-workspace-telegram-crew-threads")
 (defvar agent-workspace-telegram-bot--reply-chat)
 (defvar agent-workspace-telegram-bot--reply-thread)
 
@@ -138,7 +138,7 @@ topic THREAD, as `agent-workspace-telegram-crew-commands--ask' says."
           (progn (agent-workspace-sleep agent)
                  (agent-workspace-telegram-crew-commands--did agent "put to sleep")
                  (format "%s is asleep now%s" name (if cut " (its turn cut)" "")))
-        (user-error (format "Not put to sleep: %s" (error-message-string err)))))))
+        (user-error (concat "Not put to sleep: " (error-message-string err)))))))
 
 (defun agent-workspace-telegram-crew-sleep (agent)
   "Put AGENT to sleep: at once at rest;
@@ -174,7 +174,7 @@ said, nothing done."
                         (if on
                             (format "%s loops now: once free, it takes the next ready issue of its role" name)
                           (format "%s no longer loops" name)))
-               (user-error (format "Not %s: %s" (if on "looping" "changed") (error-message-string err))))))))
+               (user-error (concat (if on "Not looping: " "Not changed: ") (error-message-string err))))))))
 
 (defun agent-workspace-telegram-crew-loop (agent on)
   "Turn AGENT's loop ON (non-nil) or off."
@@ -201,7 +201,7 @@ said, nothing done."
         (progn (agent-workspace-restart agent)
                (agent-workspace-telegram-crew-commands--did agent "reset: started again, fresh")
                (format "%s started again, fresh%s" name (if cut " (its turn cut)" "")))
-      (user-error (format "Not reset: %s" (error-message-string err))))))
+      (user-error (concat "Not reset: " (error-message-string err))))))
 
 (defun agent-workspace-telegram-crew-reset (agent)
   "Start AGENT fresh (its worktree, branch and issue kept): at once at rest;
@@ -306,8 +306,6 @@ topic nor with a name: left to the board's
                   (t (agent-workspace-telegram-crew-stop agent))))
           t))))))
 
-(add-hook 'agent-workspace-telegram-bot-message-functions #'agent-workspace-telegram-crew-commands--command-h -55)
-
 ;; THE CARDS' BUTTONS
 (defun agent-workspace-telegram-crew-commands--press (action name project)
   "ACTION (a card's button's) done to PROJECT's agent NAME;
@@ -341,8 +339,6 @@ text, if any)."
                  (agent-workspace-telegram-crew-listing-topic-p chat agent-workspace-telegram-bot--reply-thread 'agents))
              (agent-workspace-telegram-bot-popup (lambda () (agent-workspace-telegram-crew-commands--press action name project))))
             (t (agent-workspace-telegram-crew-commands--press action name project) t)))))
-
-(add-hook 'agent-workspace-telegram-bot-button-functions #'agent-workspace-telegram-crew-commands--button-h)
 
 (provide 'agent-workspace-telegram-crew-commands)
 

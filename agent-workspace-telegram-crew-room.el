@@ -68,9 +68,9 @@
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-colour "agent-workspace-core")
-(declare-function agent-workspace-agent-project "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 ;; The crew's issues as last fetched, used when they're there.
 (declare-function agent-workspace-issues-data "agent-workspace-issues")
 
@@ -297,10 +297,8 @@ An error only said: the crew closes all the same."
   (when (agent-workspace-telegram-crew-listing-on-p 'activity)
     (mapc #'agent-workspace-telegram-crew-room--topic (agent-workspace-crews))))
 
-(add-hook 'agent-workspace-telegram-group-linked-functions #'agent-workspace-telegram-crew-room--linked-h)
 ;; After agent-workspace-telegram-crew-listing.el's: a topic refused before
 ;; asked again.
-(add-hook 'agent-workspace-telegram-bot-started-functions #'agent-workspace-telegram-crew-room--started-h 90)
 
 ;; Loaded into an Emacs whose bot runs already (scripts/config-reload.sh): each
 ;; linked crew's Activity topic made now, not as an agent next joins.

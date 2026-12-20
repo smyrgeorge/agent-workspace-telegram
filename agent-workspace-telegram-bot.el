@@ -63,6 +63,9 @@
 (require 'subr-x)
 (require 'agent-workspace-telegram-bot-http)
 
+;; Defined by later parts, loaded after this one.
+(declare-function agent-workspace-telegram-crew-talk--about "agent-workspace-telegram-crew-talk")
+
 (defvar agent-workspace-telegram-bot--pairing nil
   "Who the bot talks to:
 \(:bot NAME :bot-id ID :user-id ID :chat-id ID :name FIRST-NAME), read from
@@ -141,7 +144,7 @@ non-nil if it's linked, a chat the bot hears you in besides yours with it
   "Functions called with your MESSAGE in a group not linked:
 the first returning non-nil took it (/link); none did, it's ignored.")
 
-(defvar agent-workspace-telegram-bot-group-thread-about-function nil
+(defvar agent-workspace-telegram-bot-group-thread-about-function #'agent-workspace-telegram-crew-talk--about
   "Function called with (CHAT THREAD):
 what your message in topic THREAD of linked group CHAT, not a reply, is about,
 or nil.")
@@ -193,10 +196,12 @@ once told by `agent-workspace-telegram-presence-changed'.")
     (setq agent-workspace-telegram-bot--pairing-read t
           agent-workspace-telegram-bot--pairing
           (and (file-readable-p agent-workspace-telegram-bot-file)
-               (ignore-errors
-                 (with-temp-buffer
-                   (insert-file-contents agent-workspace-telegram-bot-file)
-                   (read (current-buffer)))))))
+               ;; Not Lisp (cut short, written by hand): taken as none.
+               (condition-case nil
+                   (with-temp-buffer
+                     (insert-file-contents agent-workspace-telegram-bot-file)
+                     (read (current-buffer)))
+                 ((end-of-file invalid-read-syntax file-error) nil)))))
   agent-workspace-telegram-bot--pairing)
 
 (defun agent-workspace-telegram-bot--save-pairing (pairing)
@@ -237,6 +242,15 @@ once told by `agent-workspace-telegram-presence-changed'.")
   (and chat (not (equal chat (agent-workspace-telegram-bot-chat)))
        (run-hook-with-args-until-success 'agent-workspace-telegram-bot-group-functions chat)
        t))
+
+(defun agent-workspace-telegram-bot--still-p (entry)
+  "Non-nil if what ENTRY's message asks still waits, as its :still says.
+Its :still is the sender's: one failing is taken as no longer waiting,
+said."
+  (condition-case err
+      (funcall (plist-get entry :still))
+    (error (message "Telegram: whether a message still waits unknown: %s" (error-message-string err))
+           nil)))
 
 (defun agent-workspace-telegram-bot--message-key (chat id)
   "Message ID of CHAT (nil: yours with the bot)
@@ -290,14 +304,19 @@ replace it)."
   "The secret auth-source keeps for USER at HOST deleted, where its source can;
 non-nil if it's gone.  Still there: said, a warning, to delete by hand."
   (require 'auth-source)
-  ;; A source that can't delete fails an assertion.
-  (ignore-errors (auth-source-delete :host host :user user))
-  (auth-source-forget+ :host host :user user)
-  (if (not (agent-workspace-telegram-bot-auth-source-get :host host :user user))
-      t
-    (display-warning 'telegram (format "The secret for %s at %s is still in auth-source (%s): delete it there by hand"
-                                       user host (string-join (mapcar (lambda (source) (format "%s" source)) auth-sources) ", ")))
-    nil))
+  ;; A source that can't delete fails an assertion: why, said below if the
+  ;; secret is still there.
+  (let ((why (condition-case err
+                 (progn (auth-source-delete :host host :user user) nil)
+               (error (error-message-string err)))))
+    (auth-source-forget+ :host host :user user)
+    (if (not (agent-workspace-telegram-bot-auth-source-get :host host :user user))
+        t
+      (display-warning 'telegram (format "The secret for %s at %s is still in auth-source (%s%s): delete it there by hand"
+                                         user host
+                                         (string-join (mapcar (lambda (source) (format "%s" source)) auth-sources) ", ")
+                                         (if why (format "; %s" why) "")))
+      nil)))
 
 ;; YOUR PRESENCE: `agent-workspace-telegram-presence-function''s.
 (defun agent-workspace-telegram-presence-info ()
@@ -1016,7 +1035,7 @@ its handle, or nil."
                (when (and (eql (plist-get entry :thread) thread) (equal (plist-get entry :chat) chat)
                           (plist-get entry :takes-text)
                           (not (plist-get entry :answered))
-                          (or (not (plist-get entry :still)) (ignore-errors (funcall (plist-get entry :still))))
+                          (or (not (plist-get entry :still)) (agent-workspace-telegram-bot--still-p entry))
                           (or (not found) (> handle found)))
                  (setq found handle)))
              agent-workspace-telegram-bot--handles)
@@ -1102,7 +1121,7 @@ waiting: their :still."
     (maphash (lambda (handle entry)
                (when (and (plist-get entry :values) (not (plist-get entry :answered))
                           (or (not (plist-get entry :still))
-                              (ignore-errors (funcall (plist-get entry :still)))))
+                              (agent-workspace-telegram-bot--still-p entry)))
                  (push (cons (plist-get entry :time) handle) waiting)))
              agent-workspace-telegram-bot--handles)
     (mapcar #'cdr (sort waiting (lambda (a b) (< (car a) (car b)))))))
@@ -1121,7 +1140,7 @@ them; not answered, what they ask still waiting (their :still)."
                           (or (plist-get entry :values) (plist-get entry :takes-text))
                           (not (plist-get entry :answered))
                           (or (not (plist-get entry :still))
-                              (ignore-errors (funcall (plist-get entry :still)))))
+                              (agent-workspace-telegram-bot--still-p entry)))
                  (push handle waiting)))
              agent-workspace-telegram-bot--handles)
     (sort waiting #'<)))

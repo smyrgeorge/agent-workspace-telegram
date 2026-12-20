@@ -77,9 +77,9 @@
 (require 'map)
 (require 'agent-workspace-telegram-crew-cards)
 
-(declare-function agent-workspace-agent-project "agent-workspace-core")
-(declare-function agent-workspace-agent-state "agent-workspace-core")
-(declare-function agent-workspace-agent-buffer "agent-workspace-core")
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-state "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-buffer "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-activity-where "agent-workspace-activity")
 
@@ -416,9 +416,6 @@ then forgotten."
     ((error quit) nil))
   (agent-workspace-telegram-crew-live--forget))
 
-(add-hook 'agent-workspace-telegram-presence-change-functions #'agent-workspace-telegram-crew-live--presence-h)
-(add-hook 'agent-workspace-telegram-group-unlinked-functions #'agent-workspace-telegram-crew-live--unlinked-h)
-(add-hook 'agent-workspace-telegram-bot-forgotten-functions #'agent-workspace-telegram-crew-live--forget)
 ;; Before the crews close (agent-workspace's own, as Emacs quits): their agents'
 ;; live messages say Emacs closed, not their crew.
 

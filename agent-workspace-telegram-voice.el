@@ -60,8 +60,8 @@
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-buffer "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-buffer "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-live-p "agent-workspace-core")
 
 (defun agent-workspace-telegram-voice--note (message)
@@ -187,6 +187,12 @@ with (TEXT ERROR)."
     (with-current-buffer (if (buffer-live-p buffer) buffer (current-buffer))
       (funcall agent-workspace-telegram-voice-transcribe-function file then))))
 
+(defun agent-workspace-telegram-voice--delete (file)
+  "FILE, a voice note downloaded, deleted; one that can't be, said."
+  (condition-case err
+      (delete-file file)
+    (file-error (message "Telegram: a voice note not deleted: %s" (error-message-string err)))))
+
 (defun agent-workspace-telegram-voice--message-h (message about)
   "Your MESSAGE, a voice note (ABOUT what it replies to, or its topic):
 in a linked group, transcribed and heard back (see above); elsewhere, where
@@ -218,19 +224,17 @@ voice notes go said.  Non-nil if taken
            (plist-get note :file_id) file
            (lambda (why)
              (if why
-                 (progn (ignore-errors (delete-file file))
+                 (progn (agent-workspace-telegram-voice--delete file)
                         (funcall say (format "Not heard: %s." why)))
                (agent-workspace-telegram-voice--transcribe
                 file agent
                 (lambda (text error)
-                  (ignore-errors (delete-file file))
+                  (agent-workspace-telegram-voice--delete file)
                   (let ((text (and text (string-trim text))))
                     (cond (error (funcall say (format "Not heard: %s." error)))
                           ((or (null text) (string-empty-p text)) (funcall say "Nothing heard."))
                           (t (agent-workspace-telegram-voice--heard message project chat thread handle about text))))))))))))
       t)))
-
-(add-hook 'agent-workspace-telegram-bot-message-functions #'agent-workspace-telegram-voice--message-h -20)
 
 (provide 'agent-workspace-telegram-voice)
 

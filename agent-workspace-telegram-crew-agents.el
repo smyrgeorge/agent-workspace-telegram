@@ -71,8 +71,8 @@
 
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-project "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 
 (defconst agent-workspace-telegram-crew-agents--tick 300
   "Seconds between two looks at each message while you're away.
@@ -178,8 +178,6 @@ its message."
     (agent-workspace-telegram-bot-send (string-join (delq nil (list (car answer) (cdr answer))) "\n\n")
                            :chat chat :thread thread :about (list :agent agent))
     (agent-workspace-telegram-crew-listing-update 'agents agent t)))
-
-(add-hook 'agent-workspace-telegram-crew-topic-opened-functions #'agent-workspace-telegram-crew-agents--opened-h)
 
 ;; Loaded into an Emacs that ran this file before
 ;; agent-workspace-telegram-crew-listing.el took its calls over

@@ -101,18 +101,18 @@
 (declare-function agent-workspace-telegram-crew-agents-answer "agent-workspace-telegram-crew-agents")
 
 (declare-function agent-workspace-crews "agent-workspace-core")
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-role "agent-workspace-core")
-(declare-function agent-workspace-agent-project "agent-workspace-core")
-(declare-function agent-workspace-agent-state "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-state "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-recipients "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-buffer-agent "agent-workspace-core")
-(declare-function agent-workspace-agent-buffer "agent-workspace-core")
-(declare-function agent-workspace-telegram-crew-listing-topic-p "crew-listing")
-(declare-function agent-workspace-telegram-crew-agents-about "crew-agents")
-(declare-function agent-workspace-telegram-crew-agents-answer "crew-agents")
+(declare-function agent-workspace-agent-buffer "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-telegram-crew-listing-topic-p "agent-workspace-telegram-crew-listing")
+(declare-function agent-workspace-telegram-crew-agents-about "agent-workspace-telegram-crew-agents")
+(declare-function agent-workspace-telegram-crew-agents-answer "agent-workspace-telegram-crew-agents")
 (declare-function agent-shell-subscribe-to "agent-shell")
 
 (defvar agent-workspace-telegram-crew-sent-functions nil
@@ -129,8 +129,6 @@ A thread opened on demand: its own (agent-workspace-telegram-crew-threads.el)."
                                    (agent-workspace-agent-role agent))
                            :chat chat :thread thread)))
 
-(add-hook 'agent-workspace-telegram-crew-topic-made-functions #'agent-workspace-telegram-crew-talk--intro-h)
-
 ;; YOU TO AN AGENT
 (defun agent-workspace-telegram-crew-talk--about (chat thread)
   "What your message in topic THREAD of linked group CHAT is about.
@@ -143,8 +141,6 @@ no agent's."
     (let ((agent (agent-workspace-telegram-crew-topic-agent chat thread)))
       (cond ((stringp agent) (list :gone agent))
             (agent (list :agent agent))))))
-
-(setq agent-workspace-telegram-bot-group-thread-about-function #'agent-workspace-telegram-crew-talk--about)
 
 (defconst agent-workspace-telegram-crew-talk-mark "[Telegram] "
   "What starts your text from Telegram as an agent gets it:
@@ -213,7 +209,7 @@ topic.  Nil if answered, else why not: nothing sent."
             (agent-workspace-telegram-bot-react message "👀")
             (agent-workspace-telegram-crew-talk--yours agent message)
             nil)
-        (user-error (format "Not sent: %s." (error-message-string err))))))))
+        (user-error (concat "Not sent: " (error-message-string err) ".")))))))
 
 (defun agent-workspace-telegram-crew-talk--message-h (message about)
   "Your MESSAGE in a linked group, ABOUT what: to that agent.
@@ -264,8 +260,6 @@ command's question or the like left to theirs."
           (agent-workspace-telegram-bot-say "This topic is the crew's pulse: /pulse sends it now, as new messages. To reach an agent, start with #name, #role or #all."))
          (t (agent-workspace-telegram-bot-say "To reach an agent, write in its topic, or here start with #name, #role or #all.")))
         t))))
-
-(add-hook 'agent-workspace-telegram-bot-message-functions #'agent-workspace-telegram-crew-talk--message-h -10)
 
 ;; AN AGENT TO YOU
 (defvar-local agent-workspace-telegram-crew--asked nil

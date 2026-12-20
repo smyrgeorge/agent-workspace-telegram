@@ -71,10 +71,10 @@
 
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-role "agent-workspace-core")
-(declare-function agent-workspace-agent-colour "agent-workspace-core")
-(declare-function agent-workspace-agent-project "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-role "agent-workspace-core")
 (declare-function agent-workspace-crew-setting "agent-workspace-saved")
 
@@ -242,7 +242,7 @@ forgotten, if it has one."
 `per-agent' or `on-demand', as its crew.json says (\"settings\": {\"telegram\":
 {\"threads\": ...}}), else `agent-workspace-telegram-crew-threads'."
   (let* ((said (and project (fboundp 'agent-workspace-crew-setting)
-                    (ignore-errors (agent-workspace-crew-setting project 'telegram 'threads))))
+                    (agent-workspace-crew-setting project 'telegram 'threads)))
          (mode (if (stringp said) (intern said) said)))
     (cond ((memq mode '(per-agent on-demand)) mode)
           ((eq agent-workspace-telegram-crew-threads 'on-demand) 'on-demand)
@@ -251,7 +251,7 @@ forgotten, if it has one."
 (defun agent-workspace-telegram-crew-lead-p (agent)
   "Non-nil if AGENT's role leads its crew (agent-workspace's roles: leads)."
   (and (fboundp 'agent-workspace-role)
-       (plist-get (ignore-errors (agent-workspace-role agent)) :leads)
+       (plist-get (agent-workspace-role agent) :leads)
        t))
 
 (defun agent-workspace-telegram-crew-own-topic-p (agent)
@@ -351,8 +351,6 @@ a topic for each of its agents (on demand, each lead)."
   (dolist (agent (and (featurep 'agent-workspace-core) (agent-workspace-agents project)))
     (agent-workspace-telegram-crew-topics-lay-out agent)))
 
-(add-hook 'agent-workspace-telegram-group-linked-functions #'agent-workspace-telegram-crew-topics--linked-h)
-
 (defun agent-workspace-telegram-crew-topics--failed-h (chat thread why)
   "Telegram refused a message to topic THREAD of group CHAT (WHY;
 `agent-workspace-telegram-bot-group-thread-failed-functions'): an agent's topic
@@ -362,8 +360,6 @@ deleted there, forgotten, a new one made with its next message."
                                    (agent-workspace-telegram-group-topics project)))))
     (agent-workspace-telegram-crew-topics--put project name nil)
     (message "Telegram: %s's topic is gone (%s): a new one with its next message" name why)))
-
-(add-hook 'agent-workspace-telegram-bot-group-thread-failed-functions #'agent-workspace-telegram-crew-topics--failed-h)
 
 (provide 'agent-workspace-telegram-crew-topics)
 

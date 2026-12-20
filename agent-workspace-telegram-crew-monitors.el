@@ -98,7 +98,7 @@
 (require 'agent-workspace-telegram-crew-agents)
 
 (declare-function agent-workspace-crews "agent-workspace-core")
-(declare-function agent-workspace-agent-project "agent-workspace-core")
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-monitors "agent-workspace-monitors")
 (declare-function agent-workspace-monitor-pause "agent-workspace-monitors")
 (declare-function agent-workspace-monitor-resume "agent-workspace-monitors")
@@ -519,8 +519,6 @@ gone: said there too.  Non-nil if it was a monitor's (the popup's text, if any).
                 (agent-workspace-telegram-crew-monitors--say "Monitor %s is no longer in %s" name
                                                  (agent-workspace-telegram-crew-name project)))
                (t (agent-workspace-telegram-crew-monitors-act handle action chat message))))))))
-
-(add-hook 'agent-workspace-telegram-bot-button-functions #'agent-workspace-telegram-crew-monitors--button-h)
 
 ;; WHEN IT CHANGES
 (defun agent-workspace-telegram-crew-monitors--changed-h (project status)

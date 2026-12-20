@@ -92,7 +92,7 @@
 (require 'agent-workspace-telegram-crew-live)
 
 (declare-function agent-workspace-crews "agent-workspace-core")
-(declare-function agent-workspace-agent-project "agent-workspace-core")
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 
 (defvar agent-workspace-telegram-crew-listings nil
   "The listing topics, in the order they were defined: (NAME . PLIST)...
@@ -797,13 +797,6 @@ ones; a listing's topic or its icon refused, asked again)."
     (agent-workspace-telegram-crew-listing--set (car each) :refused nil)
     (agent-workspace-telegram-crew-listing--set (car each) :iconing nil)
     (agent-workspace-telegram-crew-listing-catch-up (car each))))
-
-(add-hook 'agent-workspace-telegram-presence-change-functions #'agent-workspace-telegram-crew-listing--presence-h)
-(add-hook 'agent-workspace-telegram-group-linked-functions #'agent-workspace-telegram-crew-listing--linked-h)
-(add-hook 'agent-workspace-telegram-group-unlinked-functions #'agent-workspace-telegram-crew-listing--unlinked-h)
-(add-hook 'agent-workspace-telegram-crew-topic-made-functions #'agent-workspace-telegram-crew-listing--topic-made-h)
-(add-hook 'agent-workspace-telegram-bot-started-functions #'agent-workspace-telegram-crew-listing--started-h)
-(add-hook 'agent-workspace-telegram-bot-forgotten-functions #'agent-workspace-telegram-crew-listing--forget-all)
 
 (provide 'agent-workspace-telegram-crew-listing)
 

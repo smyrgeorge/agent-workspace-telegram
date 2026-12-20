@@ -47,7 +47,7 @@
 (require 'subr-x)
 (require 'agent-workspace-telegram-commands)
 
-(declare-function agent-workspace-agent-project "agent-workspace-core")
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 
 (defvar agent-workspace-telegram--agent-sent nil
   "When the agent command sent its last messages (`float-time'), the latest first.")
@@ -221,8 +221,6 @@ ABOUT its :agent-ask.  Non-nil if taken
       (unless (string-empty-p text)
         (funcall answer text))
       t)))
-
-(add-hook 'agent-workspace-telegram-bot-message-functions #'agent-workspace-telegram--agent-reply-h)
 
 ;; WHAT A CREW'S AGENT IS TOLD
 (defun agent-workspace-telegram-agent-context (agent)

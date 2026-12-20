@@ -104,9 +104,9 @@
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-colour "agent-workspace-core")
-(declare-function agent-workspace-agent-project "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-state-text "agent-workspace-core")
 (declare-function agent-workspace-issues-data "agent-workspace-issues")
 (declare-function agent-workspace-pulse-figures "agent-workspace-pulse")
@@ -341,7 +341,7 @@ it asks.  None, said."
       (concat (format "✋ <b>Waiting on you</b> · %d%s\n" (length raised)
                       (if longest (concat " · longest " (agent-workspace-telegram-crew-pulse--duration longest)) ""))
               (mapconcat (pcase-lambda (`(,agent . ,seconds))
-                           (let ((asks (agent-workspace-telegram-crew-board--cut (ignore-errors (agent-workspace-state-text agent)) 120)))
+                           (let ((asks (agent-workspace-telegram-crew-board--cut (and (fboundp 'agent-workspace-state-text) (agent-workspace-state-text agent)) 120)))
                              (format "%s · %s%s" (agent-workspace-telegram-crew-pulse--agent agent)
                                      (agent-workspace-telegram-crew-pulse--duration seconds)
                                      (if (string-empty-p asks) "" (concat ": " (agent-workspace-telegram-crew-board--escape asks))))))
@@ -626,8 +626,6 @@ one (`agent-workspace-telegram-bot-message-functions')."
                  (agent-workspace-telegram-crew-pulse-send (car link) (agent-workspace-telegram-bot-chat) nil id)))))
     t))
 
-(add-hook 'agent-workspace-telegram-bot-message-functions #'agent-workspace-telegram-crew-pulse--command-h -55)
-
 ;; WHEN IT CHANGES
 (defun agent-workspace-telegram-crew-pulse--update (project &optional now)
   "PROJECT's messages in its Pulse topic brought up to date soon (NOW: at once)."
@@ -677,8 +675,6 @@ An error only said: the crew closes all the same."
   (agent-workspace-telegram-crew-pulse--stop-reading)
   (maphash (lambda (_project timer) (when (timerp timer) (cancel-timer timer))) agent-workspace-telegram-crew-pulse--again)
   (clrhash agent-workspace-telegram-crew-pulse--again))
-
-(add-hook 'agent-workspace-telegram-bot-forgotten-functions #'agent-workspace-telegram-crew-pulse--forgotten-h)
 
 ;; Loaded into an Emacs whose bot runs already (scripts/config-reload.sh): each
 ;; linked crew's messages brought up to date now.

@@ -75,9 +75,9 @@
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-role "agent-workspace-core")
-(declare-function agent-workspace-agent-project "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (defvar agent-workspace-telegram-bot--reply-chat)
 (defvar agent-workspace-telegram-bot--reply-thread)
 
@@ -156,8 +156,6 @@ opened on demand: what it's for, with its Close chat button."
              :reply_markup (agent-workspace-telegram-crew-cards--keyboard agent '((("✕ Close chat" . "close")))))
        #'ignore))))
 
-(add-hook 'agent-workspace-telegram-crew-topic-made-functions #'agent-workspace-telegram-crew-threads--made-h)
-
 ;; CLOSED
 (defun agent-workspace-telegram-crew-close (agent)
   "Close AGENT's thread (see above):
@@ -210,8 +208,6 @@ to send it said.  Non-nil if it took it
               (t (agent-workspace-telegram-crew-close agent)))
         t))))
 
-(add-hook 'agent-workspace-telegram-bot-message-functions #'agent-workspace-telegram-crew-threads--command-h -55)
-
 ;; THE MODE CHANGING
 (defun agent-workspace-telegram-crew-threads--lay-out (project &optional sweep)
   "PROJECT's crew's agents' topics laid out as its mode says.
@@ -262,15 +258,11 @@ In `agent-workspace-telegram-group-linked-functions'.  Its topics laid out in
 its mode (agent-workspace-telegram-crew-topics.el), kept."
   (puthash project (agent-workspace-telegram-crew-threads-of project) agent-workspace-telegram-crew-threads--laid-out))
 
-(add-hook 'agent-workspace-telegram-group-linked-functions #'agent-workspace-telegram-crew-threads--linked-h)
-
 (defun agent-workspace-telegram-crew-threads--forget (project &rest _)
   "PROJECT's crew no longer linked, or closing: how it was laid out forgotten.
 In `agent-workspace-telegram-group-unlinked-functions', or closing
 \(`agent-workspace-closing-functions'): how it was laid out forgotten."
   (remhash project agent-workspace-telegram-crew-threads--laid-out))
-
-(add-hook 'agent-workspace-telegram-group-unlinked-functions #'agent-workspace-telegram-crew-threads--forget)
 
 (defun agent-workspace-telegram-crew-threads--started-h ()
   "The bot started:
@@ -278,8 +270,6 @@ each linked crew open in Emacs laid out (its mode changed meanwhile: the
 default's)."
   (dolist (project (and (featurep 'agent-workspace-core) (fboundp 'agent-workspace-crews) (agent-workspace-crews)))
     (agent-workspace-telegram-crew-threads--lay-out project)))
-
-(add-hook 'agent-workspace-telegram-bot-started-functions #'agent-workspace-telegram-crew-threads--started-h 90)
 
 ;; Loaded into an Emacs whose bot runs already (scripts/config-reload.sh): each
 ;; linked crew laid out now.

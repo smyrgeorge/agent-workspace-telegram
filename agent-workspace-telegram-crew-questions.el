@@ -56,9 +56,9 @@
 (require 'subr-x)
 (require 'agent-workspace-telegram-crews)
 
-(declare-function agent-workspace-agent-name "agent-workspace-core")
-(declare-function agent-workspace-agent-state "agent-workspace-core")
-(declare-function agent-workspace-agent-ask "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-state "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-ask "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-hand-questions "agent-workspace-hands")
 (declare-function agent-workspace-hand-answer-questions "agent-workspace-hands")
 (declare-function agent-workspace-hand-decline-questions "agent-workspace-hands")
