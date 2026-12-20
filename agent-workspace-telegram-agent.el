@@ -73,12 +73,15 @@ it).  Its folder gone (the agent command stopped waiting): nothing."
 
 (defun agent-workspace-telegram--agent-file-allowed-p (file cwd)
   "Non-nil if FILE (from the agent command run in CWD) may be sent:
-a file of its project's folder (its git root, else CWD) or of the temp folder."
+a file of its project's folder (its git root, else CWD), of the temp folder
+\(the variable `temporary-file-directory', $TMPDIR) or of
+`agent-workspace-telegram-agent-folders'."
   (let ((file (file-truename (expand-file-name file cwd)))
-        (roots (list (file-truename (or (locate-dominating-file cwd ".git") cwd))
-                     (file-truename temporary-file-directory)
-                     (file-truename (or (getenv "TMPDIR") "/tmp/"))
-                     "/tmp/" "/private/tmp/")))
+        (roots (mapcar #'file-truename
+                       (append (list (or (locate-dominating-file cwd ".git") cwd)
+                                     temporary-file-directory)
+                               (and (getenv "TMPDIR") (list (getenv "TMPDIR")))
+                               agent-workspace-telegram-agent-folders))))
     (and (file-regular-p file)
          (seq-some (lambda (root) (file-in-directory-p file root)) roots)
          file)))

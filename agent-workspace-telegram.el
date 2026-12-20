@@ -541,15 +541,23 @@ how to get it, or nil when transcription has all it needs."
 
 ;; FOR YOUR AGENTS (agent-workspace-telegram-agent.el)
 ;; The agent command, from a crew agent's shell, its crew linked to a
-;; group: send a message (a file or a photo with it: of its project or the
-;; temp folder) to its topic, ask a question there and wait for your
-;; answer (while you're away: at Emacs, asked the usual way instead), your
-;; presence.  Nothing while quiet; at most this many messages a minute.  A
-;; crew's agent is told about it, and how to answer a message from
-;; Telegram (it starts with [Telegram]): short, for a phone.
+;; group: send a message (a file or a photo with it: of its project, of
+;; the temp folder or of `agent-workspace-telegram-agent-folders') to its
+;; topic, ask a question there and wait for your answer (while you're
+;; away: at Emacs, asked the usual way instead), your presence.  Nothing
+;; while quiet; at most this many messages a minute.  A crew's agent is
+;; told about it, and how to answer a message from Telegram (it starts
+;; with [Telegram]): short, for a phone.
 (defcustom agent-workspace-telegram-agent-rate 5
   "Messages the agent command sends at most in a minute."
   :type 'natnum
+  :group 'agent-workspace-telegram)
+
+(defcustom agent-workspace-telegram-agent-folders nil
+  "More folders whose files the agent command may send.
+Besides the agent's project's folder and the temp folder
+\(the variable `temporary-file-directory', $TMPDIR): (\"~/Pictures/\")."
+  :type '(repeat directory)
   :group 'agent-workspace-telegram)
 
 (defcustom agent-workspace-telegram-agent-command nil

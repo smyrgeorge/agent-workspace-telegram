@@ -86,3 +86,4 @@ Each change is told with `agent-workspace-telegram-presence-changed` ([Your pres
 |---|---|---|
 | `agent-workspace-telegram-agent-command` | `nil` | The [agent command](the-bot.md#the-agent-command)'s path, as agents are told it. `nil`: they're told only how to answer |
 | `agent-workspace-telegram-agent-rate` | `5` | Messages the agent command sends at most in a minute |
+| `agent-workspace-telegram-agent-folders` | `nil` | More folders whose files the agent command may send, besides the agent's project's and the temp folder |

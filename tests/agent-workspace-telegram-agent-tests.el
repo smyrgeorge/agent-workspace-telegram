@@ -138,7 +138,18 @@ refused, exit 1 with Telegram's reason."
         (agent-workspace-telegram-agent-request dir)
         (pcase-let ((`(,status ,_ ,err) (agent-workspace-telegram-test-agent--answer dir)))
           (should (= status 1))
-          (should (string-search "only a file of this project or of the temp folder" err)))))))
+          (should (string-search "only a file of this project or of the temp folder" err))))
+      ;; A folder of `agent-workspace-telegram-agent-folders': its files too.
+      (let* ((pictures (file-name-as-directory (make-temp-file (agent-workspace-telegram-test-tmp-file "telegram/pictures-") t)))
+             (shot (expand-file-name "shot.png" pictures)))
+        (write-region "png" nil shot nil 'silent)
+        (let ((dir (agent-workspace-telegram-test-agent--request "send" :cwd project :photo shot :text "x")))
+          (agent-workspace-telegram-agent-request dir)
+          (should (= (car (agent-workspace-telegram-test-agent--answer dir)) 1)))
+        (let ((agent-workspace-telegram-agent-folders (list pictures))
+              (dir (agent-workspace-telegram-test-agent--request "send" :cwd project :photo shot :text "x")))
+          (agent-workspace-telegram-agent-request dir)
+          (should (= (car (agent-workspace-telegram-test-agent--answer dir)) 0)))))))
 
 (ert-deftest agent-workspace-telegram-agent/nothing-while-quiet-nor-too-many ()
   (agent-workspace-telegram-test-agent
