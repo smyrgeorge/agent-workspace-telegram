@@ -1,0 +1,96 @@
+# The bot
+
+The bot is Emacs's line to you on Telegram: your crews' agents reach you through it, and you answer them there.
+
+Your crews' agents don't use your account. They reach you through a bot you make, which Emacs runs:
+
+- Telegram notifies your phone of a bot's messages (not of your own, sent to Saved Messages).
+- A bot's message can carry buttons: Allow / Reject, a question's options.
+- Your agents never touch your account, and a bot's token is revoked in a minute.
+- It works without a Telegram client in Emacs: Emacs talks to Telegram's Bot API itself, through curl.
+
+To set it up:
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, and follow its steps. It gives you a token.
+2. `M-x agent-workspace-telegram-bot-setup` and paste the token. It's checked with Telegram, then kept where
+   `agent-workspace-telegram-bot-token-save-function` keeps it: auth-source by default
+   ([Customization](customization.md#the-bot)).
+3. Emacs shows a QR code and a link. Scan the code with your phone, or open the link, then press **Start** in
+   Telegram. Its code is good for 10 minutes, and for 5 wrong tries: Emacs says who sent them.
+
+You're paired: the bot talks to you alone, and ignores anyone else. It runs while `agent-workspace-telegram-mode` is
+on, polling Telegram once Emacs is idle after starting.
+
+| Command | What |
+|---|---|
+| `M-x agent-workspace-telegram-bot-setup` | Set the bot up, or again (a new token) |
+| `M-x agent-workspace-telegram-bot-forget` | Forget it: its token deleted where it's kept. Revoke it in Telegram too (@BotFather: `/revoke`) |
+
+Its token is on no command line and in nothing Emacs says (`[redacted]`). It sends at most 20 messages a minute; more
+wait their turn.
+
+## How an agent's Markdown shows
+
+Agents write Markdown. The bot shows it in Telegram's own formatting, in everything it sends: an agent's answer, a
+raised hand, the [agent command](#the-agent-command)'s `send` and `ask`.
+
+| Markdown | In Telegram |
+|---|---|
+| `**bold**` | Bold |
+| `` `code` `` | Code |
+| A code block, between ```` ``` ```` | A monospace block, exactly as typed: nothing in it is converted |
+| `# Heading` to `###### Heading` | Its text in bold, on its own line. A `#hashtag` (no space) stays as typed |
+| A table | Aligned columns in a monospace block, a line under its header. A `---:` column is right-aligned, a `:---:` one centred. Its cells' `code` and **bold** show as plain text |
+
+Anything else shows as typed. A message too long for one comes in several, cut between lines. A table or a code block
+cut in two shows the same in each: the table keeps its columns.
+
+## Your presence
+
+Whether you're at Emacs or away decides what reaches you: while you're away (or quiet), each agent's answers and
+raised hands come to Telegram by themselves; while you're here, only answers to what you wrote from Telegram do. The
+package doesn't keep your presence itself: you tell it how, with two functions, and it's told of each change.
+
+```elisp
+;; Your presence: a plist (:state here|away|quiet :since TIME :note NOTE :until TIME).
+(setq agent-workspace-telegram-presence-function #'my-presence-info
+      ;; /away, /quiet and /here from your phone set it.
+      agent-workspace-telegram-presence-set-function #'my-presence-set)
+;; Each change, told (OLD NEW).
+(add-hook 'my-presence-change-functions #'agent-workspace-telegram-presence-changed)
+```
+
+Without them your presence isn't known: nothing is forwarded by itself, and `/away`, `/quiet` and `/here` say it isn't
+kept. What you write from Telegram is answered there all the same.
+
+## The bot's commands
+
+From your phone, in the bot's chat (its menu lists them):
+
+| Command | What |
+|---|---|
+| `/status` | What waits for you (each sent again, with its buttons), your crews and whether you're away, then each linked crew's board |
+| `/pulse` | Each linked crew's [pulse](topics.md#the-pulse-topic), as new messages |
+| `/away [note]` | You're away: your crews' agents answer you in their topics |
+| `/quiet [08:00 or 2h]` | Nothing reaches you until then (08:00 by default) |
+| `/here` | You're back: nothing comes, but answers to what you wrote from Telegram |
+| `/help` | The commands |
+
+Sessions outside a crew, and workflows' runs, don't reach Telegram: answer them in Emacs.
+
+## The agent command
+
+A crew's agent can reach you on purpose, with a message, a file or a photo, or ask you something and wait for your
+answer, through a command of yours that asks Emacs: `agent-workspace-telegram-agent-command`, its path, as each agent of a linked crew is
+told it. The command writes a folder (`request`: the operation, its folder, `--file`, `--photo`, `--multiple`,
+`--timeout`, the agent's session; `text`; `options`, one a line) and asks Emacs:
+
+```sh
+emacsclient --eval "(agent-workspace-telegram-agent-request \"$dir\")"
+```
+
+Emacs answers in that folder: `out` (what the command prints), `err` (why not), then `status` (0 done, 1 not done),
+once Telegram has the message (`send`), at once (`presence`), or once you answered (`ask`). Only a crew's agent, its
+crew linked to a group, sends or asks; anyone else is refused, and `presence` answers anyone. Nothing goes while you're
+quiet, at most `agent-workspace-telegram-agent-rate` messages a minute. Without a command (its default), agents are told only how to answer
+a message from Telegram.

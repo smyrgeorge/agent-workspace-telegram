@@ -8,16 +8,13 @@ you talk to it, see its answers and answer its raised hands, and the crew as a w
 activity, its requests, its issues and its pulse. Your agents never use your account: they reach you through the bot,
 which talks to you alone.
 
-> [!NOTE]
-> Agent workspace Telegram is at its very start: this repository has its layout, its checks and its CI, and its first
-> code comes next. Nothing works yet. Please [follow along](https://github.com/smyrgeorge/agent-workspace-telegram/issues).
-
 ## Requirements
 
 - Emacs 29.1 or later.
 - [Agent workspace](https://github.com/smyrgeorge/agent-workspace) and [Agent UI](https://github.com/smyrgeorge/agent-ui),
   not on MELPA yet: install them from GitHub first.
 - A Telegram account, and a bot you make with [@BotFather](https://t.me/BotFather).
+- `curl`; `qrencode` to draw a link's QR code (optional).
 
 ## Install
 
@@ -58,13 +55,16 @@ Agent workspace and Agent UI need recipes of their own: see [Agent workspace's i
 
 ```elisp
 (require 'agent-workspace-telegram)
+(agent-workspace-telegram-mode 1)
 ```
 
-[Getting started](docs/getting-started.md) says more as the package grows.
+Then `M-x agent-workspace-telegram-bot-setup` once (your bot, paired with you), and `M-x agent-workspace-telegram-crew-link` once per crew
+(its group). [Getting started](docs/getting-started.md) says more.
 
 ## Documentation
 
 - [Getting started](docs/getting-started.md)
+- [The bot](docs/the-bot.md), [a crew in a group](docs/groups.md), [the crew's topics](docs/topics.md)
 - [Customization](docs/customization.md), [the Emacs Lisp interface](docs/lisp.md)
 
 ## Development
