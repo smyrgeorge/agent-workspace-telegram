@@ -501,6 +501,23 @@ turn; Telegram's 429: again after its retry_after."
                                        2))
                          "sent again after its 429")))
 
+(ert-deftest agent-workspace-telegram-bot/a-message-to-delete-gone-already ()
+  "A message to delete that's gone already (deleted by hand in Telegram):
+nothing said, its caller told. Another failure still said."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let (said answers)
+      (push '("deleteMessage" . (:ok nil :error_code 400 :description "Bad Request: message to delete not found"))
+            agent-workspace-telegram-test-bot-replies)
+      (push '("editMessageText" . (:ok nil :error_code 400 :description "Bad Request: message to edit not found"))
+            agent-workspace-telegram-test-bot-replies)
+      (cl-letf (((symbol-function 'message) (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
+        (agent-workspace-telegram-bot--enqueue "deleteMessage" (list :chat_id 1 :message_id 7) (lambda (answer) (push answer answers)))
+        (agent-workspace-telegram-bot--enqueue "editMessageText" (list :chat_id 1 :message_id 8 :text "x") #'ignore)
+        (agent-workspace-telegram-test-wait (lambda () (and answers said)) "both answered"))
+      (should (equal (plist-get (car answers) :description) "Bad Request: message to delete not found"))
+      (should (equal said '("Telegram bot: editMessageText failed: Bad Request: message to edit not found"))))))
+
 ;; ====== FORGETTING IT ======
 
 (ert-deftest agent-workspace-telegram-bot/forgotten ()
