@@ -8,6 +8,11 @@ you talk to it, see its answers and answer its raised hands, and the crew as a w
 activity, its requests, its issues and its pulse. Your agents never use your account: they reach you through the bot,
 which talks to you alone.
 
+It's an [extension of Agent workspace](https://github.com/smyrgeorge/agent-workspace#extensions): a package of its own,
+built on Agent workspace's public functions and hooks alone
+([its Emacs Lisp interface](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/lisp.md)). Agent workspace
+works the same without it.
+
 ## Requirements
 
 - Emacs 29.1 or later.
