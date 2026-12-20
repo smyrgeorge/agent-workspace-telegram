@@ -78,6 +78,7 @@
 (defvar agent-workspace-telegram-crew-board--states)
 (declare-function agent-workspace-telegram-crew-request-send "agent-workspace-telegram-crew-requests")
 (declare-function agent-workspace-telegram-crew-request-settle "agent-workspace-telegram-crew-requests")
+(declare-function agent-workspace-telegram-crew-request-add-messages "agent-workspace-telegram-crew-requests")
 (declare-function agent-workspace-telegram-crew-requests-where "agent-workspace-telegram-crew-requests")
 
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
@@ -237,9 +238,14 @@ the agent gone on), said."
                                  :buttons buttons :about about :still still :callback callback
                                  where)))
              ;; Under it, each question its own message
-             ;; (agent-workspace-telegram-crew-questions.el).
+             ;; (agent-workspace-telegram-crew-questions.el): a request's,
+             ;; deleted with it.
              (when questions
-               (agent-workspace-telegram--questions-send agent entry questions where still))))))))
+               (agent-workspace-telegram--questions-send agent entry questions where still)
+               (when request
+                 (agent-workspace-telegram-crew-request-add-messages
+                  (plist-get entry :handle)
+                  (mapcar (lambda (question) (plist-get question :handle)) (plist-get entry :questions)))))))))))
    ((and (eq old 'hand) (not (eq new 'hand)))
     (when-let* ((entry (gethash agent agent-workspace-telegram--hands)))
       (remhash agent agent-workspace-telegram--hands)

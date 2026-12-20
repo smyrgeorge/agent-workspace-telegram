@@ -70,7 +70,10 @@
 ;; with "this message is deleted at HH:MM"; kept with the link till then (not
 ;; pruned), deleted then, after Emacs restarts too (as its crew opens or the bot
 ;; starts, once that time has come).  The item back meanwhile (made again, the
-;; same key): that message is its again, edited.
+;; same key): that message is its again, edited.  A message the topic has beside
+;; its items (the Requests topic's answered requests:
+;; agent-workspace-telegram-crew-requests.el), kept and deleted at its time the
+;; same way (`agent-workspace-telegram-crew-listing-delete-at').
 ;;
 ;; THE CREW CLOSED: each message edited to end with "not updated since HH:MM:
 ;; its crew is closed in Emacs", its buttons gone (an ended one's left as it
@@ -620,6 +623,17 @@ posted: nothing."
                                        :link_preview_options '(:is_disabled t))
                                  #'ignore)
       (agent-workspace-telegram-crew-listing--ending listing project key))))
+
+(defun agent-workspace-telegram-crew-listing-delete-at (listing project key id when)
+  "Message ID of PROJECT's group, in its LISTING topic, deleted at WHEN.
+WHEN a `float-time'.  Kept with the link under KEY till then, as an ended
+item's message is: deleted after Emacs restarts too, as its crew opens or
+the bot starts once that time has come
+\(`agent-workspace-telegram-crew-listing-prune', with no item of KEY).
+For a message the topic has beside its items' (the Requests topic's
+answered requests)."
+  (agent-workspace-telegram-crew-listing-put listing project key (list :id id :ending when))
+  (agent-workspace-telegram-crew-listing--ending listing project key))
 
 (defun agent-workspace-telegram-crew-listing--ending (listing project key)
   "The message of PROJECT's item KEY, ended, deleted at its :ending.

@@ -86,7 +86,8 @@ first.")
 (defvar agent-workspace-telegram-bot--next 0 "The last handle given.")
 (defvar agent-workspace-telegram-bot--handles (make-hash-table)
   "Each message sent, by handle:
-\(:about :callback :values :chat :message-id :text).")
+\(:about :callback :values :chat :message-id :ids :text), :message-id its last
+part's, :ids each of its parts'.")
 (defvar agent-workspace-telegram-bot--by-message (make-hash-table :test #'equal)
   "Each message sent's handle, by its chat and Telegram message id.
 Keyed (CHAT . ID): an id is its chat's own.")
@@ -960,6 +961,8 @@ TEXT, with ATTACHMENT (a PHOTO or a file), KEYBOARD on its last part; to THREAD
 the chat itself."
   (when-let* ((entry (gethash key agent-workspace-telegram-bot--handles)))
     (plist-put entry :thread thread)
+    (plist-put entry :ids nil)
+    (plist-put entry :delivered nil)
     (let* ((label (agent-workspace-telegram-bot--shown-label entry))
            (chat (plist-get entry :chat))
            (where (append (list :chat_id chat)
@@ -1005,16 +1008,38 @@ the chat itself."
              (when-let* ((id (plist-get (plist-get answer :result) :message_id)))
                (puthash (agent-workspace-telegram-bot--message-key chat id) key agent-workspace-telegram-bot--by-message)
                (plist-put entry :message-id id)
+               (plist-put entry :ids (cons id (plist-get entry :ids)))
                ;; An edit asked before it had its id: now.
                (when-let* ((pending (plist-get entry :pending)))
                  (plist-put entry :pending nil)
-                 (apply #'agent-workspace-telegram-bot-edit key pending)))))))))))
+                 (apply #'agent-workspace-telegram-bot-edit key pending)))
+             (when (= left 0)
+               (agent-workspace-telegram-bot--delivered entry))))))))))
 
 (defun agent-workspace-telegram-bot--sent-said (entry why)
   "ENTRY's message sent (WHY nil) or not (WHY): its :sent told, once."
   (when-let* ((sent (plist-get entry :sent)))
     (plist-put entry :sent nil)
     (funcall sent why)))
+
+(defun agent-workspace-telegram-bot--delivered (entry)
+  "ENTRY's message sent, each of its parts: those waiting for it told.
+Its :when-sent (`agent-workspace-telegram-bot--when-sent'), each called once."
+  (plist-put entry :delivered t)
+  (let ((waiting (plist-get entry :when-sent)))
+    (plist-put entry :when-sent nil)
+    (dolist (function waiting)
+      (funcall function (sort (copy-sequence (plist-get entry :ids)) #'<)))))
+
+(defun agent-workspace-telegram-bot--when-sent (handle function)
+  "FUNCTION called with the ids of HANDLE's message, once Telegram has it:
+now if it has, else once it has each of its parts.  The ids of its parts
+\(a long text cut in pieces, a file and its text), the oldest first:
+\(501 502).  Never sent (refused, the handle forgotten): never called."
+  (when-let* ((entry (gethash handle agent-workspace-telegram-bot--handles)))
+    (if (plist-get entry :delivered)
+        (funcall function (sort (copy-sequence (plist-get entry :ids)) #'<))
+      (plist-put entry :when-sent (append (plist-get entry :when-sent) (list function))))))
 
 (defun agent-workspace-telegram-bot-react (message emoji)
   "EMOJI (one of Telegram's reactions) on your MESSAGE."

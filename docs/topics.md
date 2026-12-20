@@ -237,6 +237,24 @@ at a glance:
 | A button pressed after its hand changed | — not answered: ada no longer asks that |
 | The crew closed in Emacs | — no longer asked: its crew closed in Emacs |
 
+Then it says when it's deleted, and stays for half an hour (`agent-workspace-telegram-crew-requests-answered-shown`, in
+seconds) so you can see how it was answered:
+
+```text
+🔵 ada · builder
+📋 shop-7 Fix the parser's last token
+
+✋ asks: Restore or rebuild?
+
+✓ Rebuild · you, from Telegram
+
+this message is deleted at 18:32
+```
+
+Then it's deleted, with its questions' messages, even if Emacs restarted meanwhile: once that time has come, as its
+crew opens or the bot starts. A message you already deleted in Telegram is skipped. What still waits stays until it's
+answered. `(setq agent-workspace-telegram-crew-requests-answered-shown nil)` in your init file keeps answered requests.
+
 The topic is made as the group is linked, closes with the crew (what still waits saying so) and opens again when it's
 back: the same topic, after Emacs restarts too. Deleted in Telegram, it's made again with the next request, which goes
 to General meanwhile.

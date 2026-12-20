@@ -52,6 +52,17 @@
 ;; still waits at a glance.  The crew closing: each still waiting says so, its
 ;; buttons gone, then the topic closes.
 ;;
+;; DELETED, answered (or its crew's closing): its message ends with "this
+;; message is deleted at HH:MM", and is deleted then
+;; (`agent-workspace-telegram-crew-requests-answered-shown' seconds later; nil:
+;; kept), each of its parts, its questions' messages with it
+;; (agent-workspace-telegram-crew-questions.el).  Kept with the link by their
+;; ids till then, as an ended item's in a listing topic
+;; (`agent-workspace-telegram-crew-listing-delete-at'): after Emacs restarts
+;; too, as its crew opens or the bot starts once that time has come.  One
+;; deleted by hand in Telegram meanwhile: nothing said.  Those still waiting
+;; stay.
+;;
 ;; The topic off (`agent-workspace-telegram-crew-requests' nil) or refused by
 ;; Telegram: a request goes to the group's General, labelled with its agent.
 
@@ -80,7 +91,8 @@ agent-workspace-telegram-crews.el).")
 (defvar agent-workspace-telegram-crew-requests--waiting (make-hash-table)
   "The requests sent that still wait for you:
 their message's handle (the bot's) → (:kind KIND :project PROJECT :agent NAME
-:body TEXT), TEXT their message above how to answer it.")
+:body TEXT :others HANDLES), TEXT their message above how to answer it, HANDLES
+their other messages' (`agent-workspace-telegram-crew-request-add-messages').")
 
 (agent-workspace-telegram-crew-listing-define
  'requests
@@ -88,7 +100,10 @@ their message's handle (the bot's) → (:kind KIND :project PROJECT :agent NAME
  :icon "5377316857231450742"            ; ❓
  :prop :requests
  :on (lambda () agent-workspace-telegram-crew-requests)
- :handles #'ignore)
+ :handles #'ignore
+ ;; Its messages kept with the link: answered requests, each deleted once its
+ ;; time has come.
+ :prune t)
 
 ;; WHERE
 (defun agent-workspace-telegram-crew-requests-where (agent then)
@@ -139,16 +154,49 @@ handle."
              agent-workspace-telegram-crew-requests--waiting)
     handle))
 
+(defun agent-workspace-telegram-crew-request-add-messages (handle others)
+  "HANDLE's request has OTHERS too, its other messages there (handles).
+Its questions' (agent-workspace-telegram-crew-questions.el): deleted with
+it once it's answered.  No longer waiting: nothing."
+  (when-let* ((request (gethash handle agent-workspace-telegram-crew-requests--waiting)))
+    (puthash handle (plist-put (copy-sequence request) :others (append (plist-get request :others) others))
+             agent-workspace-telegram-crew-requests--waiting)))
+
 (defun agent-workspace-telegram-crew-request-settle (handle outcome &optional where)
   "HANDLE's request no longer waits:
 its message edited to the request and OUTCOME under it (what was chosen and by
 whom), without how to answer it, its buttons gone; answered WHERE (`telegram';
-nil, `emacs').  Non-nil if it waited."
+nil, `emacs').  With `agent-workspace-telegram-crew-requests-answered-shown',
+ending with when it's deleted, then deleted with its other messages
+\(`agent-workspace-telegram-crew-request-add-messages').  Non-nil if it
+waited."
   (when-let* ((request (gethash handle agent-workspace-telegram-crew-requests--waiting)))
     (remhash handle agent-workspace-telegram-crew-requests--waiting)
     (agent-workspace-telegram-bot-mark-answered handle (or where 'emacs))
-    (agent-workspace-telegram-bot-edit handle (format "%s\n\n%s" (plist-get request :body) outcome))
+    (let ((ending (and agent-workspace-telegram-crew-requests-answered-shown
+                       (+ (float-time) agent-workspace-telegram-crew-requests-answered-shown))))
+      (agent-workspace-telegram-bot-edit handle (concat (plist-get request :body) "\n\n" outcome
+                                            (if ending
+                                                (format "\n\nthis message is deleted at %s"
+                                                        (agent-workspace-telegram-crew-listing--time ending))
+                                              "")))
+      (when ending
+        (dolist (each (cons handle (plist-get request :others)))
+          (agent-workspace-telegram-crew-requests--delete-at (plist-get request :project) each ending))))
     t))
+
+(defun agent-workspace-telegram-crew-requests--delete-at (project handle ending)
+  "HANDLE's message in PROJECT's group deleted at ENDING, each of its parts.
+ENDING a `float-time'.  Kept with the link till then, by its id, once Telegram
+has it (`agent-workspace-telegram-crew-listing-delete-at'); the crew linked to
+another group meanwhile, not.  HANDLE nil: nothing."
+  (when-let* ((handle)
+              (chat (agent-workspace-telegram-group project)))
+    (agent-workspace-telegram-bot--when-sent
+     handle (lambda (ids)
+              (when (equal (agent-workspace-telegram-group project) chat)
+                (dolist (id ids)
+                  (agent-workspace-telegram-crew-listing-delete-at 'requests project id id ending)))))))
 
 (defun agent-workspace-telegram-crew-requests-waiting (project)
   "The handles of PROJECT's requests still waiting, the oldest first."
@@ -172,14 +220,19 @@ It's on, the bot set up, the crew linked."
 
 (defun agent-workspace-telegram-crew-requests--change-h (agent what)
   "AGENT changed (WHAT, `agent-workspace-change-functions'):
-joined (or its crew back), its crew's Requests topic made or reopened."
-  (when (eq what 'created)
-    (agent-workspace-telegram-crew-requests--topic (agent-workspace-agent-project agent))))
+joined (or its crew back), its crew's Requests topic made or reopened; the
+answered requests whose time came meanwhile (Emacs not running) deleted."
+  (when-let* (((eq what 'created))
+              (project (agent-workspace-agent-project agent)))
+    (agent-workspace-telegram-crew-requests--topic project)
+    (when (agent-workspace-telegram-crew-listing-on-p 'requests)
+      (agent-workspace-telegram-crew-listing-prune 'requests project))))
 
 (defun agent-workspace-telegram-crew-requests--closing-h (project)
   "PROJECT's crew closing (`agent-workspace-closing-functions'):
-each of its requests still waiting says so, its buttons gone; then its Requests
-topic closed.  An error only said: the crew closes all the same."
+each of its requests still waiting says so, its buttons gone, deleted as an
+answered one; then its Requests topic closed.  An error only said: the crew
+closes all the same."
   (with-demoted-errors "Telegram's Requests topic: %S"
     (dolist (handle (agent-workspace-telegram-crew-requests-waiting project))
       (agent-workspace-telegram-crew-request-settle handle "— no longer asked: its crew closed in Emacs"))

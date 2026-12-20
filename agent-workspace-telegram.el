@@ -407,16 +407,25 @@ In the Monitors topic, saying why it ended."
 ;; its colour, name and role, its issue, what it asks, its options as
 ;; buttons; a reply to it, in your own words, answers it.  Answered
 ;; (there, in Emacs, or the agent gone on without it), its message says
-;; what was chosen and by whom, its buttons gone: what still waits shows
-;; at a glance.  An agent whose thread is open asks there, as before.
-;; Made as the group is linked, closed with the crew (what still waits
-;; saying so), reopened when it's back; the same topic after Emacs
-;; restarts (kept with the link).  There, #name to that agent, as in
-;; General.  nil: no Requests topic, those requests in General.
+;; what was chosen and by whom, its buttons gone, and when it's deleted:
+;; half an hour later (the next option), its questions' messages with it,
+;; after Emacs restarts too.  What still waits stays, at a glance.  An
+;; agent whose thread is open asks there, as before.  Made as the group
+;; is linked, closed with the crew (what still waits saying so, deleted
+;; as an answered one), reopened when it's back; the same topic after
+;; Emacs restarts (kept with the link).  There, #name to that agent, as
+;; in General.  nil: no Requests topic, those requests in General.
 (defcustom agent-workspace-telegram-crew-requests t
   "Non-nil: a linked crew's group has a Requests topic.
 What an agent without a thread asks of you."
   :type 'boolean
+  :group 'agent-workspace-telegram)
+
+(defcustom agent-workspace-telegram-crew-requests-answered-shown (* 30 60)
+  "Seconds an answered request's message stays, then is deleted.
+In the Requests topic, saying what was chosen and when it's deleted; one
+its crew's closing left, the same.  nil: kept."
+  :type '(choice (const :tag "Kept" nil) natnum)
   :group 'agent-workspace-telegram)
 
 ;; THE ISSUES TOPIC (agent-workspace-telegram-crew-issues.el)

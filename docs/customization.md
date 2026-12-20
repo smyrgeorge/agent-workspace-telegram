@@ -66,6 +66,7 @@ Each change is told with `agent-workspace-telegram-presence-changed` ([Your pres
 | `agent-workspace-telegram-crew-activity` | `t` | The [Activity topic](topics.md#the-activity-topic), the crew's feed. `nil`: the feed in General |
 | `agent-workspace-telegram-crew-room-batch` | `60` | Seconds during which more of the feed waits, then goes together |
 | `agent-workspace-telegram-crew-requests` | `t` | The [Requests topic](topics.md#the-requests-topic). `nil`: those requests in General |
+| `agent-workspace-telegram-crew-requests-answered-shown` | `1800` | Seconds an answered request's message stays there, then goes. `nil`: kept |
 | `agent-workspace-telegram-crew-issues` | `t` | The [Issues topic](topics.md#the-issues-topic), for a crew whose project uses Beads |
 | `agent-workspace-telegram-crew-issues-interval` | `30` | Seconds between two edits of a message there, at least |
 | `agent-workspace-telegram-crew-pulse` | `t` | The [Pulse topic](topics.md#the-pulse-topic) |
