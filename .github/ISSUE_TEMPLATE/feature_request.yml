@@ -1,0 +1,74 @@
+name: Feature request
+description: Suggest a new feature or an improvement for Agent workspace Telegram.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. Please describe the problem you are trying to solve
+        as well as the solution you have in mind.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / motivation
+      description: What problem are you trying to solve? Why is the current behavior insufficient?
+      placeholder: From my phone I want to ..., but currently ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe the feature or change you would like to see, in Telegram and in Emacs.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any alternative solutions or workarounds you have considered or are using.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of Agent workspace Telegram would this touch?
+      multiple: true
+      options:
+        - The bot (setting it up, pairing)
+        - A crew's group (linking it, its topics)
+        - An agent's topic (what you write it, its answers, its raised hands)
+        - The crew's board, an agent's card, an agent at work
+        - The Agents, Monitors, Activity, Requests, Issues or Pulse topic
+        - Voice notes
+        - Integration with Agent workspace
+        - Documentation
+        - Other / not sure
+
+  - type: dropdown
+    id: breaking
+    attributes:
+      label: Is this a breaking change?
+      description: Would it change how a linked group or its topics work today?
+      options:
+        - "No"
+        - "Yes"
+        - Not sure
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Links to related issues, screenshots, mockups, or anything else that helps.
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing to open a pull request for this feature.
+          required: false
