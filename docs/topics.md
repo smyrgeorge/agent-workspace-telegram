@@ -95,6 +95,16 @@ named), 🔒 not trusted yet, or ⛔ refused. A firing shows up once its outcome
 the monitor's cooldown, or what its action did. The messages aren't pinned, and come without a notification. A monitor
 added to `.agent-workspace/monitors/` gets a message; one removed has its message deleted.
 
+A monitor that isn't the project's own file says where it comes from, as the Monitors pane's From column does: one of
+Agent workspace's starters, or one a file of the project's or yours changed, replaced or turned off:
+
+```text
+🔕 restart-long-running · off
+turned off by .agent-workspace/monitors/restart-long-running.el
+When: idle 10m (#lead, #scribe) · Do: start it again, fresh
+From: starter, turned off by project
+```
+
 A temporary monitor (one an agent or a script made with `agent-workspace monitor add`, which ends by itself) shows ⏳
 on its first line, with how it ends and who made it ("the shell" when no agent did):
 

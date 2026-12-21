@@ -352,6 +352,41 @@ it off, as another status's why."
                          "<i>turned off by .agent-workspace/monitors/restart-long-running.el</i>\n"
                          "When: idle 10m (#lead, #scribe) · Do: start it again, fresh"))))
 
+(ert-deftest agent-workspace-telegram-crew-monitors/from-text ()
+  "A monitor that isn't the project's own file says where it comes from,
+under when and what it does (its :origin-text): a starter, one a file
+changed, replaced or turned off. The project's own, a temporary one, or an
+Agent workspace that doesn't say: nothing."
+  (let ((system-time-locale "C")
+        (status (lambda (&rest props)
+                  (apply #'agent-workspace-telegram-test-crew-monitors--status "unstick"
+                         :origin 'starter :do '(:send "An agent has stalled." :to "#lead") props))))
+    (should (equal (agent-workspace-telegram-crew-monitors-text
+                    (funcall status :origin-text "starter"
+                             :last (list :time (agent-workspace-telegram-test-crew-monitors--at 8 52) :agent "linus" :try 1
+                                         :outcome 'moved)
+                             :next (agent-workspace-telegram-test-crew-monitors--at 9 10)))
+                   (concat "⏲ <b>unstick</b> · on\n"
+                           "When: an agent stalled 20m · Do: message #lead (3 tries)\n"
+                           "From: starter\n"
+                           "Last: 08:52 → linus, try 1 of 3: linus moved ✓\n"
+                           "Next: 09:10")))
+    (should (equal (agent-workspace-telegram-crew-monitors-text
+                    (funcall status :origin 'local :origin-text "starter, :when changed by project, replaced by local"))
+                   (concat "⏲ <b>unstick</b> · on\n"
+                           "When: an agent stalled 20m · Do: message #lead (3 tries)\n"
+                           "From: starter, :when changed by project, replaced by local")))
+    (should (equal (agent-workspace-telegram-crew-monitors-text
+                    (funcall status :origin 'project :origin-text "starter, turned off by project" :status 'off
+                             :why "turned off by .agent-workspace/monitors/unstick.el"))
+                   (concat "🔕 <b>unstick</b> · off\n"
+                           "<i>turned off by .agent-workspace/monitors/unstick.el</i>\n"
+                           "When: an agent stalled 20m · Do: message #lead (3 tries)\n"
+                           "From: starter, turned off by project")))
+    (dolist (from '("project" "temporary" nil))
+      (should-not (string-match-p "From:" (agent-workspace-telegram-crew-monitors-text
+                                           (funcall status :origin 'project :origin-text from)))))))
+
 (defun agent-workspace-telegram-test-crew-monitors--temporary (name &rest props)
   "A temporary monitor NAME's status, as `agent-workspace-monitors' gives
 it: on, barbara at rest, messaging ada, once, made by ada; PROPS over it."

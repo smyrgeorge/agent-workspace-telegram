@@ -47,13 +47,15 @@
 ;;   [🕘 Firings]
 ;;
 ;; Its name and status (on, off, paused, not trusted or refused, and why), when
-;; it fires and what it does, its last firing with its outcome (once known: an
-;; agent moved or not within its cooldown), when it fires next.  An off one (a
-;; file of its name turned it off):
+;; it fires and what it does, where it comes from when it isn't the project's
+;; own file (From: starter, :when changed by project), its last firing with its
+;; outcome (once known: an agent moved or not within its cooldown), when it
+;; fires next.  An off one (a file of its name turned it off):
 ;;
 ;;   🔕 restart-long-running · off
 ;;   turned off by .agent-workspace/monitors/restart-long-running.el
 ;;   When: idle 10m (#lead, #scribe) · Do: start it again, fresh
+;;   From: starter, turned off by project
 ;;
 ;; Each change of a monitor (fired, its outcome known, paused, resumed, its file
 ;; changed) edits its message while you're away; a monitor added gets one, at
@@ -272,18 +274,29 @@ why it ended."
                 (format " · made by %s" (funcall escape (or (plist-get status :made-by) "the shell")))
               ""))))
 
+(defun agent-workspace-telegram-crew-monitors--from (status)
+  "Where STATUS's monitor comes from, when it isn't the project's own file:
+its :origin-text, \"starter\", \"starter, :when changed by project\"; nil
+for the project's own, a temporary one's, or an Agent workspace that
+doesn't say."
+  (when-let* ((from (plist-get status :origin-text))
+              ((not (member from '("" "project" "temporary")))))
+    from))
+
 (defun agent-workspace-telegram-crew-monitors-text (status)
   "A monitor's message (Telegram's HTML)
 from its STATUS (as `agent-workspace-monitors' gives it): its head line (its
 name and status, a temporary one's end and maker), and why; when and what it
-does; its last firing; when it fires next.  Ended (a temporary one's, its
-:ended): why, on its head line; no why nor next."
+does; where it comes from, when it isn't the project's own file; its last
+firing; when it fires next.  Ended (a temporary one's, its :ended): why, on
+its head line; no why nor next."
   (let* ((escape #'agent-workspace-telegram-crew-board--escape)
          (ended (plist-get status :ended))
          (tries (plist-get status :tries))
          (when (agent-workspace-telegram-crew-monitors--when status))
          (do (agent-workspace-telegram-crew-monitors--do status))
          (why (and (not ended) (plist-get status :why)))
+         (from (agent-workspace-telegram-crew-monitors--from status))
          (last (plist-get status :last))
          (next (and (not ended) (plist-get status :next))))
     (string-join
@@ -293,6 +306,7 @@ does; its last firing; when it fires next.  Ended (a temporary one's, its
                  (and (not (and (string-empty-p when) (string-empty-p do)))
                       (format "When: %s · Do: %s%s" (funcall escape when) (funcall escape do)
                               (if (and (numberp tries) (> tries 1)) (format " (%d tries)" tries) "")))
+                 (and from (concat "From: " (funcall escape from)))
                  (and last (agent-workspace-telegram-crew-monitors--last last tries))
                  (and next (format "Next: %s" (agent-workspace-telegram-crew-monitors--time next)))))
      "\n")))
