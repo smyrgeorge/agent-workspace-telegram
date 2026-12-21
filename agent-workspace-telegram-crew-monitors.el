@@ -46,13 +46,20 @@
 ;;   [⏸ Pause] [⚡ Run now]
 ;;   [🕘 Firings]
 ;;
-;; Its name and status (on, paused, not trusted or refused, and why), when it
-;; fires and what it does, its last firing with its outcome (once known: an
-;; agent moved or not within its cooldown), when it fires next.  Each change of
-;; a monitor (fired, its outcome known, paused, resumed, its file changed) edits
-;; its message while you're away; a monitor added gets one, at the end, at Emacs
-;; too; one removed has its message deleted.  Messages of monitors removed while
-;; Emacs wasn't running: deleted as their crew opens (or the bot starts).
+;; Its name and status (on, off, paused, not trusted or refused, and why), when
+;; it fires and what it does, its last firing with its outcome (once known: an
+;; agent moved or not within its cooldown), when it fires next.  An off one (a
+;; file of its name turned it off):
+;;
+;;   🔕 restart-long-running · off
+;;   turned off by .agent-workspace/monitors/restart-long-running.el
+;;   When: idle 10m (#lead, #scribe) · Do: start it again, fresh
+;;
+;; Each change of a monitor (fired, its outcome known, paused, resumed, its file
+;; changed) edits its message while you're away; a monitor added gets one, at
+;; the end, at Emacs too; one removed has its message deleted.  Messages of
+;; monitors removed while Emacs wasn't running: deleted as their crew opens (or
+;; the bot starts).
 ;;
 ;; A TEMPORARY MONITOR (made with agent-workspace monitor add, ending by
 ;; itself): ⏳ and how it ends on its head line, and who made it:
@@ -78,13 +85,13 @@
 ;; app (crew.json keeps it); its message edited at once, at Emacs too.  RUN NOW:
 ;; asks first, its message's buttons Run and Cancel, then its own back; Run
 ;; fires it once, as x in the app, what it did in the popup; Cancel, nothing.
-;; Not on (paused, not trusted, refused): why said, nothing asked.  FIRINGS: its
-;; recent firings (when, to whom, what it did, its outcome) under its status in
-;; its message, its button Hide firings then; hidden by it, or by the message's
-;; first update `agent-workspace-telegram-crew-monitors--firings-shown' seconds
-;; on.  Each action in the crew's room as yours, from Telegram.  A monitor gone,
-;; or its crew closed: said.  Trusting one stays in Emacs, where its file can be
-;; read.
+;; Not on (paused, off, not trusted, refused): why said, nothing asked.
+;; FIRINGS: its recent firings (when, to whom, what it did, its outcome) under
+;; its status in its message, its button Hide firings then; hidden by it, or by
+;; the message's first update
+;; `agent-workspace-telegram-crew-monitors--firings-shown' seconds on.  Each
+;; action in the crew's room as yours, from Telegram.  A monitor gone, or its
+;; crew closed: said.  Trusting one stays in Emacs, where its file can be read.
 ;;
 ;; THE CREW CLOSED (`agent-workspace-closing-functions'): each message says so,
 ;; its buttons gone, the topic closed; back, its monitors read again bring
@@ -124,7 +131,8 @@ at most: its first update after that hides them.")
 \((PROJECT . NAME) . SINCE) each, SINCE a `float-time'.")
 
 (defconst agent-workspace-telegram-crew-monitors--looks
-  '((on "⏲" "on") (paused "⏸" "paused") (untrusted "🔒" "not trusted") (refused "⛔" "refused"))
+  '((on "⏲" "on") (off "🔕" "off") (paused "⏸" "paused") (untrusted "🔒" "not trusted")
+    (refused "⛔" "refused"))
   "Each status of a monitor: its icon and its word.")
 
 ;; ITS MONITORS
@@ -433,6 +441,7 @@ or Pause, its text maybe the same: a refused monitor's), its text."
     (pcase (plist-get status :status)
       ('on nil)
       ('paused (format "Monitor %s is paused: resume it first" name))
+      ('off (format "Monitor %s is off: %s" name (or (plist-get status :why) "a file of its name turned it off")))
       (_ (format "Monitor %s doesn't run: %s" name (or (plist-get status :why) (plist-get status :status)))))))
 
 (defun agent-workspace-telegram-crew-monitors--ask (handle chat message)

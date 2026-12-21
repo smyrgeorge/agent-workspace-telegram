@@ -90,10 +90,10 @@ no change since 08:53
 [🕘 Firings]
 ```
 
-A paused monitor shows ⏸. One that doesn't run says why: 🔒 not trusted yet, or ⛔ refused. A firing shows up once its
-outcome is known: whether the agent moved within the monitor's cooldown, or what its action did. The messages aren't
-pinned, and come without a notification. A monitor added to `.agent-workspace/monitors/` gets a message; one removed
-has its message deleted.
+A paused monitor shows ⏸. One that doesn't run says why: 🔕 off (a file of its name turned it off, and that file is
+named), 🔒 not trusted yet, or ⛔ refused. A firing shows up once its outcome is known: whether the agent moved within
+the monitor's cooldown, or what its action did. The messages aren't pinned, and come without a notification. A monitor
+added to `.agent-workspace/monitors/` gets a message; one removed has its message deleted.
 
 A temporary monitor (one an agent or a script made with `agent-workspace monitor add`, which ends by itself) shows ⏳
 on its first line, with how it ends and who made it ("the shell" when no agent did):
@@ -126,8 +126,8 @@ A temporary monitor made again with the same name before then takes that message
 The topic holds only the monitors' messages: what a button did shows as a short popup on your phone ("Monitor unstick
 paused."), and so does an error. Pausing and resuming show on the monitor's message at once, even while you're at
 Emacs, and the monitor stays paused after Emacs restarts. **Run now** asks first, on the message itself: its buttons
-become **Run** and **Cancel**, and come back once you press one. A monitor that's paused, not trusted yet or refused
-says why instead. Once it ran, the popup says what it did:
+become **Run** and **Cancel**, and come back once you press one. A monitor that's paused, off, not trusted yet or
+refused says why instead. Once it ran, the popup says what it did:
 
 ```text
 ⚡ Ran unstick now: 09:12 → linus, try 1 of 3: sent linus: You've shown no progress… · ⏳ waiting for linus to move

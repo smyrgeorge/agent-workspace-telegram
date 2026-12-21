@@ -337,6 +337,21 @@ what it does (its tries), its last firing with its outcome, next."
                    (concat "⛔ <b>broken</b> · refused\n"
                            "<i>it calls what waits: sleep-for</i>")))))
 
+(ert-deftest agent-workspace-telegram-crew-monitors/off-text ()
+  "An off monitor's message (a file of its name turned it off): 🔕 and off
+on its head line, not the on monitor's ⏲; under it, the file that turned
+it off, as another status's why."
+  (should (equal (agent-workspace-telegram-crew-monitors-text
+                  (agent-workspace-telegram-test-crew-monitors--status
+                   "restart-long-running" :status 'off
+                   :off "/proj/.agent-workspace/monitors/restart-long-running.el"
+                   :why "turned off by .agent-workspace/monitors/restart-long-running.el"
+                   :when '(:idle 10 :agents ("#lead" "#scribe")) :when-text "idle 10m (#lead, #scribe)"
+                   :do '(:restart) :do-text "start it again, fresh" :tries 1))
+                 (concat "🔕 <b>restart-long-running</b> · off\n"
+                         "<i>turned off by .agent-workspace/monitors/restart-long-running.el</i>\n"
+                         "When: idle 10m (#lead, #scribe) · Do: start it again, fresh"))))
+
 (defun agent-workspace-telegram-test-crew-monitors--temporary (name &rest props)
   "A temporary monitor NAME's status, as `agent-workspace-monitors' gives
 it: on, barbara at rest, messaging ada, once, made by ada; PROPS over it."
@@ -992,7 +1007,7 @@ Nothing posted in the topic but the messages."
     (should-not (agent-workspace-telegram-test-crew-monitors--said))))
 
 (ert-deftest agent-workspace-telegram-crew-monitors/run-now-not-on-or-refused ()
-  "Run now on a monitor paused, or not trusted: why said in the popup,
+  "Run now on a monitor paused, not trusted, or off: why said in the popup,
 nothing asked nor fired. Run refused (no agent in its event): said there,
 not in the room. Nothing posted in the topic but the messages."
   (agent-workspace-telegram-test-crew-monitors
@@ -1002,6 +1017,10 @@ not in the room. Nothing posted in the topic but the messages."
                               :why "not trusted yet: M-x agent-workspace-trust-monitor lets it run")
     (should (equal (agent-workspace-telegram-test-crew-monitors--press "standup" "fire")
                    "Monitor standup doesn't run: not trusted yet: M-x agent-workspace-trust-monitor lets it run."))
+    (agent-workspace-telegram-test-crew-monitors--set "standup" :status 'off
+                              :why "turned off by .agent-workspace/monitors/standup.el")
+    (should (equal (agent-workspace-telegram-test-crew-monitors--press "standup" "fire")
+                   "Monitor standup is off: turned off by .agent-workspace/monitors/standup.el."))
     (agent-workspace-telegram-test-settle 0.2)
     (should-not (agent-workspace-telegram-test-bot-calls-of "editMessageReplyMarkup"))
     (should-not (agent-workspace-telegram-test-crew-monitors--done 'fire))
