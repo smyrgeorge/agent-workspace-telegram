@@ -1206,9 +1206,11 @@ said under its text, its buttons gone, so it isn't answered twice."
   (agent-workspace-telegram-bot-edit handle (format "%s\n\n✓ %s" (agent-workspace-telegram-bot-handle-text handle) text)))
 
 ;; THE RATE
-(defun agent-workspace-telegram-bot--enqueue (method params done)
-  "METHOD with PARAMS, queued for the rate; DONE gets the answer once sent."
-  (setq agent-workspace-telegram-bot--queue (append agent-workspace-telegram-bot--queue (list (list method params done))))
+(defun agent-workspace-telegram-bot--enqueue (method params done &optional quiet)
+  "METHOD with PARAMS, queued for the rate; DONE gets the answer once sent.
+QUIET non-nil: Telegram refusing it isn't said in Emacs (deleting a line
+of Telegram's own that may be too old to delete)."
+  (setq agent-workspace-telegram-bot--queue (append agent-workspace-telegram-bot--queue (list (list method params done quiet))))
   (unless agent-workspace-telegram-bot--queue-timer
     (agent-workspace-telegram-bot--drain)))
 
@@ -1226,10 +1228,10 @@ said under its text, its buttons gone, so it isn't answered twice."
                   agent-workspace-telegram-bot--queue-timer
                   (run-at-time (max 0.01 (- (+ (car (last recent)) agent-workspace-telegram-bot-rate-window) now))
                                nil #'agent-workspace-telegram-bot--drain))
-          (pcase-let ((`(,method ,params ,done) (pop agent-workspace-telegram-bot--queue)))
+          (pcase-let ((`(,method ,params ,done ,quiet) (pop agent-workspace-telegram-bot--queue)))
             (push now agent-workspace-telegram-bot--sent-times)
             (agent-workspace-telegram-bot-call method params
-                                   (lambda (answer) (agent-workspace-telegram-bot--sent method params done answer)))))))))
+                                   (lambda (answer) (agent-workspace-telegram-bot--sent method params done answer quiet)))))))))
 
 (defun agent-workspace-telegram-bot--clear-queue ()
   "Nothing more sent: the queue emptied, its wait and any retry dropped."
@@ -1251,18 +1253,18 @@ already: its close never reached Telegram)."
       ((or "reopenForumTopic" "closeForumTopic" "editForumTopic")
        (string-match-p "TOPIC_NOT_MODIFIED" description)))))
 
-(defun agent-workspace-telegram-bot--sent (method params done answer)
+(defun agent-workspace-telegram-bot--sent (method params done answer &optional quiet)
   "ANSWER to METHOD with PARAMS: DONE told; too many (429):
-again after its retry_after; another error: said, unless it says it's so
-already (`agent-workspace-telegram-bot--so-already-p')."
+again after its retry_after; another error: said, unless QUIET or it says
+it's so already (`agent-workspace-telegram-bot--so-already-p')."
   (cond ((eql (plist-get answer :error_code) 429)
          (let ((sending agent-workspace-telegram-bot--sending))
            (run-at-time (or (plist-get (plist-get answer :parameters) :retry_after) 5) nil
                         (lambda ()
                           (when (= sending agent-workspace-telegram-bot--sending)
-                            (agent-workspace-telegram-bot--enqueue method params done))))))
+                            (agent-workspace-telegram-bot--enqueue method params done quiet))))))
         ((and answer (not (plist-get answer :ok)))
-         (unless (agent-workspace-telegram-bot--so-already-p method answer)
+         (unless (or quiet (agent-workspace-telegram-bot--so-already-p method answer))
            (message "Telegram bot: %s failed: %s" method
                     (agent-workspace-telegram-bot-redact (or (plist-get answer :description) "?"))))
          ;; A group it can't write to any more (removed, the group gone).

@@ -541,6 +541,31 @@ nothing said, its caller told.  Another failure of the same still said."
                            (cons "reopenForumTopic" '(:ok nil :error_code 400 :description "Bad Request: TOPIC_ID_INVALID")))))
       (should (equal said '("Telegram bot: reopenForumTopic failed: Bad Request: TOPIC_ID_INVALID"))))))
 
+(ert-deftest agent-workspace-telegram-bot/quiet-refused-not-said ()
+  "A request queued quiet, refused: nothing said, its caller told; after a
+429 and its retry too.  The same not quiet: said."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let ((refused '(:ok nil :error_code 400 :description "Bad Request: message can't be deleted"))
+          said answers)
+      ;; The first deleteMessage gets the last pushed.
+      (push (cons "deleteMessage" refused) agent-workspace-telegram-test-bot-replies)
+      (push (cons "deleteMessage" refused) agent-workspace-telegram-test-bot-replies)
+      (push '("deleteMessage" . (:ok nil :error_code 429 :description "Too Many Requests: retry after 0"
+                                     :parameters (:retry_after 0)))
+            agent-workspace-telegram-test-bot-replies)
+      (cl-letf (((symbol-function 'message) (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
+        (agent-workspace-telegram-bot--enqueue "deleteMessage" (list :chat_id 1 :message_id 7)
+                                   (lambda (answer) (push (cons 'quiet answer) answers))
+                                   t)
+        (agent-workspace-telegram-bot--enqueue "deleteMessage" (list :chat_id 1 :message_id 8)
+                                   (lambda (answer) (push (cons 'said answer) answers)))
+        (agent-workspace-telegram-test-wait (lambda () (= (length answers) 2)) "both answered"))
+      (should (= (length (agent-workspace-telegram-test-bot-calls-of "deleteMessage")) 3))
+      (should (equal (alist-get 'quiet answers) refused))
+      (should (equal (alist-get 'said answers) refused))
+      (should (equal said '("Telegram bot: deleteMessage failed: Bad Request: message can't be deleted"))))))
+
 ;; ====== FORGETTING IT ======
 
 (ert-deftest agent-workspace-telegram-bot/forgotten ()
