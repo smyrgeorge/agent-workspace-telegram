@@ -416,6 +416,11 @@ given, the oldest first."
   "The PARAMS of each call of METHOD, the oldest first."
   (nreverse (mapcar #'cdr (seq-filter (lambda (call) (equal (car call) method)) agent-workspace-telegram-test-bot-calls))))
 
+(defun agent-workspace-telegram-test-bot-calls-on (method thread)
+  "The PARAMS of each call of METHOD on topic THREAD, the oldest first."
+  (seq-filter (lambda (params) (equal (plist-get params :message_thread_id) thread))
+              (agent-workspace-telegram-test-bot-calls-of method)))
+
 (defun agent-workspace-telegram-test-bot-last-sent ()
   "The PARAMS of the last message the bot sent."
   (car agent-workspace-telegram-test-bot-sent))

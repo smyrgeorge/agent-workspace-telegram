@@ -12,7 +12,7 @@
 ;; work sent back; each empty part said; titles cut only where too long.
 ;; At Emacs: saying so, not edited. Away: a change edits them, nothing
 ;; changed no edit; back, each edited once saying so. The crew closed:
-;; said, the topic closed; back, reopened, the same messages. A message
+;; said, the topic left open; back, the same messages. A message
 ;; deleted: posted again. /pulse in the group and in the bot's chat; no
 ;; pulse, why. Written there: how. Its figures: agent-workspace's, the
 ;; project's prefix with them; bd's histories read by agent-workspace, the
@@ -384,26 +384,22 @@ edit."
       (should (= (length (agent-workspace-telegram-test-crew-pulse--posts)) 3)))))
 
 (ert-deftest agent-workspace-telegram-crew-pulse/crew-closed-then-back ()
-  "The crew closing: each message says so, the topic closed after them.
-Back: reopened, the same messages brought up to date."
+  "The crew closing: each message says so, the topic left open. Back:
+the same messages brought up to date; nothing reopened."
   (agent-workspace-telegram-test-crew-pulse
     (let ((thread (agent-workspace-telegram-test-crew-pulse--thread))
           (ids (mapcar #'agent-workspace-telegram-test-crew-pulse--id '("now" "flow" "cost"))))
       (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
-      (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_thread_id) thread))
-                                                (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")))
-                           "the Pulse topic closed")
       (dolist (key '("now" "flow" "cost"))
         (should (string-match-p "\n\n<i>not updated since [0-9:]+: its crew is closed in Emacs</i>\\'"
                                 (plist-get (agent-workspace-telegram-test-crew-pulse--edited key 1) :text))))
-      (should (plist-get (agent-workspace-telegram-group-listing "/proj/" :pulse) :closed))
+      (agent-workspace-telegram-test-settle 0.1)
+      (should-not (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread))
+      (should-not (plist-get (agent-workspace-telegram-group-listing "/proj/" :pulse) :closed))
       (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ada") 'created)
-      (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_thread_id) thread))
-                                                (agent-workspace-telegram-test-bot-calls-of "reopenForumTopic")))
-                           "reopened")
       (dolist (key '("now" "flow" "cost"))
         (should (string-match-p agent-workspace-telegram-test-crew-pulse--here (plist-get (agent-workspace-telegram-test-crew-pulse--edited key 2) :text))))
-      (should-not (plist-get (agent-workspace-telegram-group-listing "/proj/" :pulse) :closed))
+      (should-not (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread))
       (should (equal (mapcar #'agent-workspace-telegram-test-crew-pulse--id '("now" "flow" "cost")) ids))
       (should (= (length (agent-workspace-telegram-test-crew-pulse--posts)) 3)))))
 

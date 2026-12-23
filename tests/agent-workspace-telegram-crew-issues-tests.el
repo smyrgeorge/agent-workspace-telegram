@@ -13,9 +13,9 @@
 ;; order, their roles, the first 10 and how many more; closed today,
 ;; blocked. At Emacs: saying so, not edited. Away: a fetch
 ;; that changes them edits them, nothing changed no edit; back, each
-;; edited once saying so. The crew closed: said, the topic closed; back,
-;; reopened. Loaded into a running Emacs: posted from what its app last
-;; fetched. Show and /show ID: the issue in full, a reply; none such, said;
+;; edited once saying so. The crew closed: said, the topic left open;
+;; back, brought up to date. Loaded into a running Emacs: posted from
+;; what its app last fetched. Show and /show ID: the issue in full, a reply; none such, said;
 ;; no id, or not in a linked group, how. Written there: how. bd itself run
 ;; in the project: its JSON, its failure, its timeout.
 
@@ -389,31 +389,27 @@ fetched again): its line in In progress follows, the agent on it."
 
 (ert-deftest agent-workspace-telegram-crew-issues/crew-closed-then-back ()
   "The crew closing: each message says so, its buttons gone; the topic
-closed after them. Back: reopened, the same messages brought up to date,
-their buttons back."
+left open. Back: the same messages brought up to date, their buttons
+back; nothing reopened."
   (agent-workspace-telegram-test-crew-issues
     (let ((thread (agent-workspace-telegram-test-crew-issues--thread))
           (ids (list (agent-workspace-telegram-test-crew-issues--id "doing") (agent-workspace-telegram-test-crew-issues--id "next"))))
       (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
-      (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_thread_id) thread))
-                                                (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")))
-                           "the Issues topic closed")
       (let ((closed (agent-workspace-telegram-test-crew-issues--edited "doing" 1)))
         (should (string-match-p "\\`🛠 <b>In progress</b>[^\0]+\n\n<i>not updated since [0-9:]+: its crew is closed in Emacs</i>\\'"
                                 (plist-get closed :text)))
         (should-not (plist-member closed :reply_markup)))
       (agent-workspace-telegram-test-crew-issues--edited "next" 1)
-      (should (plist-get (agent-workspace-telegram-group-listing "/proj/" :issues) :closed))
+      (agent-workspace-telegram-test-settle 0.1)
+      (should-not (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread))
+      (should-not (plist-get (agent-workspace-telegram-group-listing "/proj/" :issues) :closed))
       (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ada") 'created)
-      (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_thread_id) thread))
-                                                (agent-workspace-telegram-test-bot-calls-of "reopenForumTopic")))
-                           "reopened")
       (let ((back (agent-workspace-telegram-test-crew-issues--edited "doing" 2)))
         (should (string-match-p agent-workspace-telegram-test-crew-issues--here (plist-get back :text)))
         (should (equal (agent-workspace-telegram-test-crew-issues--labels (plist-get back :reply_markup))
                        '((("a1" . "iss:show:proj-a1") ("b2" . "iss:show:proj-b2"))))))
       (agent-workspace-telegram-test-crew-issues--edited "next" 2)
-      (should-not (plist-get (agent-workspace-telegram-group-listing "/proj/" :issues) :closed))
+      (should-not (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread))
       (should (equal (list (agent-workspace-telegram-test-crew-issues--id "doing") (agent-workspace-telegram-test-crew-issues--id "next")) ids))
       (should (= (length (agent-workspace-telegram-test-crew-issues--posts)) 2)))))
 

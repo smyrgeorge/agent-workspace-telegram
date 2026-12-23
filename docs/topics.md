@@ -58,8 +58,8 @@ you wrote, and leaves the message as it was. When the
 agent's topic opens, the answer comes there in full, so nothing is lost, and the message no longer shows it. Emacs
 keeps it until it restarts.
 
-When the crew closes, each message says so, its buttons gone, and the topic closes. When the crew is back, the topic
-opens again and the same messages are brought up to date, after Emacs restarts too. A message you delete there is
+When the crew closes, each message says so, its buttons gone; the topic stays open. When the crew is back, the same
+messages are brought up to date, after Emacs restarts too. A message you delete there is
 posted again; a deleted topic is made again.
 
 When an update of the package changes a message's buttons (new ones, or laid out in other rows), the messages already
@@ -170,8 +170,8 @@ edited as its monitor changes and ends with "no change since 08:53": when its mo
 changed. A monitor that hasn't fired keeps that time, with its day if it wasn't today ("no change since 18 Dec 15:08").
 Back at Emacs, each ends with "not updated since 14:32: you're at Emacs", until you're away again, and its time stays
 as it was. A message is edited at most once every 30 seconds (`agent-workspace-telegram-crew-monitors-interval`), only when it
-changed. The topic closes with the crew and opens again when the crew is back, with the same messages, after Emacs
-restarts too. A monitor removed while Emacs wasn't running has its message deleted when its crew opens.
+changed. When the crew closes, each message says so, its buttons gone; the topic stays open. When the crew is back,
+the same messages are brought up to date, after Emacs restarts too. A monitor removed while Emacs wasn't running has its message deleted when its crew opens.
 
 In the Monitors topic, `#ada`, `#builder` or `#all` work as in General.
 
@@ -202,8 +202,8 @@ The lines come without a notification. The first goes at once. Those of the next
 (`agent-workspace-telegram-crew-room-batch`) come together, in one message, and so do all of them while the bot has many messages
 waiting to go (`agent-workspace-telegram-crew-backlog`).
 
-The topic is made as the group is linked (a group linked before gets it as the bot starts). It closes with the crew,
-after its last lines, and opens again when the crew is back: the same topic, after Emacs restarts too. A deleted topic is made again with its next line. While the bot
+The topic is made as the group is linked (a group linked before gets it as the bot starts). It stays open when the
+crew closes, after its last lines: the same topic when the crew is back, after Emacs restarts too. A deleted topic is made again with its next line. While the bot
 can't make it (not an admin with **Manage Topics**), the lines go to General.
 
 In the Activity topic, `#ada`, `#builder` or `#all` work as in General.
@@ -265,8 +265,8 @@ Then it's deleted, with its questions' messages, even if Emacs restarted meanwhi
 crew opens or the bot starts. A message you already deleted in Telegram is skipped. What still waits stays until it's
 answered. `(setq agent-workspace-telegram-crew-requests-answered-shown nil)` in your init file keeps answered requests.
 
-The topic is made as the group is linked, closes with the crew (what still waits saying so) and opens again when it's
-back: the same topic, after Emacs restarts too. Deleted in Telegram, it's made again with the next request, which goes
+The topic is made as the group is linked, and stays open when the crew closes (what still waits saying so): the same
+topic when it's back, after Emacs restarts too. Deleted in Telegram, it's made again with the next request, which goes
 to General meanwhile.
 
 `(setq agent-workspace-telegram-crew-requests nil)` in your init file: no Requests topic. An agent without a topic then asks in
@@ -323,8 +323,8 @@ changed, never while the bot has many messages waiting to go. Back at Emacs, eac
 you're at Emacs"; away again, they're brought up to date at once. While nothing changes, they're looked at every 5
 minutes, for how long each issue has been in progress. The messages aren't pinned, and come without a notification.
 
-The topic is made as the group is linked; its messages come with the crew's first fetch. It closes with the crew, each
-message saying so, and opens again when the crew is back: the same messages, after Emacs restarts too. What you write
+The topic is made as the group is linked; its messages come with the crew's first fetch. When the crew closes, each
+message says so, and the topic stays open: the same messages when the crew is back, after Emacs restarts too. What you write
 there without a command gets told how to see an issue; `#ada`, `#builder` or `#all` work as in General.
 
 `(setq agent-workspace-telegram-crew-issues nil)` in your init file: no Issues topic.
@@ -412,8 +412,8 @@ pinned, and come without a notification.
 `/pulse`, anywhere in the group, sends the pulse as it is now as new messages, the first a reply to your command, even
 while you're at Emacs. In the bot's chat, `/pulse` sends each linked crew's.
 
-The topic is made as the group is linked (a group linked before gets it as the bot starts). It closes with the crew,
-each message saying so, and opens again when the crew is back: the same messages, after Emacs restarts too. A message
+The topic is made as the group is linked (a group linked before gets it as the bot starts). When the crew closes,
+each message says so, and the topic stays open: the same messages when the crew is back, after Emacs restarts too. A message
 you delete is posted again, and a deleted topic is made again. What you write there without a command gets told how to
 see the pulse; `#ada`, `#builder` or `#all` work as in General.
 

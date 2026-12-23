@@ -31,9 +31,8 @@
 ;; In a linked group (agent-workspace-telegram-groups.el), a topic named
 ;; Activity, its icon 📰: a listing topic without items
 ;; (agent-workspace-telegram-crew-listing.el: kept with the link, given its
-;; icon, closed with the crew, reopened when it's back, made again when deleted
-;; in Telegram), made as the group is linked, as an agent joins (the crew back:
-;; reopened) and as the bot starts.
+;; icon, left open when the crew closes, made again when deleted in Telegram),
+;; made as the group is linked, as an agent joins and as the bot starts.
 ;;
 ;; While you're away, what the crew's room says of it goes there
 ;; (agent-workspace's `agent-workspace-room-post-functions'): agents joining,
@@ -280,7 +279,7 @@ crew's Activity topic made or reopened."
 
 (defun agent-workspace-telegram-crew-room--closing-h (project)
   "PROJECT's crew closing (`agent-workspace-closing-functions'):
-what waited for its Activity topic sent (you still away), then the topic closed.
+what waited for its Activity topic sent (you still away), the topic left open.
 An error only said: the crew closes all the same."
   (with-demoted-errors "Telegram's Activity topic: %S"
     (when-let* ((timer (gethash project agent-workspace-telegram-crew-room--timers)))
@@ -288,9 +287,7 @@ An error only said: the crew closes all the same."
       (remhash project agent-workspace-telegram-crew-room--timers))
     (if (agent-workspace-telegram-crew-room--live-p project)
         (agent-workspace-telegram-crew-room--send-pending project)
-      (remhash project agent-workspace-telegram-crew-room--pending))
-    (when (agent-workspace-telegram-crew-listing-on-p 'activity)
-      (agent-workspace-telegram-crew-listing--close 'activity project))))
+      (remhash project agent-workspace-telegram-crew-room--pending))))
 
 (defun agent-workspace-telegram-crew-room--started-h ()
   "The bot started: each linked crew's Activity topic made, or reopened."

@@ -306,9 +306,9 @@ Cut at its last sentence's end before them."
 ;; and title.  Nothing there asks you anything.  The first at once, more
 ;; within this many seconds together, all of them later while the bot's
 ;; queue is long (`agent-workspace-telegram-crew-backlog').  Made as the
-;; group is linked, closed with the crew, reopened when it's back; the
-;; same topic after Emacs restarts (kept with the link).  There, #name to
-;; that agent, as in General.
+;; group is linked, left open when the crew closes; the same topic after
+;; Emacs restarts (kept with the link).  There, #name to that agent, as
+;; in General.
 (defcustom agent-workspace-telegram-crew-activity t
   "Non-nil: a linked crew's group has an Activity topic, the crew's feed.
 nil: the feed goes to its General."
@@ -344,14 +344,14 @@ Counted from a line going to its Activity topic."
 ;; once in this many seconds, nothing changed no edit, none while the
 ;; bot's queue is long (`agent-workspace-telegram-crew-backlog').  Back at
 ;; Emacs, each edited once to end with "not updated since HH:MM: you're at
-;; Emacs"; away again, brought up to date at once.  Closed with the crew,
-;; reopened when it's back; the same messages after Emacs restarts (kept
-;; with the link).  There, a reply to an agent's message goes to it, #name
-;; to that agent, as in General.  An agent without a topic of its own
-;; answers you on its message instead: after each turn not started from
-;; Telegram, its message ends with that answer in short (as in a topic),
-;; edited at once, whatever your presence; its topic opened, the answer
-;; comes there in full, gone from its message.
+;; Emacs"; away again, brought up to date at once.  Each saying so when
+;; the crew closes, the topic left open; the same messages after Emacs
+;; restarts (kept with the link).  There, a reply to an agent's message
+;; goes to it, #name to that agent, as in General.  An agent without a
+;; topic of its own answers you on its message instead: after each turn
+;; not started from Telegram, its message ends with that answer in short
+;; (as in a topic), edited at once, whatever your presence; its topic
+;; opened, the answer comes there in full, gone from its message.
 (defcustom agent-workspace-telegram-crew-agents t
   "Non-nil: a linked crew's group has an Agents topic, a message per agent."
   :type 'boolean
@@ -411,9 +411,9 @@ In the Monitors topic, saying why it ended."
 ;; half an hour later (the next option), its questions' messages with it,
 ;; after Emacs restarts too.  What still waits stays, at a glance.  An
 ;; agent whose thread is open asks there, as before.  Made as the group
-;; is linked, closed with the crew (what still waits saying so, deleted
-;; as an answered one), reopened when it's back; the same topic after
-;; Emacs restarts (kept with the link).  There, #name to that agent, as
+;; is linked, left open when the crew closes (what still waits saying
+;; so, deleted as an answered one); the same topic after Emacs restarts
+;; (kept with the link).  There, #name to that agent, as
 ;; in General.  nil: no Requests topic, those requests in General.
 (defcustom agent-workspace-telegram-crew-requests t
   "Non-nil: a linked crew's group has a Requests topic.
@@ -443,9 +443,9 @@ its crew's closing left, the same.  nil: kept."
 ;; message lists has a Show button (its id, as many a row as a phone shows
 ;; uncut): the issue in full (its description, design, acceptance
 ;; criteria, notes), a reply to that message; /show ID anywhere in the
-;; group, the same.  Made as the group is linked, closed with the crew,
-;; reopened when it's back; the same messages after Emacs restarts (kept
-;; with the link).
+;; group, the same.  Made as the group is linked, each saying so when the
+;; crew closes, the topic left open; the same messages after Emacs
+;; restarts (kept with the link).
 (defcustom agent-workspace-telegram-crew-issues t
   "Non-nil: a linked crew with Beads has an Issues topic.
 The work in progress and next up."
@@ -474,9 +474,9 @@ The work in progress and next up."
 ;; nothing changed no edit, none while the bot's queue is long; back at
 ;; Emacs, each saying it's not updated since.  /pulse anywhere in the
 ;; group sends it now, new messages (in your chat with the bot, each
-;; linked crew's).  Made as the group is linked, closed with the crew,
-;; reopened when it's back; the same messages after Emacs restarts (kept
-;; with the link).
+;; linked crew's).  Made as the group is linked, each saying so when the
+;; crew closes, the topic left open; the same messages after Emacs
+;; restarts (kept with the link).
 (defcustom agent-workspace-telegram-crew-pulse t
   "Non-nil: a linked crew's group has a Pulse topic, the crew's pulse."
   :type 'boolean

@@ -32,8 +32,8 @@
 ;; In a linked group (agent-workspace-telegram-groups.el), a topic named
 ;; Requests, its icon ❓: a listing topic without items
 ;; (agent-workspace-telegram-crew-listing.el: kept with the link, given its
-;; icon, closed with the crew, reopened when it's back), made as the group is
-;; linked, as an agent joins (the crew back: reopened) and as the bot starts.
+;; icon, left open when the crew closes), made as the group is linked, as an
+;; agent joins and as the bot starts.
 ;; Deleted in Telegram (a request there refused, sent to General instead): made
 ;; again.
 ;;
@@ -231,13 +231,11 @@ answered requests whose time came meanwhile (Emacs not running) deleted."
 (defun agent-workspace-telegram-crew-requests--closing-h (project)
   "PROJECT's crew closing (`agent-workspace-closing-functions'):
 each of its requests still waiting says so, its buttons gone, deleted as an
-answered one; then its Requests topic closed.  An error only said: the crew
+answered one; its Requests topic left open.  An error only said: the crew
 closes all the same."
   (with-demoted-errors "Telegram's Requests topic: %S"
     (dolist (handle (agent-workspace-telegram-crew-requests-waiting project))
-      (agent-workspace-telegram-crew-request-settle handle "— no longer asked: its crew closed in Emacs"))
-    (when (agent-workspace-telegram-crew-listing-on-p 'requests)
-      (agent-workspace-telegram-crew-listing--close 'requests project))))
+      (agent-workspace-telegram-crew-request-settle handle "— no longer asked: its crew closed in Emacs"))))
 
 (defun agent-workspace-telegram-crew-requests--failed-h (chat thread _why)
   "Telegram refused a message to topic THREAD of group CHAT.

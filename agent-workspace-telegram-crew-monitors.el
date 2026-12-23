@@ -25,8 +25,8 @@
 
 ;; The Monitors topic in a crew's group (agent-workspace-telegram.el, THE
 ;; MONITORS TOPIC): a listing topic (agent-workspace-telegram-crew-listing.el:
-;; made, kept, edited while you're away, closed with the crew).  Loaded by
-;; agent-workspace-telegram-parts.el, after
+;; made, kept, edited while you're away, saying when the crew closes).
+;; Loaded by agent-workspace-telegram-parts.el, after
 ;; agent-workspace-telegram-crew-listing.el and
 ;; agent-workspace-telegram-crew-board.el (its escaping).
 ;;
@@ -96,8 +96,8 @@
 ;; crew closed: said.  Trusting one stays in Emacs, where its file can be read.
 ;;
 ;; THE CREW CLOSED (`agent-workspace-closing-functions'): each message says so,
-;; its buttons gone, the topic closed; back, its monitors read again bring
-;; theirs up to date, the topic reopened.
+;; its buttons gone, the topic left open; back, its monitors read again bring
+;; theirs up to date.
 
 ;;; Code:
 
@@ -571,7 +571,7 @@ crew's monitors removed meanwhile (Emacs not running) deleted."
 (defun agent-workspace-telegram-crew-monitors--closing-h (project)
   "PROJECT's crew closing (`agent-workspace-closing-functions'):
 each monitor's message saying so, its buttons gone (nothing asked nor shown any
-more), the topic closed.  An error only said: the crew closes all the same."
+more), the topic left open.  An error only said: the crew closes all the same."
   (with-demoted-errors "Telegram's Monitors topic: %S"
     (setq agent-workspace-telegram-crew-monitors--asking
           (seq-remove (lambda (handle) (equal (car handle) project)) agent-workspace-telegram-crew-monitors--asking)

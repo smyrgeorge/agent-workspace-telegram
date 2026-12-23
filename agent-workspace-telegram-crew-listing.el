@@ -29,13 +29,13 @@
 ;; `agent-workspace-telegram-crew-listing-define'.  Loaded by
 ;; agent-workspace-telegram-parts.el, before them.  The Activity topic
 ;; (agent-workspace-telegram-crew-room.el) is one without items: the topic alone
-;; (made, kept, given its icon, closed and reopened), its lines sent by
+;; (made, kept, given its icon), its lines sent by
 ;; agent-workspace-telegram-crew-room.el.
 ;;
 ;; In a linked group (agent-workspace-telegram-groups.el), a topic of its own
-;; (its title, its :icon if it has one): made with its first message, closed
-;; when the crew closes, reopened when it's back; the same topic after Emacs
-;; restarts (kept with the link, under its own key).  A topic made without its
+;; (its title, its :icon if it has one): made with its first message, left open
+;; when the crew closes; the same topic after Emacs restarts (kept with the
+;; link, under its own key).  A topic made without its
 ;; icon (before the listing had one) given it as the bot starts or this is
 ;; loaded, at Emacs too, its messages kept.  In it, a message per item of the
 ;; crew (an agent, a monitor), in the crew's order, never pinned, posted without
@@ -77,9 +77,12 @@
 ;;
 ;; THE CREW CLOSED: each message edited to end with "not updated since HH:MM:
 ;; its crew is closed in Emacs", its buttons gone (an ended one's left as it
-;; is); the topic closed.  Back (Emacs started again too): the topic reopened,
-;; each message (the same ones, kept by the item's key with the link) brought up
-;; to date.
+;; is); the topic left open.  Closing it would only add its lock (you, an admin,
+;; still write there) and Telegram's line for each close and reopen ("closed
+;; the topic"), two each time the crew closes and opens again.  Back (Emacs
+;; started again too): each message (the same ones, kept by the item's key with
+;; the link) brought up to date.  A topic kept closed (closed with its crew, as
+;; it was before) reopened once, as it's next used.
 ;;
 ;; GONE IN TELEGRAM: a message deleted there (its edit not found), posted again;
 ;; the topic deleted (a message to it refused), made again with its messages.
@@ -161,12 +164,13 @@ loaded again): its calls kept."
 (defun agent-workspace-telegram-crew-listing-kept (listing project)
   "PROJECT's LISTING topic as kept:
 \(:thread ID :closed BOOL :icon ICON :messages ((KEY :id ID :text TEXT :footer
-KIND :buttons MARKUP :changed TIME :ending WHEN)...)), ICON the icon it was
-given (nil: Telegram's own), TEXT a message's text as last sent without its
-footer, KIND that footer's (nil, here, closed, ending), MARKUP its buttons as
-last sent (an inline keyboard, nil for none), TIME when that text was first sent
-\(a `float-time'), WHEN when it's deleted, its item ended (a `float-time'; none
-for an item still there)."
+KIND :buttons MARKUP :changed TIME :ending WHEN)...)), BOOL non-nil if it was
+closed with its crew (as it was before a crew closing left it open: reopened as
+it's next used), ICON the icon it was given (nil: Telegram's own), TEXT a
+message's text as last sent without its footer, KIND that footer's (nil, here,
+closed, ending), MARKUP its buttons as last sent (an inline keyboard, nil for
+none), TIME when that text was first sent \(a `float-time'), WHEN when it's
+deleted, its item ended (a `float-time'; none for an item still there)."
   (agent-workspace-telegram-group-listing project (agent-workspace-telegram-crew-listing--get listing :prop)))
 
 (defun agent-workspace-telegram-crew-listing--keep (listing project prop value)
@@ -365,22 +369,6 @@ refused by Telegram: not until the bot starts."
          (when (and given (equal (agent-workspace-telegram-group project) chat)
                     (equal (plist-get (agent-workspace-telegram-crew-listing-kept listing project) :thread) thread))
            (agent-workspace-telegram-crew-listing--keep listing project :icon icon)))))))
-
-(defun agent-workspace-telegram-crew-listing--close (listing project)
-  "PROJECT's LISTING topic closed (its messages kept), if it's open:
-once its messages' last edits went."
-  (when-let* ((chat (agent-workspace-telegram-group project))
-              (kept (agent-workspace-telegram-crew-listing-kept listing project))
-              (thread (plist-get kept :thread))
-              ((not (plist-get kept :closed))))
-    (agent-workspace-telegram-crew-listing--keep listing project :closed t)
-    ;; After its other items' last edits, queued by the same close.
-    (run-at-time 0 nil (lambda ()
-                         (when (and (equal (agent-workspace-telegram-group project) chat)
-                                    (plist-get (agent-workspace-telegram-crew-listing-kept listing project) :closed))
-                           (agent-workspace-telegram-bot--enqueue "closeForumTopic"
-                                                      (list :chat_id chat :message_thread_id thread)
-                                                      #'ignore))))))
 
 (defun agent-workspace-telegram-crew-listing--topic-gone (listing project thread)
   "PROJECT's LISTING topic THREAD refused a message:
@@ -673,8 +661,8 @@ its again, no longer deleted, edited as the item is with its next look."
 (defun agent-workspace-telegram-crew-listing-closed (listing handle)
   "HANDLE's crew closed:
 its message in its LISTING topic saying so (its text as it is now, or as last
-sent if it's gone), its buttons gone, no longer edited; the topic closed.  Its
-item ended (its message going soon): left as it is."
+sent if it's gone), its buttons gone, no longer edited; the topic left open.
+Its item ended (its message going soon): left as it is."
   (agent-workspace-telegram-crew-listing--forget-run listing handle)
   (let* ((project (agent-workspace-telegram-crew-listing--call listing :project handle))
          (key (agent-workspace-telegram-crew-listing--call listing :key handle))
@@ -690,8 +678,7 @@ item ended (its message going soon): left as it is."
                                    (list :chat_id chat :message_id id :parse_mode "HTML"
                                          :text (concat text (agent-workspace-telegram-crew-listing--footer listing 'closed nil))
                                          :link_preview_options '(:is_disabled t))
-                                   #'ignore)))
-    (agent-workspace-telegram-crew-listing--close listing project)))
+                                   #'ignore)))))
 
 ;; WHILE YOU'RE AWAY
 (defun agent-workspace-telegram-crew-listing--ticking (listing)

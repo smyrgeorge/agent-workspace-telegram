@@ -25,7 +25,7 @@
 
 ;; The Agents topic in a crew's group (agent-workspace-telegram.el, THE AGENTS
 ;; TOPIC): a listing topic (agent-workspace-telegram-crew-listing.el: made,
-;; kept, edited while you're away, closed with the crew).  Loaded by
+;; kept, edited while you're away, saying when the crew closes).  Loaded by
 ;; agent-workspace-telegram-parts.el, after
 ;; agent-workspace-telegram-crew-listing.el,
 ;; agent-workspace-telegram-crew-cards.el (its text and buttons) and

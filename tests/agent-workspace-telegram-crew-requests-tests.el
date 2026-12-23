@@ -5,8 +5,8 @@
 ;; agent-workspace-telegram-crew-requests.el (and
 ;; agent-workspace-telegram-crews.el's hands), on the stand-in Telegram and crew
 ;; (the test helper), its group linked, you away: a Requests topic, its icon ❓,
-;; made as the group is linked, closed with the crew (what still waits saying
-;; so), reopened when it's back, made again when deleted in Telegram.  An agent
+;; made as the group is linked, left open when the crew closes (what still
+;; waits saying so), made again when deleted in Telegram.  An agent
 ;; without a thread open asks there: its colour, name, role and issue, what it
 ;; asks, its options as buttons; a press answers it, a reply in your words too
 ;; (anything else written there, said how); answered from Telegram, in Emacs, or
@@ -118,20 +118,21 @@ wasn't running)."
 
 (ert-deftest agent-workspace-telegram-crew-requests/its-topic ()
   "Linked: a topic named Requests, its icon ❓, kept with the link. The
-crew closing: closed; back (an agent created): reopened, the same one."
+crew closing: left open; back (an agent created): the same one, nothing
+reopened."
   (agent-workspace-telegram-test-crew-requests
     (let ((made (seq-find (lambda (params) (equal (plist-get params :name) "Requests"))
                           (agent-workspace-telegram-test-bot-calls-of "createForumTopic")))
           (thread (agent-workspace-telegram-test-crew-requests--thread)))
       (should (equal (plist-get made :icon_custom_emoji_id) "5377316857231450742"))
       (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
-      (agent-workspace-telegram-test-wait (lambda () (seq-find (lambda (params) (equal (plist-get params :message_thread_id) thread))
-                                                (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")))
-                           "closed")
+      (agent-workspace-telegram-test-settle 0.1)
+      (should-not (plist-get (agent-workspace-telegram-crew-listing-kept 'requests "/proj/") :closed))
       (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ada") 'created)
-      (agent-workspace-telegram-test-wait (lambda () (seq-find (lambda (params) (equal (plist-get params :message_thread_id) thread))
-                                                (agent-workspace-telegram-test-bot-calls-of "reopenForumTopic")))
-                           "reopened")
+      (agent-workspace-telegram-test-settle 0.1)
+      (should-not (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread))
+      (should-not (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread))
+      (should (equal (agent-workspace-telegram-test-crew-requests--thread) thread))
       (should (= (length (seq-filter (lambda (params) (equal (plist-get params :name) "Requests"))
                                      (agent-workspace-telegram-test-bot-calls-of "createForumTopic")))
                  1)))))
@@ -501,9 +502,6 @@ messages deleted."
         (agent-workspace-telegram-test-crew-requests--deleted-at
          request (concat "🔵 **ada** · builder\n📋 proj-7 Fix the parser's last token\n\n✋ asks: Two things"
                          "\n\n— no longer asked: its crew closed in Emacs"))
-        (agent-workspace-telegram-test-wait (lambda () (seq-find (lambda (params) (equal (plist-get params :message_thread_id) thread))
-                                                  (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")))
-                             "the topic closed")
         (dolist (message (cons request questions))
           (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-requests--deleted-p (plist-get message :message_id)))
                                "it and its questions deleted" 3))

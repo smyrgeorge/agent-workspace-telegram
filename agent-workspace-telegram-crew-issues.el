@@ -25,7 +25,7 @@
 
 ;; The Issues topic in a crew's group (agent-workspace-telegram.el, THE ISSUES
 ;; TOPIC): a listing topic (agent-workspace-telegram-crew-listing.el: made,
-;; kept, edited while you're away, closed with the crew).  Loaded by
+;; kept, edited while you're away, saying when the crew closes).  Loaded by
 ;; agent-workspace-telegram-parts.el, after
 ;; agent-workspace-telegram-crew-listing.el and
 ;; agent-workspace-telegram-crew-board.el (its escaping, the agents' colours,
@@ -87,8 +87,8 @@
 ;; there.
 ;;
 ;; THE CREW CLOSED: each message says so
-;; (agent-workspace-telegram-crew-listing.el), the topic closed; back, reopened,
-;; each brought up to date.  A project without .beads: no Issues topic.
+;; (agent-workspace-telegram-crew-listing.el), the topic left open; back, each
+;; brought up to date.  A project without .beads: no Issues topic.
 
 ;;; Code:
 
@@ -470,8 +470,8 @@ In `agent-workspace-issues-fetched-functions'; kept unless bd failed."
 
 (defun agent-workspace-telegram-crew-issues--change-h (agent what)
   "AGENT changed (WHAT, `agent-workspace-change-functions'):
-its crew back (or it joined), the topic reopened, its messages brought up to
-date at once; another colour, or gone, its line in In progress follows."
+its crew back (or it joined), its messages brought up to date at once; another
+colour, or gone, its line in In progress follows."
   (when (agent-workspace-telegram-crew-listing-on-p 'issues)
     (let ((project (agent-workspace-agent-project agent)))
       (pcase what
@@ -489,8 +489,8 @@ its line in In progress follows."
 
 (defun agent-workspace-telegram-crew-issues--closing-h (project)
   "PROJECT's crew closing (`agent-workspace-closing-functions'):
-each of its messages saying so, its buttons gone, the topic closed.  An error
-only said: the crew closes all the same."
+each of its messages saying so, its buttons gone, the topic left open.  An
+error only said: the crew closes all the same."
   (with-demoted-errors "Telegram's Issues topic: %S"
     (when (agent-workspace-telegram-crew-listing-on-p 'issues)
       (dolist (message (plist-get (agent-workspace-telegram-crew-listing-kept 'issues project) :messages))

@@ -12,7 +12,7 @@
 ;; long. A monitor telling you: there too, told (no notification). Here, or
 ;; the crew not linked: nothing. No Activity topic: the feed in General.
 ;; The topic deleted in Telegram: made again. The crew closing: what waited
-;; sent, the topic closed; back, reopened.
+;; sent, the topic left open.
 
 ;;; Code:
 
@@ -214,30 +214,22 @@ lines."
         (should (seq-every-p (lambda (message) (<= (length message) 4000)) messages))
         (should (= (length (mapcan (lambda (message) (split-string message "\n")) messages)) 40))))))
 
-(ert-deftest agent-workspace-telegram-crew-room/the-crew-closing-closes-the-topic ()
-  "The crew closing: what waited sent at once, then the topic closed; an
-agent back, reopened."
+(ert-deftest agent-workspace-telegram-crew-room/the-crew-closing-leaves-the-topic-open ()
+  "The crew closing: what waited sent at once; the topic left open, the
+same one when an agent is back, nothing closed or reopened."
   (agent-workspace-telegram-test-crew-room
     (agent-workspace-telegram-test-crew-room--post :kind 'home :agent "ada" :text "went home")
     (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-room--activity)) "the first")
     (agent-workspace-telegram-test-crew-room--post :kind 'home :agent "ken" :text "went home")
-    (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
-    (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")) "the topic closed")
-    (should (equal (agent-workspace-telegram-test-crew-room--activity) '("🔵 <b>ada</b>: went home" "🟣 <b>ken</b>: went home")))
-    (should (equal (plist-get (car (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")) :message_thread_id)
-                   (agent-workspace-telegram-test-crew-room--thread)))
-    ;; Its last line before it closed.
-    (let ((calls (reverse agent-workspace-telegram-test-bot-calls)))
-      (should (< (cl-position-if (lambda (call) (and (equal (car call) "sendMessage")
-                                                     (equal (plist-get (cdr call) :text) "🟣 <b>ken</b>: went home")))
-                                 calls)
-                 (cl-position-if (lambda (call) (equal (car call) "closeForumTopic")) calls))))
-    (should (plist-get (agent-workspace-telegram-crew-listing-kept 'activity "/proj/") :closed))
-    (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ada") 'created)
-    (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-of "reopenForumTopic")) "the topic reopened")
-    (should (equal (plist-get (car (agent-workspace-telegram-test-bot-calls-of "reopenForumTopic")) :message_thread_id)
-                   (agent-workspace-telegram-test-crew-room--thread)))
-    (agent-workspace-telegram-test-wait (lambda () (not (plist-get (agent-workspace-telegram-crew-listing-kept 'activity "/proj/") :closed)))
-                         "kept open")))
+    (let ((thread (agent-workspace-telegram-test-crew-room--thread)))
+      (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
+      (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-crew-room--activity)) 2)) "what waited")
+      (should (equal (agent-workspace-telegram-test-crew-room--activity) '("🔵 <b>ada</b>: went home" "🟣 <b>ken</b>: went home")))
+      (should-not (plist-get (agent-workspace-telegram-crew-listing-kept 'activity "/proj/") :closed))
+      (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ada") 'created)
+      (agent-workspace-telegram-test-settle 0.1)
+      (should (equal (agent-workspace-telegram-test-crew-room--thread) thread))
+      (should-not (agent-workspace-telegram-test-bot-calls-of "closeForumTopic"))
+      (should-not (agent-workspace-telegram-test-bot-calls-of "reopenForumTopic")))))
 
 ;;; agent-workspace-telegram-crew-room-tests.el ends here

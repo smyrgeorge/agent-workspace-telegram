@@ -25,7 +25,7 @@
 
 ;; The Pulse topic in a crew's group (agent-workspace-telegram.el, THE PULSE
 ;; TOPIC): a listing topic (agent-workspace-telegram-crew-listing.el: made,
-;; kept, edited while you're away, closed with the crew).  Loaded by
+;; kept, edited while you're away, saying when the crew closes).  Loaded by
 ;; agent-workspace-telegram-parts.el, after
 ;; agent-workspace-telegram-crew-listing.el,
 ;; agent-workspace-telegram-crew-board.el (its escaping, the agents' colours)
@@ -91,8 +91,8 @@
 ;; each linked crew's.  No pulse (its app not open): why.
 ;;
 ;; THE CREW CLOSED: each message says so
-;; (agent-workspace-telegram-crew-listing.el), the topic closed; back, reopened,
-;; each brought up to date.  `agent-workspace-telegram-crew-pulse' nil: no Pulse
+;; (agent-workspace-telegram-crew-listing.el), the topic left open; back, each
+;; brought up to date.  `agent-workspace-telegram-crew-pulse' nil: no Pulse
 ;; topic.
 
 ;;; Code:
@@ -646,8 +646,8 @@ its crew's messages brought up to date."
 
 (defun agent-workspace-telegram-crew-pulse--change-h (agent what)
   "AGENT changed (WHAT, `agent-workspace-change-functions'):
-its crew back (or it joined), the topic reopened, its messages brought up to
-date at once; else soon."
+its crew back (or it joined), its messages brought up to date at once; else
+soon."
   (agent-workspace-telegram-crew-pulse--update (agent-workspace-agent-project agent) (eq what 'created)))
 
 (defun agent-workspace-telegram-crew-pulse--renamed-h (agent _was)
@@ -657,8 +657,8 @@ its crew's messages brought up to date."
 
 (defun agent-workspace-telegram-crew-pulse--closing-h (project)
   "PROJECT's crew closing (`agent-workspace-closing-functions'):
-its histories no longer read; each of its messages saying so, the topic closed.
-An error only said: the crew closes all the same."
+its histories no longer read; each of its messages saying so, the topic left
+open.  An error only said: the crew closes all the same."
   (with-demoted-errors "Telegram's Pulse topic: %S"
     (unwind-protect
         (when (agent-workspace-telegram-crew-listing-on-p 'pulse)

@@ -15,8 +15,9 @@
 ;; popup (errors too), a question asked first in the agent's topic; /status
 ;; unchanged. Emacs restarted: the same messages edited. Loaded into a
 ;; running Emacs, its bot started: a message per agent at once, the same
-;; ones if there. The crew closed: said, its buttons gone, the topic closed;
-;; back, reopened. Deleted in Telegram: posted again; the topic gone, made
+;; ones if there. The crew closed: said, its buttons gone, the topic left
+;; open; back, brought up to date; kept closed from before, reopened once.
+;; Deleted in Telegram: posted again; the topic gone, made
 ;; again. Written there: a reply to an agent's message, #name, to that
 ;; agent. Off, or a crew not linked: nothing. An agent without a thread: a
 ;; turn's answer on its message, in short (why it stopped under it),
@@ -393,40 +394,60 @@ and buttons its new name's; a new role: edited."
 
 (ert-deftest agent-workspace-telegram-crew-agents/crew-closed-then-back ()
   "The crew closed: each message says so, its buttons gone; the topic
-closed after them. Back: the topic reopened, the same messages brought up
-to date, their buttons back."
+left open. Back: the same messages brought up to date, their buttons
+back; nothing reopened."
   (agent-workspace-telegram-test-agents-topic
     (let ((agents agent-workspace-telegram-test-crew-agents)
           (thread (agent-workspace-telegram-test-agents-topic--thread)))
       (setq agent-workspace-telegram-test-crew-agents nil)
       (dolist (agent agents)
         (run-hook-with-args 'agent-workspace-change-functions agent 'closed))
-      (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_thread_id) thread))
-                                                (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")))
-                           "the Agents topic closed")
       (let ((ada (agent-workspace-telegram-test-agents-topic--edited "ada" 1)))
         (should (string-match-p "\n\n<i>not updated since [0-9:]+: its crew is closed in Emacs</i>\\'" (plist-get ada :text)))
         (should-not (plist-get ada :reply_markup)))
       (agent-workspace-telegram-test-agents-topic--edited "ken" 1)
-      ;; The topic closed after the messages' last edits.
-      (let ((calls (reverse agent-workspace-telegram-test-bot-calls)))
-        (should (< (cl-position "editMessageText" calls :from-end t :key #'car :test #'equal)
-                   (seq-position calls (cons "closeForumTopic" (list :chat_id agent-workspace-telegram-test-agents-topic--group
-                                                                     :message_thread_id thread))))))
-      (should (plist-get (agent-workspace-telegram-group-agents "/proj/") :closed))
+      ;; Its agents' own topics closed, not it.
+      (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")) 2))
+                           "the agents' topics closed")
+      (agent-workspace-telegram-test-settle 0.1)
+      (should-not (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread))
+      (should-not (plist-get (agent-workspace-telegram-group-agents "/proj/") :closed))
       (setq agent-workspace-telegram-test-crew-agents agents)
       (dolist (agent agents)
         (run-hook-with-args 'agent-workspace-change-functions agent 'created))
-      (let ((reopened (lambda () (seq-filter (lambda (params) (equal (plist-get params :message_thread_id) thread))
-                                             (agent-workspace-telegram-test-bot-calls-of "reopenForumTopic")))))
-        (agent-workspace-telegram-test-wait reopened "reopened")
-        (let ((ada (agent-workspace-telegram-test-agents-topic--edited "ada" 2)))
-          (should (string-match-p agent-workspace-telegram-test-agents-topic--here (plist-get ada :text)))
-          (should (agent-workspace-telegram-test-agents-topic--buttons ada)))
-        (agent-workspace-telegram-test-agents-topic--edited "ken" 2)
-        (should (= (length (agent-workspace-telegram-test-agents-topic--posts)) 2))
-        (should-not (plist-get (agent-workspace-telegram-group-agents "/proj/") :closed))
-        (should (= (length (funcall reopened)) 1))))))
+      (let ((ada (agent-workspace-telegram-test-agents-topic--edited "ada" 2)))
+        (should (string-match-p agent-workspace-telegram-test-agents-topic--here (plist-get ada :text)))
+        (should (agent-workspace-telegram-test-agents-topic--buttons ada)))
+      (agent-workspace-telegram-test-agents-topic--edited "ken" 2)
+      (should (= (length (agent-workspace-telegram-test-agents-topic--posts)) 2))
+      (should-not (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread)))))
+
+(ert-deftest agent-workspace-telegram-crew-agents/kept-closed-reopened-once ()
+  "The Agents topic kept closed (closed with its crew, as it was before):
+reopened as it's next used (the crew back), once; its crew closing and
+back again after that, neither closed nor reopened."
+  (agent-workspace-telegram-test-agents-topic
+    (let ((agents agent-workspace-telegram-test-crew-agents)
+          (thread (agent-workspace-telegram-test-agents-topic--thread)))
+      (agent-workspace-telegram-crew-listing--keep 'agents "/proj/" :closed t)
+      (dolist (agent agents)
+        (run-hook-with-args 'agent-workspace-change-functions agent 'created))
+      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread)) "reopened")
+      (agent-workspace-telegram-test-wait (lambda () (not (plist-get (agent-workspace-telegram-group-agents "/proj/") :closed)))
+                           "kept open")
+      (let ((edits (length (agent-workspace-telegram-test-agents-topic--edits "ken"))))
+        (setq agent-workspace-telegram-test-crew-agents nil)
+        (dolist (agent agents)
+          (run-hook-with-args 'agent-workspace-change-functions agent 'closed))
+        (agent-workspace-telegram-test-agents-topic--edited "ken" (+ edits 1))
+        (setq agent-workspace-telegram-test-crew-agents agents)
+        (dolist (agent agents)
+          (run-hook-with-args 'agent-workspace-change-functions agent 'created))
+        (agent-workspace-telegram-test-agents-topic--edited "ken" (+ edits 2)))
+      (agent-workspace-telegram-test-settle 0.1)
+      (should (= (length (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread)) 1))
+      (should-not (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread))
+      (should-not (plist-get (agent-workspace-telegram-group-agents "/proj/") :closed)))))
 
 (ert-deftest agent-workspace-telegram-crew-agents/emacs-restarted-the-same-messages ()
   "Emacs started again (the links read from their file, nothing in
@@ -594,8 +615,9 @@ in General, not asked again with each change. An agent's topic made there
           (agent-workspace-telegram-test-presence-set 'here))))))
 
 (ert-deftest agent-workspace-telegram-crew-agents/reopened-without-an-answer-the-same-topic ()
-  "The crew back, its Agents topic's reopening unanswered (the network
-down): the same topic and messages, none made again."
+  "The crew back, its Agents topic kept closed (as a crew closing left it
+before), its reopening unanswered (the network down): the same topic and
+messages, none made again."
   (agent-workspace-telegram-test-agents-topic
     (let ((agents agent-workspace-telegram-test-crew-agents)
           (thread (agent-workspace-telegram-test-agents-topic--thread))
@@ -604,10 +626,17 @@ down): the same topic and messages, none made again."
       (dolist (agent agents)
         (run-hook-with-args 'agent-workspace-change-functions agent 'closed))
       (agent-workspace-telegram-test-agents-topic--edited "ken" 1)
+      (agent-workspace-telegram-crew-listing--keep 'agents "/proj/" :closed t)
       (setq agent-workspace-telegram-test-crew-agents agents)
-      (push '("reopenForumTopic" . network-error) agent-workspace-telegram-test-bot-replies)
+      ;; Its own reopening unanswered, not its agents' topics'.
+      (push (cons "reopenForumTopic" (lambda (params)
+                                       (if (equal (plist-get params :message_thread_id) thread)
+                                           'network-error
+                                         '(:ok t :result t))))
+            agent-workspace-telegram-test-bot-replies)
       (dolist (agent agents)
         (run-hook-with-args 'agent-workspace-change-functions agent 'created))
+      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread)) "reopening")
       (agent-workspace-telegram-test-agents-topic--edited "ada" 2)
       (agent-workspace-telegram-test-agents-topic--edited "ken" 2)
       (should (equal (agent-workspace-telegram-test-agents-topic--thread) thread))

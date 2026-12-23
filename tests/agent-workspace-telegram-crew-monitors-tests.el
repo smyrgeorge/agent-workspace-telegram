@@ -18,7 +18,8 @@
 ;; through its crew opening and closing and Emacs restarting; made again
 ;; meanwhile, its again). Emacs restarted: the same messages edited, those
 ;; of monitors gone deleted. The crew closed (an edit on its way too): said,
-;; the topic closed; back, reopened. Written there: #name to that agent.
+;; the topic left open; back, brought up to date. Written there: #name
+;; to that agent.
 ;; Its buttons, what each did in the press's popup, nothing posted in the
 ;; topic: Pause and Resume (its message edited at once, at Emacs too), Run
 ;; now (Run or Cancel first on its message; not on, why), Firings (in its
@@ -704,7 +705,6 @@ and closing (left as it is); deleted then."
         (should (> (plist-get (agent-workspace-telegram-test-crew-monitors--kept "wait") :ending) (float-time)))
         (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ada") 'created)
         (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
-        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")) "the Monitors topic closed")
         (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1)
         (agent-workspace-telegram-test-settle 0.3)
         (should-not (agent-workspace-telegram-test-crew-monitors--deleted-p id))
@@ -849,34 +849,29 @@ opens; the others kept."
 
 (ert-deftest agent-workspace-telegram-crew-monitors/crew-closed-then-back ()
   "The crew closing: each message says so, its buttons gone (Run or Cancel
-asked too); the topic closed after them. Back (its monitors read again):
-the topic reopened, the same messages brought up to date, their buttons
-as before."
+asked too); the topic left open. Back (its monitors read again): the same
+messages brought up to date, their buttons as before; nothing reopened."
   (agent-workspace-telegram-test-crew-monitors
     (let ((thread (agent-workspace-telegram-test-crew-monitors--thread))
           (ids (list (agent-workspace-telegram-test-crew-monitors--id "unstick") (agent-workspace-telegram-test-crew-monitors--id "standup"))))
       (agent-workspace-telegram-test-crew-monitors--press "unstick" "fire")
       (agent-workspace-telegram-test-crew-monitors--markups "unstick" 1)
       (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
-      (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_thread_id) thread))
-                                                (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")))
-                           "the Monitors topic closed")
       (should (string-match-p "\\`⏲ <b>unstick</b>[^\0]+\n\n<i>not updated since [0-9:]+: its crew is closed in Emacs</i>\\'"
                               (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1) :text)))
       (agent-workspace-telegram-test-crew-monitors--edited "standup" 1)
-      (should (plist-get (agent-workspace-telegram-group-monitors "/proj/") :closed))
+      (agent-workspace-telegram-test-settle 0.1)
+      (should-not (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread))
+      (should-not (plist-get (agent-workspace-telegram-group-monitors "/proj/") :closed))
       (dolist (status agent-workspace-telegram-test-crew-monitors)
         (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (copy-sequence status)))
-      (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_thread_id) thread))
-                                                (agent-workspace-telegram-test-bot-calls-of "reopenForumTopic")))
-                           "reopened")
       (let ((back (agent-workspace-telegram-test-crew-monitors--edited "unstick" 2)))
         (should (string-match-p agent-workspace-telegram-test-crew-monitors--here (plist-get back :text)))
         (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get back :reply_markup))
                        (agent-workspace-telegram-test-crew-monitors--buttons "unstick"))))
       (should-not (plist-member (car (agent-workspace-telegram-test-crew-monitors--edits "unstick")) :reply_markup))
       (agent-workspace-telegram-test-crew-monitors--edited "standup" 2)
-      (should-not (plist-get (agent-workspace-telegram-group-monitors "/proj/") :closed))
+      (should-not (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread))
       (should (equal (list (agent-workspace-telegram-test-crew-monitors--id "unstick") (agent-workspace-telegram-test-crew-monitors--id "standup")) ids))
       (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 2)))))
 
