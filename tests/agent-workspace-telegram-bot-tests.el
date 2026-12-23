@@ -518,6 +518,29 @@ nothing said, its caller told. Another failure still said."
       (should (equal (plist-get (car answers) :description) "Bad Request: message to delete not found"))
       (should (equal said '("Telegram bot: editMessageText failed: Bad Request: message to edit not found"))))))
 
+(ert-deftest agent-workspace-telegram-bot/a-topic-so-already ()
+  "A topic to reopen, close or edit that's so already (TOPIC_NOT_MODIFIED):
+nothing said, its caller told.  Another failure of the same still said."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let ((unmodified '(:ok nil :error_code 400 :description "Bad Request: TOPIC_NOT_MODIFIED"))
+          said answers)
+      ;; The first reopenForumTopic gets the last pushed.
+      (push (cons "reopenForumTopic" '(:ok nil :error_code 400 :description "Bad Request: TOPIC_ID_INVALID"))
+            agent-workspace-telegram-test-bot-replies)
+      (dolist (method '("reopenForumTopic" "closeForumTopic" "editForumTopic"))
+        (push (cons method unmodified) agent-workspace-telegram-test-bot-replies))
+      (cl-letf (((symbol-function 'message) (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
+        (dolist (method '("reopenForumTopic" "closeForumTopic" "editForumTopic" "reopenForumTopic"))
+          (agent-workspace-telegram-bot--enqueue method (list :chat_id 1 :message_thread_id 7)
+                                     (lambda (answer) (push (cons method answer) answers))))
+        (agent-workspace-telegram-test-wait (lambda () (= (length answers) 4)) "all answered"))
+      (should (equal (reverse answers)
+                     (list (cons "reopenForumTopic" unmodified) (cons "closeForumTopic" unmodified)
+                           (cons "editForumTopic" unmodified)
+                           (cons "reopenForumTopic" '(:ok nil :error_code 400 :description "Bad Request: TOPIC_ID_INVALID")))))
+      (should (equal said '("Telegram bot: reopenForumTopic failed: Bad Request: TOPIC_ID_INVALID"))))))
+
 ;; ====== FORGETTING IT ======
 
 (ert-deftest agent-workspace-telegram-bot/forgotten ()

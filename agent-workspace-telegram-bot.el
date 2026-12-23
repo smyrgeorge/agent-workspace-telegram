@@ -1239,10 +1239,22 @@ said under its text, its buttons gone, so it isn't answered twice."
   (setq agent-workspace-telegram-bot--queue nil
         agent-workspace-telegram-bot--queue-timer nil))
 
+(defun agent-workspace-telegram-bot--so-already-p (method answer)
+  "Non-nil if ANSWER, Telegram's error to METHOD, says it's so already.
+Nothing failed, and its caller expects it: a message to delete that's gone
+already (deleted by hand in Telegram), \"message to delete not found\"; a topic
+to reopen, close or edit that's so already, \"TOPIC_NOT_MODIFIED\" (open
+already: its close never reached Telegram)."
+  (let ((description (or (plist-get answer :description) "")))
+    (pcase method
+      ("deleteMessage" (string-match-p "message to delete not found" description))
+      ((or "reopenForumTopic" "closeForumTopic" "editForumTopic")
+       (string-match-p "TOPIC_NOT_MODIFIED" description)))))
+
 (defun agent-workspace-telegram-bot--sent (method params done answer)
   "ANSWER to METHOD with PARAMS: DONE told; too many (429):
-again after its retry_after; another error: said, unless it's a message
-to delete that's gone already (deleted by hand in Telegram)."
+again after its retry_after; another error: said, unless it says it's so
+already (`agent-workspace-telegram-bot--so-already-p')."
   (cond ((eql (plist-get answer :error_code) 429)
          (let ((sending agent-workspace-telegram-bot--sending))
            (run-at-time (or (plist-get (plist-get answer :parameters) :retry_after) 5) nil
@@ -1250,8 +1262,7 @@ to delete that's gone already (deleted by hand in Telegram)."
                           (when (= sending agent-workspace-telegram-bot--sending)
                             (agent-workspace-telegram-bot--enqueue method params done))))))
         ((and answer (not (plist-get answer :ok)))
-         (unless (and (equal method "deleteMessage")
-                      (string-match-p "message to delete not found" (or (plist-get answer :description) "")))
+         (unless (agent-workspace-telegram-bot--so-already-p method answer)
            (message "Telegram bot: %s failed: %s" method
                     (agent-workspace-telegram-bot-redact (or (plist-get answer :description) "?"))))
          ;; A group it can't write to any more (removed, the group gone).
