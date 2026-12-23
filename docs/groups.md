@@ -23,9 +23,10 @@ lose messages to each other.
 
 Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
 renamed renames its topic. One that leaves the crew, or a crew closed, closes its topics, and they open again when it's
-back: the same topics, after Emacs restarts too. A big crew can open them [on demand](#an-agents-thread-on-demand)
-instead. The group has six more topics, which stay open when the crew closes: [Agents](topics.md#the-agents-topic),
-[Monitors](topics.md#the-monitors-topic),
+back: the same topics, after Emacs restarts too. The lines Telegram adds for it in each topic ("closed the topic",
+"reopened the topic") are deleted by the bot, when Telegram lets it; those of a topic you close or reopen yourself stay.
+A big crew can open them [on demand](#an-agents-thread-on-demand) instead. The group has six more topics, which stay
+open when the crew closes: [Agents](topics.md#the-agents-topic), [Monitors](topics.md#the-monitors-topic),
 [Activity](topics.md#the-activity-topic), [Requests](topics.md#the-requests-topic), [Issues](topics.md#the-issues-topic) and
 [Pulse](topics.md#the-pulse-topic).
 

@@ -8,8 +8,9 @@
 ;; and as an agent joins; given again, not made again; asked twice while
 ;; made, made once; renamed with a new name or role; closed when it leaves
 ;; or the crew closes, reopened when it's back, after Emacs restarts too;
-;; gone in Telegram, made again; refused, said once; a crew not linked,
-;; nothing.
+;; the bot's own lines for closing and reopening one deleted (one sent as
+;; Emacs quit too), a refused deletion not said, the others left; gone in
+;; Telegram, made again; refused, said once; a crew not linked, nothing.
 
 ;;; Code:
 
@@ -107,6 +108,88 @@ reopened as the crew comes back."
       (run-hook-with-args 'agent-workspace-change-functions ken 'created)
       (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-bot-calls-of "reopenForumTopic")) 2)) "ken's reopened")
       (should (= (length (agent-workspace-telegram-test-crew-topics--made)) 2)))))
+
+(defun agent-workspace-telegram-test-crew-topics--line (thread kind &rest message)
+  "Feed Telegram's line KIND (:forum_topic_closed...) in topic THREAD, by
+the bot in the crew's group, or as MESSAGE says (:from, :chat): its id."
+  (plist-get (plist-get (agent-workspace-telegram-test-bot-message
+                         nil
+                         :from (or (plist-get message :from) agent-workspace-telegram-test-bot-me)
+                         :chat (or (plist-get message :chat) agent-workspace-telegram-test-group)
+                         :thread thread :extra (list kind nil))
+                        :message)
+             :message_id))
+
+(defun agent-workspace-telegram-test-crew-topics--deleted-p (id)
+  "Non-nil if the bot deleted message ID of the crew's group."
+  (member (cons agent-workspace-telegram-test-crew-topics--group id) agent-workspace-telegram-test-bot-deleted))
+
+(ert-deftest agent-workspace-telegram-crew-topics/its-closed-and-reopened-lines-deleted ()
+  "Telegram's line for the bot closing an agent's topic, and for its
+reopening it: deleted. Left: one for a topic you closed, its other lines,
+one in a topic no agent's, one in a group not linked."
+  (agent-workspace-telegram-test-crew
+    (agent-workspace-telegram-test-crew-link)
+    (let ((ada (agent-workspace-telegram-test-crew-agent "ada"))
+          (thread (agent-workspace-telegram-test-crew-thread "ada")))
+      (run-hook-with-args 'agent-workspace-change-functions ada 'forgotten)
+      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread)) "closed")
+      (let ((closed (agent-workspace-telegram-test-crew-topics--line thread :forum_topic_closed)))
+        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-topics--deleted-p closed)) "its closing's line deleted")
+        (run-hook-with-args 'agent-workspace-change-functions ada 'created)
+        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread)) "reopened")
+        (let ((reopened (agent-workspace-telegram-test-crew-topics--line thread :forum_topic_reopened)))
+          (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-topics--deleted-p reopened))
+                               "its reopening's line deleted")
+          (agent-workspace-telegram-test-crew-topics--line (agent-workspace-telegram-test-crew-thread "ken") :forum_topic_closed
+                                               :from agent-workspace-telegram-test-you)
+          (agent-workspace-telegram-test-crew-topics--line thread :forum_topic_edited)
+          (agent-workspace-telegram-test-crew-topics--line 1 :forum_topic_closed)
+          (agent-workspace-telegram-test-crew-topics--line thread :forum_topic_closed :chat agent-workspace-telegram-test-other-group)
+          (agent-workspace-telegram-test-bot-handled)
+          (agent-workspace-telegram-test-settle 0.1)
+          (should (equal (agent-workspace-telegram-test-bot-calls-of "deleteMessage")
+                         (list (list :chat_id agent-workspace-telegram-test-crew-topics--group :message_id closed)
+                               (list :chat_id agent-workspace-telegram-test-crew-topics--group :message_id reopened)))))))))
+
+(ert-deftest agent-workspace-telegram-crew-topics/a-line-sent-as-emacs-quit-deleted ()
+  "Telegram's line for the bot closing an agent's topic as Emacs quit,
+among the first updates the bot gets as Emacs starts again (the crew
+not open yet): deleted."
+  (agent-workspace-telegram-test-crew
+    (agent-workspace-telegram-test-crew-link)
+    (let ((thread (agent-workspace-telegram-test-crew-thread "ada")))
+      (dolist (agent agent-workspace-telegram-test-crew-agents)
+        (run-hook-with-args 'agent-workspace-change-functions agent 'closed))
+      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread)) "closed")
+      ;; Emacs quit, then started again: the links read from their file,
+      ;; the crew not open yet.
+      (agent-workspace-telegram-bot-stop)
+      (setq agent-workspace-telegram-test-bot--polling nil
+            agent-workspace-telegram-test-crew-agents nil
+            agent-workspace-telegram-groups--read nil
+            agent-workspace-telegram-groups--links nil)
+      (let ((closed (agent-workspace-telegram-test-crew-topics--line thread :forum_topic_closed)))
+        (agent-workspace-telegram-bot-start)
+        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-topics--deleted-p closed)) "deleted")))))
+
+(ert-deftest agent-workspace-telegram-crew-topics/a-line-not-deleted-not-said ()
+  "Telegram refusing to delete the bot's line (it can't delete messages
+there, or the line is over 48 hours old): nothing said in Emacs; the next
+one deleted all the same."
+  (agent-workspace-telegram-test-crew
+    (agent-workspace-telegram-test-crew-link)
+    (let ((thread (agent-workspace-telegram-test-crew-thread "ada"))
+          said)
+      (push '("deleteMessage" . (:ok nil :error_code 400 :description "Bad Request: message can't be deleted"))
+            agent-workspace-telegram-test-bot-replies)
+      (cl-letf (((symbol-function 'message) (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
+        (agent-workspace-telegram-test-crew-topics--line thread :forum_topic_closed)
+        (let ((reopened (agent-workspace-telegram-test-crew-topics--line thread :forum_topic_reopened)))
+          (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-topics--deleted-p reopened)) "the next deleted")
+          (agent-workspace-telegram-test-settle 0.1)))
+      (should (= (length (agent-workspace-telegram-test-bot-calls-of "deleteMessage")) 2))
+      (should-not said))))
 
 (ert-deftest agent-workspace-telegram-crew-topics/gone-in-telegram-made-again ()
   "Its topic deleted in Telegram: a message there refused, sent to General

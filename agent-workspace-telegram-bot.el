@@ -168,6 +168,11 @@ Telegram's own message saying a group the bot is in changed, whoever did it:
 renamed (its :new_chat_title), or made a supergroup, its id a new one (its
 :migrate_to_chat_id; turning a basic group's topics on does it).")
 
+(defvar agent-workspace-telegram-bot-own-message-functions nil
+  "Functions called with (MESSAGE), each of the bot's own it's told of.
+Telegram's lines for what the bot did in a group (a topic made, closed or
+reopened: :forum_topic_closed...), in a group not linked too.")
+
 (defvar agent-workspace-telegram-bot--ignored-chats nil
   "The chats whose messages were ignored and said so: said once each.")
 
@@ -474,8 +479,9 @@ someone else's.  In a group not linked, yours only for /link
      ;; bot itself too (it names a crew's group).
      ((or (plist-get message :new_chat_title) (plist-get message :migrate_to_chat_id))
       (run-hook-with-args 'agent-workspace-telegram-bot-chat-changed-functions message))
-     ;; Its own (a topic made or renamed, with topics on): nothing to it.
-     ((and from (equal (plist-get from :id) (agent-workspace-telegram-bot-id))))
+     ;; Its own (a topic made, renamed, closed or reopened, with topics on).
+     ((and from (equal (plist-get from :id) (agent-workspace-telegram-bot-id)))
+      (run-hook-with-args 'agent-workspace-telegram-bot-own-message-functions message))
      ((not (agent-workspace-telegram-bot--you-p from))
       (agent-workspace-telegram-bot--ignore from text chat))
      ;; Telegram's own (a member added, a topic made...): nothing to it.

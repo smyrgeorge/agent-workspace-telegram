@@ -32,11 +32,15 @@
 ;; group is linked (each agent there) and when an agent joins; renamed with it
 ;; (a new name, a new role); closed when it leaves the crew or the crew closes,
 ;; reopened when it's back (a crew started again from its crew.json: its agents
-;; by their names).  Kept with the link, by the agent's name: the same topic the
-;; next time Emacs starts.  A topic deleted in Telegram (a message there
-;; refused: sent to General instead): made again with the next one.  Telegram
-;; refusing to make one (the bot no longer an admin, the group's topics off):
-;; said once, there and in Emacs.
+;; by their names).  Telegram's line for each close and reopen ("closed the
+;; topic"), the bot's own, deleted as it comes, after Emacs restarts too (a
+;; close sent as it quit); left if Telegram refuses (the bot can't delete
+;; messages there, the line over 48 hours old), not said.  One you close or
+;; reopen by hand is yours: left.  Kept with the link, by the agent's name: the
+;; same topic the next time Emacs starts.  A topic deleted in Telegram (a
+;; message there refused: sent to General instead): made again with the next
+;; one.  Telegram refusing to make one (the bot no longer an admin, the group's
+;; topics off): said once, there and in Emacs.
 ;;
 ;; ON DEMAND (`agent-workspace-telegram-crew-threads-of': its crew.json's
 ;; setting, else `agent-workspace-telegram-crew-threads'): a topic of its own
@@ -215,6 +219,22 @@ gone (deleted in Telegram), a new one made."
     (agent-workspace-telegram-bot--enqueue "closeForumTopic"
                                (list :chat_id chat :message_thread_id (plist-get topic :thread))
                                #'ignore)))
+
+(defun agent-workspace-telegram-crew-topics--own-line-h (message)
+  "The bot's own MESSAGE deleted if it's its closing or reopening a topic.
+Telegram's line in an agent's topic of a linked group (\"closed the
+topic\"): two each time a crew closes and opens again.  Called by
+`agent-workspace-telegram-bot-own-message-functions', after Emacs restarts
+too (a close sent as it quit).  Telegram refusing (the bot can't delete
+messages there, the line is over 48 hours old): left, not said."
+  (when-let* (((or (plist-member message :forum_topic_closed)
+                   (plist-member message :forum_topic_reopened)))
+              (chat (plist-get (plist-get message :chat) :id))
+              (thread (plist-get message :message_thread_id))
+              ((agent-workspace-telegram-crew-topic-agent chat thread)))
+    (agent-workspace-telegram-bot--enqueue "deleteMessage"
+                               (list :chat_id chat :message_id (plist-get message :message_id))
+                               #'ignore t)))
 
 (defun agent-workspace-telegram-crew-topics--rename (agent)
   "AGENT's topic renamed after its name and role, if it has one."

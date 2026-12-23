@@ -194,8 +194,9 @@ Requests, Issues and Pulse topics."
 ;; (agent-workspace-telegram-crew-topics.el; on demand, once you open it:
 ;; below), "ada · builder", the colour nearest its own: made as the group
 ;; is linked and as an agent joins, renamed with it, closed when it leaves
-;; or the crew closes, reopened when it's back; the same topics after
-;; Emacs restarts.  What you write in an agent's topic goes to it
+;; or the crew closes, reopened when it's back (Telegram's line for each,
+;; the bot's own, deleted); the same topics after Emacs restarts.  What you
+;; write in an agent's topic goes to it
 ;; (agent-workspace-telegram-crew-talk.el), as the crew's room sends yours
 ;; (queued while it works; the room says it's from Telegram), whatever
 ;; your presence: linking the group was your consent.  The agent gets it
@@ -635,6 +636,7 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-telegram-bot-forgotten-functions agent-workspace-telegram-crew-link--forget-h)
     (agent-workspace-telegram-group-linked-functions agent-workspace-telegram-crew-topics--linked-h)
     (agent-workspace-telegram-bot-group-thread-failed-functions agent-workspace-telegram-crew-topics--failed-h)
+    (agent-workspace-telegram-bot-own-message-functions agent-workspace-telegram-crew-topics--own-line-h)
     (agent-workspace-telegram-crew-topic-made-functions agent-workspace-telegram-crew-talk--intro-h)
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram-crew-talk--message-h -10)
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram-voice--message-h -20)
