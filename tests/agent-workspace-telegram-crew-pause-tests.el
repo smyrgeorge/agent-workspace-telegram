@@ -8,7 +8,8 @@
 ;; what each does.  Pause now: asked first, naming those it interrupts, asked
 ;; again when others work since, nobody interrupted before.  A pause, its last
 ;; agent finishing and a resume made in Emacs: its message edited, at Emacs
-;; too.  Since when, kept over Emacs restarted.  The crew closed and back, its
+;; too.  Since when, kept over Emacs restarted.  How many agents, in all and in
+;; each role, at Emacs too, kept once closed.  The crew closed and back, its
 ;; last agent gone, no crew, an Agent workspace without a pause.
 
 ;;; Code:
@@ -157,7 +158,7 @@ Pause with one at work: pausing, naming it, Resume and Pause now; it done:
 paused, Resume alone; Resume: running, since then.  Each said in a popup,
 nothing else posted."
   (agent-workspace-telegram-test-pause
-    (agent-workspace-telegram-test-pause--shows "\\`👥 <b>Crew</b> · ▶️ running\\'" "⏸ Pause" "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--shows "\\`👥 <b>Crew</b> · ▶️ running\n2 agents: 1 builder, 1 reviewer\\'" "⏸ Pause" "⏹ Pause now")
     (let ((first (car (agent-workspace-telegram-test-bot-sent-to
                        agent-workspace-telegram-test-pause--group
                        (plist-get (agent-workspace-telegram-group-agents "/proj/") :thread)))))
@@ -167,11 +168,11 @@ nothing else posted."
     (agent-workspace-telegram-test-pause--set "ken" 'working)
     (should (equal (agent-workspace-telegram-test-pause--press "⏸ Pause") "Pausing: ken still finishing."))
     (agent-workspace-telegram-test-pause--shows
-     "\\`👥 <b>Crew</b> · ⏸ pausing since [0-9]+:[0-9]+\nStill finishing: ken\\'" "▶️ Resume" "⏹ Pause now")
+     "\\`👥 <b>Crew</b> · ⏸ pausing since [0-9]+:[0-9]+\n2 agents: 1 builder, 1 reviewer\nStill finishing: ken\\'" "▶️ Resume" "⏹ Pause now")
     (agent-workspace-telegram-test-pause--set "ken" 'asleep)
-    (agent-workspace-telegram-test-pause--shows "\\`👥 <b>Crew</b> · ⏸ paused since [0-9]+:[0-9]+\\'" "▶️ Resume")
+    (agent-workspace-telegram-test-pause--shows "\\`👥 <b>Crew</b> · ⏸ paused since [0-9]+:[0-9]+\n2 agents: 1 builder, 1 reviewer\\'" "▶️ Resume")
     (should (equal (agent-workspace-telegram-test-pause--press "▶️ Resume") "The crew goes on: woke ken."))
-    (agent-workspace-telegram-test-pause--shows "\\`👥 <b>Crew</b> · ▶️ running since [0-9]+:[0-9]+\\'"
+    (agent-workspace-telegram-test-pause--shows "\\`👥 <b>Crew</b> · ▶️ running since [0-9]+:[0-9]+\n2 agents: 1 builder, 1 reviewer\\'"
                                                 "⏸ Pause" "⏹ Pause now")
     (should (equal (agent-workspace-telegram-test-pause--done) '((pause nil "Telegram") (resume "Telegram"))))
     (should (= (length (agent-workspace-telegram-test-bot-sent-to
@@ -203,13 +204,13 @@ is lost, nobody interrupted.  Cancel: as before.  Confirmed: paused now."
      "interrupts ada and ken, with the commands they run\\(.\\|\n\\)*typed in Emacs at ada's prompt" "⏹ Pause now" "Cancel")
     (should-not (agent-workspace-telegram-test-pause--done))
     (should (equal (agent-workspace-telegram-test-pause--press "Cancel") "Nobody was interrupted."))
-    (agent-workspace-telegram-test-pause--shows "running\\'" "⏸ Pause" "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--shows "running\n2 agents: 1 builder, 1 reviewer\\'" "⏸ Pause" "⏹ Pause now")
     (should-not (agent-workspace-telegram-test-pause--done))
     (agent-workspace-telegram-test-pause--press "⏹ Pause now")
     (agent-workspace-telegram-test-pause--shows "interrupts ada and ken" "⏹ Pause now" "Cancel")
     (should (equal (agent-workspace-telegram-test-pause--press "⏹ Pause now") "The crew is paused."))
     (should (equal (agent-workspace-telegram-test-pause--done) '((pause t "Telegram"))))
-    (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\\'" "▶️ Resume")))
+    (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\n2 agents: 1 builder, 1 reviewer\\'" "▶️ Resume")))
 
 (ert-deftest agent-workspace-telegram-crew-pause/now-while-pausing ()
   "Pause now while it's pausing: asked too, then those finishing interrupted."
@@ -221,7 +222,7 @@ is lost, nobody interrupted.  Cancel: as before.  Confirmed: paused now."
     (agent-workspace-telegram-test-pause--shows "interrupts ken, with" "⏹ Pause now" "Cancel")
     (should (eq (plist-get (agent-workspace-telegram-test-crew-agent "ken") :state) 'working))
     (agent-workspace-telegram-test-pause--press "⏹ Pause now")
-    (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\\'" "▶️ Resume")
+    (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\n2 agents: 1 builder, 1 reviewer\\'" "▶️ Resume")
     (should (eq (plist-get (agent-workspace-telegram-test-crew-agent "ken") :state) 'asleep))))
 
 (ert-deftest agent-workspace-telegram-crew-pause/now-asks-again-when-others-work ()
@@ -269,12 +270,12 @@ edit the message, what Pause now asked no longer asked."
     (agent-workspace-telegram-test-presence-set 'here)
     (agent-workspace-telegram-test-pause--shows "you're at Emacs" "⏹ Pause now" "Cancel")
     (agent-workspace-telegram-test-pause--pause "/proj/")
-    (agent-workspace-telegram-test-pause--shows "pausing since [0-9:]+\nStill finishing: ken\n\n<i>not updated"
+    (agent-workspace-telegram-test-pause--shows "pausing since [0-9:]+\n2 agents: 1 builder, 1 reviewer\nStill finishing: ken\n\n<i>not updated"
                                                 "▶️ Resume" "⏹ Pause now")
     (agent-workspace-telegram-test-pause--set "ken" 'asleep)
-    (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\n\n<i>not updated" "▶️ Resume")
+    (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\n2 agents: 1 builder, 1 reviewer\n\n<i>not updated" "▶️ Resume")
     (agent-workspace-telegram-test-pause--resume "/proj/")
-    (agent-workspace-telegram-test-pause--shows "running since [0-9:]+\n\n<i>not updated" "⏸ Pause" "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--shows "running since [0-9:]+\n2 agents: 1 builder, 1 reviewer\n\n<i>not updated" "⏸ Pause" "⏹ Pause now")
     (let ((count (length (agent-workspace-telegram-test-pause--calls))))
       (agent-workspace-telegram-test-pause--posted "ken joined")
       (agent-workspace-telegram-test-pause--set "ken" 'working)
@@ -292,8 +293,61 @@ edit the message, what Pause now asked no longer asked."
       (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
       (agent-workspace-telegram-test-settle 0.2)
       (agent-workspace-telegram-test-pause--resume "/proj/")
-      (agent-workspace-telegram-test-pause--shows "running since [0-9:]+\\'" "⏸ Pause" "⏹ Pause now")
+      (agent-workspace-telegram-test-pause--shows "running since [0-9:]+\n2 agents: 1 builder, 1 reviewer\\'" "⏸ Pause" "⏹ Pause now")
       (should (equal (agent-workspace-telegram-test-pause--id) id)))))
+
+;; ====== HOW MANY AGENTS ======
+
+(defun agent-workspace-telegram-test-pause--join (name role)
+  "Agent NAME of ROLE in the stand-in crew, the hooks told."
+  (let ((agent (list :name name :role role :colour "green" :project "/proj/" :state 'desk)))
+    (setq agent-workspace-telegram-test-crew-agents
+          (append agent-workspace-telegram-test-crew-agents (list agent)))
+    (run-hook-with-args 'agent-workspace-change-functions agent 'created)))
+
+(defun agent-workspace-telegram-test-pause--leave (name)
+  "Agent NAME out of the stand-in crew, the hooks told."
+  (let ((agent (agent-workspace-telegram-test-crew-agent name)))
+    (setq agent-workspace-telegram-test-crew-agents (remq agent agent-workspace-telegram-test-crew-agents))
+    (run-hook-with-args 'agent-workspace-change-functions agent 'forgotten)))
+
+(ert-deftest agent-workspace-telegram-crew-pause/numbers-follow-the-crew ()
+  "You at Emacs: an agent joining, given another role or leaving edits the
+numbers.  Without a role: no role.  One agent: 1 agent."
+  ;; More calls than the bot's rate lets through at once.
+  (let ((agent-workspace-telegram-bot-rate 100))
+    (agent-workspace-telegram-test-pause
+      (agent-workspace-telegram-test-presence-set 'here)
+      (agent-workspace-telegram-test-pause--shows
+       "running\n2 agents: 1 builder, 1 reviewer\n\n<i>not updated" "⏸ Pause" "⏹ Pause now")
+      (agent-workspace-telegram-test-pause--join "eve" "builder")
+      (agent-workspace-telegram-test-pause--shows "\n3 agents: 2 builder, 1 reviewer\n\n" "⏸ Pause" "⏹ Pause now")
+      (let ((eve (agent-workspace-telegram-test-crew-agent "eve")))
+        (plist-put eve :role nil)
+        (run-hook-with-args 'agent-workspace-change-functions eve 'role)
+        (agent-workspace-telegram-test-pause--shows "\n3 agents: 1 builder, 1 reviewer, 1 no role\n\n"
+                                                    "⏸ Pause" "⏹ Pause now")
+        (plist-put eve :role "q&a")
+        (run-hook-with-args 'agent-workspace-change-functions eve 'role)
+        (agent-workspace-telegram-test-pause--shows "\n3 agents: 1 builder, 1 reviewer, 1 q&amp;a\n\n"
+                                                    "⏸ Pause" "⏹ Pause now"))
+      (agent-workspace-telegram-test-pause--leave "eve")
+      (agent-workspace-telegram-test-pause--shows "\n2 agents: 1 builder, 1 reviewer\n\n" "⏸ Pause" "⏹ Pause now")
+      (agent-workspace-telegram-test-pause--leave "ken")
+      (agent-workspace-telegram-test-pause--shows "\n1 agent: 1 builder\n\n" "⏸ Pause" "⏹ Pause now"))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/numbers-kept-once-closed ()
+  "The crew closed: the numbers last seen, read back after Emacs restarted."
+  (agent-workspace-telegram-test-pause
+    (let ((agents agent-workspace-telegram-test-crew-agents))
+      (setq agent-workspace-telegram-test-crew-agents nil)
+      (dolist (agent agents)
+        (run-hook-with-args 'agent-workspace-change-functions agent 'closed))
+      (agent-workspace-telegram-test-pause--shows
+       "running\n2 agents: 1 builder, 1 reviewer\n\n<i>.*its crew is closed in Emacs</i>\\'")
+      (setq agent-workspace-telegram-groups--read nil agent-workspace-telegram-groups--links nil)
+      (should (string-match-p "\n2 agents: 1 builder, 1 reviewer\\'"
+                              (agent-workspace-telegram-crew-pause-text "/proj/"))))))
 
 ;; ====== THE CREW CLOSED, OR GONE ======
 
@@ -310,13 +364,13 @@ longer read.  Back: the same message, its buttons again."
       (cl-letf (((symbol-function 'agent-workspace-crew-pause-state) (lambda (_project) (error "Read once closed"))))
         (dolist (agent agents)
           (run-hook-with-args 'agent-workspace-change-functions agent 'closed))
-        (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\n\n<i>.*its crew is closed in Emacs</i>\\'")
+        (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\n2 agents: 1 builder, 1 reviewer\n\n<i>.*its crew is closed in Emacs</i>\\'")
         (should (string-match-p "isn't open in Emacs" (agent-workspace-telegram-test-pause--press nil "crew:resume"))))
       (should (= (length (agent-workspace-telegram-test-pause--calls)) (1+ count)))
       (setq agent-workspace-telegram-test-crew-agents agents)
       (dolist (agent agents)
         (run-hook-with-args 'agent-workspace-change-functions agent 'created))
-      (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\\'" "▶️ Resume")
+      (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\n2 agents: 1 builder, 1 reviewer\\'" "▶️ Resume")
       (should (equal (agent-workspace-telegram-test-pause--id) id)))))
 
 (ert-deftest agent-workspace-telegram-crew-pause/its-last-agent-gone ()

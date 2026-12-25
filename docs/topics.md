@@ -68,11 +68,12 @@ Emacs, once you're away.
 
 ### The crew's own message
 
-The crew has a message in the Agents topic too: whether it's running, pausing or paused, and since when. It comes first
-in a new topic. In a topic made before the crew had one, it comes after the agents' messages.
+The first message of the Agents topic is the crew's: whether it's running, pausing or paused and since when, and how many
+agents it has, in total and in each role.
 
 ```text
 👥 Crew · ⏸ pausing since 14:32
+3 agents: 1 lead, 1 builder, 1 reviewer
 Still finishing: ken, ada
 
 [▶️ Resume] [⏹ Pause now]
@@ -95,6 +96,9 @@ They do what the app's keys do
 
 What a button did shows as a popup. A pause or a resume made in the app or the shell edits the message too, even while
 you're at Emacs. A running crew's message says since when once it was resumed from a pause.
+
+The numbers follow the crew, while you're at Emacs too: an agent joining, leaving or changing role edits the message. An
+agent without a role counts as `no role`. Once the crew is closed, the message keeps the numbers it had.
 
 It needs an Agent workspace that can pause a crew: with an older one, there's no such message.
 

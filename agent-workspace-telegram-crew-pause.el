@@ -31,6 +31,7 @@
 ;; agent-workspace-telegram-crew-agents.el.
 ;;
 ;;   👥 Crew · ⏸ pausing since 14:32
+;;   3 agents: 1 lead, 1 builder, 1 reviewer
 ;;   Still finishing: ken, ada
 ;;
 ;;   [▶️ Resume] [⏹ Pause now]
@@ -51,6 +52,10 @@
 ;; (`agent-workspace-room-post-functions').  Its message edited then at Emacs
 ;; too, unlike an agent's.
 ;;
+;; HOW MANY AGENTS, in all and in each role, in its roles' order: one joining,
+;; leaving or given another role edits the message, at Emacs too.  Kept with the
+;; link as last seen, for once the crew is closed.
+;;
 ;; SINCE WHEN: a pause knows; a crew running, since its last Resume, noted here
 ;; and kept with the link; none noted yet, not said.
 
@@ -62,6 +67,8 @@
 (require 'agent-workspace-telegram-crew-listing)
 
 (declare-function agent-workspace-agents "agent-workspace-core")
+(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agents-by-role "agent-workspace-app")
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-crew-pause "agent-workspace-pause")
 (declare-function agent-workspace-crew-pause-interrupts "agent-workspace-pause")
@@ -119,6 +126,27 @@ asked is no longer asked.  No topic yet: not kept, as it's made anew."
       (agent-workspace-telegram-crew-pause--asked project nil)
       t)))
 
+(defun agent-workspace-telegram-crew-pause--numbers (project)
+  "How many agents PROJECT's crew has in each role, as last seen.
+\((ROLE . COUNT)...), in its roles' order, ROLE nil for those without
+one; kept with its link."
+  (plist-get (agent-workspace-telegram-crew-listing-kept 'agents project) :numbers))
+
+(defun agent-workspace-telegram-crew-pause--count (project)
+  "PROJECT's crew's numbers now, kept: non-nil if they're others than before.
+See `agent-workspace-telegram-crew-pause--numbers'.  No topic yet: not
+kept, as it's made anew."
+  (let* ((roles (mapcar (lambda (agent)
+                          (let ((role (agent-workspace-agent-role agent)))
+                            (unless (equal role "") role)))
+                        (agent-workspace-agents-by-role project)))
+         (now (mapcar (lambda (role) (cons role (seq-count (lambda (each) (equal each role)) roles)))
+                      (seq-uniq roles))))
+    (when (and (not (equal now (agent-workspace-telegram-crew-pause--numbers project)))
+               (plist-get (agent-workspace-telegram-crew-listing-kept 'agents project) :thread))
+      (agent-workspace-telegram-crew-listing--keep 'agents project :numbers now)
+      t)))
+
 (defun agent-workspace-telegram-crew-pause--asked (project interrupts)
   "PROJECT's crew's message asks whether to interrupt INTERRUPTS.
 nil: it asks nothing."
@@ -147,17 +175,32 @@ nil: it asks nothing."
                         (agent-workspace-telegram-crew-pause--names typed))
               ""))))
 
+(defun agent-workspace-telegram-crew-pause--numbers-text (numbers)
+  "NUMBERS of agents in a line, for Telegram's HTML:
+\"3 agents: 2 builder, 1 no role\".  See
+`agent-workspace-telegram-crew-pause--numbers'."
+  (let ((total (apply #'+ (mapcar #'cdr numbers))))
+    (format "%d agent%s: %s" total (if (= total 1) "" "s")
+            (mapconcat (pcase-lambda (`(,role . ,count))
+                         (format "%d %s" count (agent-workspace-telegram-bot--escape (or role "no role"))))
+                       numbers ", "))))
+
 (defun agent-workspace-telegram-crew-pause-text (project)
   "PROJECT's crew's message (Telegram's HTML):
-running, pausing or paused, and since when; who still finishes; what Pause
-now asks.  Its crew closed: as it was last seen, its pause no longer read."
+running, pausing or paused, and since when; how many agents, in all and in
+each role; who still finishes; what Pause now asks.  Its crew closed: as it
+was last seen, its pause no longer read."
   (let ((open (agent-workspace-telegram-crew-pause-there-p project)))
-    (when open (agent-workspace-telegram-crew-pause--note project))
+    (when open
+      (agent-workspace-telegram-crew-pause--note project)
+      (agent-workspace-telegram-crew-pause--count project))
     (pcase-let* ((`(,state . ,since) (agent-workspace-telegram-crew-pause--kept project))
+                 (numbers (agent-workspace-telegram-crew-pause--numbers project))
                  (finishing (and open (plist-get (agent-workspace-crew-pause-state project) :finishing)))
                  (asks (and open (agent-workspace-telegram-crew-pause--asks project))))
       (concat (format "👥 <b>Crew</b> · %s %s" (if (eq state 'running) "▶️" "⏸") state)
               (if since (concat " since " (agent-workspace-telegram-crew-listing--time since)) "")
+              (if numbers (concat "\n" (agent-workspace-telegram-crew-pause--numbers-text numbers)) "")
               (if finishing
                   (concat "\nStill finishing: " (agent-workspace-telegram-crew-pause--names finishing))
                 "")
@@ -256,12 +299,14 @@ it was a crew's (the popup's text, if any)."
 ;; WHEN IT CHANGES
 (defun agent-workspace-telegram-crew-pause-update (project &optional now)
   "PROJECT's crew's message brought up to date.
-Its state another than last seen, or NOW non-nil: at once, at Emacs too;
-else as an agent's message is (who still finishes)."
+Its state or its numbers others than last seen, or NOW non-nil: at once, at
+Emacs too; else as an agent's message is (who still finishes)."
   (when (and (agent-workspace-telegram-crew-listing-on-p 'agents)
              (agent-workspace-telegram-group project)
              (agent-workspace-telegram-crew-pause-there-p project))
-    (let ((at-once (or (agent-workspace-telegram-crew-pause--note project) now)))
+    (let* ((state (agent-workspace-telegram-crew-pause--note project))
+           (numbers (agent-workspace-telegram-crew-pause--count project))
+           (at-once (or state numbers now)))
       (agent-workspace-telegram-crew-listing-update
        'agents (agent-workspace-telegram-crew-pause-handle project) at-once at-once))))
 
@@ -277,11 +322,11 @@ In `agent-workspace-room-post-functions': its message edited if so."
 (defun agent-workspace-telegram-crew-pause-changed (project what)
   "An agent of PROJECT's crew changed, WHAT as `agent-workspace-change-functions'.
 The crew's message follows: posted with its first agent, gone with its
-last, said to be closed with its crew; who still finishes."
+last, said to be closed with its crew; how many agents, who still finishes."
   (let ((handle (agent-workspace-telegram-crew-pause-handle project)))
     (pcase what
       ('created (agent-workspace-telegram-crew-pause-update project t))
-      ('state (agent-workspace-telegram-crew-pause-update project))
+      ((or 'state 'role) (agent-workspace-telegram-crew-pause-update project))
       ('forgotten (if (agent-workspace-agents project)
                       (agent-workspace-telegram-crew-pause-update project)
                     (agent-workspace-telegram-crew-listing-remove 'agents handle)))
