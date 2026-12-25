@@ -34,7 +34,7 @@ open when the crew closes: [Agents](topics.md#the-agents-topic), [Monitors](topi
 |---|---|
 | General | Talking to the crew: `#ada`, `#all`, voice notes, replies. `/status` sends the [crew's board](#the-crews-board) |
 | An agent's topic | What you write it, its answers, its raised hands, its [live message](#an-agent-at-work), its [card](#an-agents-card) |
-| Agents | A message per agent: the whole crew at a glance, and the last answer of one without a topic |
+| Agents | A message per agent: the whole crew at a glance, and the last answer of one without a topic. The crew's own, to [pause and resume it](topics.md#the-crews-own-message) |
 | Monitors | A message per monitor, if the crew has any |
 | Activity | The crew's feed while you're away: what its agents did, a line each |
 | Requests | What an agent without a topic asks you, a request each, answered there |

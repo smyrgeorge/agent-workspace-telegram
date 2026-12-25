@@ -164,7 +164,9 @@ loaded again): its calls kept."
 (defun agent-workspace-telegram-crew-listing-kept (listing project)
   "PROJECT's LISTING topic as kept:
 \(:thread ID :closed BOOL :icon ICON :messages ((KEY :id ID :text TEXT :footer
-KIND :buttons MARKUP :changed TIME :ending WHEN)...)), BOOL non-nil if it was
+KIND :buttons MARKUP :changed TIME :ending WHEN)...) :crew STATE), STATE the
+crew's as its message says it (agent-workspace-telegram-crew-pause.el; the
+Agents topic's alone), BOOL non-nil if it was
 closed with its crew (as it was before a crew closing left it open: reopened as
 it's next used), ICON the icon it was given (nil: Telegram's own), TEXT a
 message's text as last sent without its footer, KIND that footer's (nil, here,

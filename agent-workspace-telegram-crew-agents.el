@@ -28,8 +28,9 @@
 ;; kept, edited while you're away, saying when the crew closes).  Loaded by
 ;; agent-workspace-telegram-parts.el, after
 ;; agent-workspace-telegram-crew-listing.el,
-;; agent-workspace-telegram-crew-cards.el (its text and buttons) and
-;; agent-workspace-telegram-crew-topics.el.
+;; agent-workspace-telegram-crew-cards.el (its text and buttons),
+;; agent-workspace-telegram-crew-topics.el and
+;; agent-workspace-telegram-crew-pause.el.
 ;;
 ;; In a linked group (agent-workspace-telegram-groups.el), a topic named Agents,
 ;; its icon 🤖: made as the group is linked and as an agent joins (none yet).  In
@@ -45,6 +46,10 @@
 ;; message, at the end; renamed or a new role: edited, at Emacs too; leaving the
 ;; crew: deleted.  While you're away, every
 ;; `agent-workspace-telegram-crew-agents--tick' seconds too (for how long).
+;;
+;; THE CREW'S OWN MESSAGE, the first in a topic made with it: whether it runs or
+;; is paused, and its buttons (agent-workspace-telegram-crew-pause.el).  An item
+;; of the topic too, its handle (crew PROJECT) in place of an agent.
 ;;
 ;; WRITING THERE: a reply to an agent's message goes to that agent; #name, #role
 ;; or #all, as in General (agent-workspace-telegram-crew-talk.el).
@@ -65,6 +70,7 @@
 (require 'seq)
 (require 'subr-x)
 (require 'agent-workspace-telegram-crew-listing)
+(require 'agent-workspace-telegram-crew-pause)
 
 ;; Defined by later parts, loaded after this one.
 (declare-function agent-workspace-telegram-crew-threads-card-line "agent-workspace-telegram-crew-threads")
@@ -81,10 +87,11 @@ Its agent unchanged: for how long it's been in its state.")
 (defun agent-workspace-telegram-crew-agents-about (chat id)
   "What message ID in linked group CHAT is about, if it's an agent's.
 An agent's in its Agents topic: (:agent AGENT), (:gone NAME) for one no
-longer in the crew; else nil."
+longer in the crew; else nil, the crew's own message too."
   (when-let* ((id)
               (project (agent-workspace-telegram-group-crew chat))
-              (name (agent-workspace-telegram-crew-listing-key-of 'agents project id)))
+              (name (agent-workspace-telegram-crew-listing-key-of 'agents project id))
+              ((not (equal name agent-workspace-telegram-crew-pause-key))))
     (if-let* ((agent (and (featurep 'agent-workspace-core) (agent-workspace-agent name project))))
         (list :agent agent)
       (list :gone name))))
@@ -119,6 +126,43 @@ thread."
   "Non-nil if AGENT is still in its crew (not gone, its crew open)."
   (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))))
 
+;; ITS ITEMS: THE CREW, THEN ITS AGENTS
+(defun agent-workspace-telegram-crew-agents--handles (project)
+  "PROJECT's items in the Agents topic: its crew, then its agents.
+Its crew only if it has a message of its own."
+  (append (and (agent-workspace-telegram-crew-pause-there-p project)
+               (list (agent-workspace-telegram-crew-pause-handle project)))
+          (agent-workspace-agents project)))
+
+(defun agent-workspace-telegram-crew-agents--key (handle)
+  "HANDLE's key in the Agents topic: its agent's name, or the crew's."
+  (if (agent-workspace-telegram-crew-pause-project handle)
+      agent-workspace-telegram-crew-pause-key
+    (agent-workspace-agent-name handle)))
+
+(defun agent-workspace-telegram-crew-agents--project (handle)
+  "The project of HANDLE, an agent or a crew."
+  (or (agent-workspace-telegram-crew-pause-project handle)
+      (agent-workspace-agent-project handle)))
+
+(defun agent-workspace-telegram-crew-agents--there-p (handle)
+  "Non-nil if HANDLE, an agent or a crew, still has its message."
+  (if-let* ((project (agent-workspace-telegram-crew-pause-project handle)))
+      (agent-workspace-telegram-crew-pause-there-p project)
+    (agent-workspace-telegram-crew-agents--member-p handle)))
+
+(defun agent-workspace-telegram-crew-agents--body (handle chat)
+  "The message of HANDLE, an agent or a crew, in group CHAT (Telegram's HTML)."
+  (if-let* ((project (agent-workspace-telegram-crew-pause-project handle)))
+      (agent-workspace-telegram-crew-pause-text project)
+    (agent-workspace-telegram-crew-agents--text handle chat)))
+
+(defun agent-workspace-telegram-crew-agents--keyboard (handle)
+  "The buttons of HANDLE's message, an agent's or a crew's."
+  (if-let* ((project (agent-workspace-telegram-crew-pause-project handle)))
+      (agent-workspace-telegram-crew-pause-keyboard project)
+    (agent-workspace-telegram-crew-cards--keyboard handle)))
+
 (agent-workspace-telegram-crew-listing-define
  'agents
  :title "Agents"
@@ -127,20 +171,22 @@ thread."
  :on (lambda () agent-workspace-telegram-crew-agents)
  :interval (lambda () agent-workspace-telegram-crew-agents-interval)
  :tick agent-workspace-telegram-crew-agents--tick
- :handles #'agent-workspace-agents
- :key #'agent-workspace-agent-name
- :project #'agent-workspace-agent-project
- :member-p #'agent-workspace-telegram-crew-agents--member-p
- :body #'agent-workspace-telegram-crew-agents--text
- :keyboard #'agent-workspace-telegram-crew-cards--keyboard)
+ :handles #'agent-workspace-telegram-crew-agents--handles
+ :key #'agent-workspace-telegram-crew-agents--key
+ :project #'agent-workspace-telegram-crew-agents--project
+ :member-p #'agent-workspace-telegram-crew-agents--there-p
+ :body #'agent-workspace-telegram-crew-agents--body
+ :keyboard #'agent-workspace-telegram-crew-agents--keyboard)
 
 ;; WHEN IT CHANGES
 (defun agent-workspace-telegram-crew-agents--change-h (agent what)
   "AGENT changed (WHAT, `agent-workspace-change-functions'):
 joined (or its crew back), the topic made or reopened, its message posted or
 brought up to date; a new role or colour, edited; gone, deleted; its crew
-closed, said; anything else, its message looked at again."
+closed, said; anything else, its message looked at again.  Its crew's own
+message first."
   (when (agent-workspace-telegram-crew-listing-on-p 'agents)
+    (agent-workspace-telegram-crew-pause-changed (agent-workspace-agent-project agent) what)
     (pcase what
       ('created (agent-workspace-telegram-crew-listing-topic 'agents (agent-workspace-agent-project agent) #'ignore)
                 (agent-workspace-telegram-crew-listing-update 'agents agent t))
@@ -158,7 +204,9 @@ its message follows it, edited (its buttons name it)."
     (when-let* ((message (agent-workspace-telegram-crew-listing-message 'agents project was)))
       (agent-workspace-telegram-crew-listing-put 'agents project was nil)
       (agent-workspace-telegram-crew-listing-put 'agents project (agent-workspace-agent-name agent) message))
-    (agent-workspace-telegram-crew-listing-update 'agents agent t t)))
+    (agent-workspace-telegram-crew-listing-update 'agents agent t t)
+    ;; It may name it: who still finishes.
+    (agent-workspace-telegram-crew-pause-update project)))
 
 ;; AN AGENT WITHOUT A THREAD
 (defun agent-workspace-telegram-crew-agents-answer (agent said note)

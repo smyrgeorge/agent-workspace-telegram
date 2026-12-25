@@ -1,0 +1,343 @@
+;;; agent-workspace-telegram-crew-pause-tests.el --- Tests for Agent workspace Telegram: crew-pause  -*- lexical-binding: t; -*-
+
+;;; Commentary:
+
+;; agent-workspace-telegram-crew-pause.el, on the stand-in Telegram and crew
+;; (the test helper), Agent workspace's pause stood in for: the crew's message
+;; in the Agents topic, before its agents'.  Its buttons in each state, and
+;; what each does.  Pause now: asked first, naming those it interrupts, asked
+;; again when others work since, nobody interrupted before.  A pause, its last
+;; agent finishing and a resume made in Emacs: its message edited, at Emacs
+;; too.  Since when, kept over Emacs restarted.  The crew closed and back, its
+;; last agent gone, no crew, an Agent workspace without a pause.
+
+;;; Code:
+
+(require 'agent-workspace-telegram-test-helper)
+
+(defvar agent-workspace-telegram-test-pause--state nil
+  "The stand-in crew's pause: (:since TIME), or nil.")
+
+(defconst agent-workspace-telegram-test-pause--group (plist-get agent-workspace-telegram-test-group :id))
+
+(defun agent-workspace-telegram-test-pause--working ()
+  "The names of the stand-in crew's agents at work."
+  (cl-loop for agent in agent-workspace-telegram-test-crew-agents
+           when (eq (plist-get agent :state) 'working) collect (plist-get agent :name)))
+
+(defun agent-workspace-telegram-test-pause--read (_project)
+  "The stand-in crew's pause, as `agent-workspace-crew-pause-state' says it."
+  (when agent-workspace-telegram-test-pause--state
+    (let ((finishing (agent-workspace-telegram-test-pause--working)))
+      (list :state (if finishing 'pausing 'paused)
+            :since (plist-get agent-workspace-telegram-test-pause--state :since)
+            :finishing finishing))))
+
+(defun agent-workspace-telegram-test-pause--posted (text)
+  "TEXT posted in the stand-in crew's room, as agent-workspace does."
+  (run-hook-with-args 'agent-workspace-room-post-functions "/proj/" (list :kind 'note :text text)))
+
+(defun agent-workspace-telegram-test-pause--set (name state)
+  "Agent NAME now in STATE, the hooks told."
+  (let ((agent (agent-workspace-telegram-test-crew-agent name)))
+    (plist-put agent :state state)
+    (run-hook-with-args 'agent-workspace-change-functions agent 'state)))
+
+(cl-defun agent-workspace-telegram-test-pause--pause (project &key now by)
+  "Agent workspace's `agent-workspace-crew-pause' of PROJECT stood in for.
+NOW: those at work asleep.  BY: who asks, recorded with it."
+  (push (list 'pause (and now t) by) agent-workspace-telegram-test-crew-done)
+  (unless agent-workspace-telegram-test-pause--state
+    (setq agent-workspace-telegram-test-pause--state (list :since (float-time))))
+  (when now
+    (dolist (name (agent-workspace-telegram-test-pause--working))
+      (agent-workspace-telegram-test-pause--set name 'asleep)))
+  (agent-workspace-telegram-test-pause--posted "⏸ Pause")
+  (agent-workspace-telegram-test-pause--read project))
+
+(defun agent-workspace-telegram-test-pause--resume (_project &optional by)
+  "Agent workspace's `agent-workspace-crew-resume' stood in for; BY: who asks."
+  (unless agent-workspace-telegram-test-pause--state
+    (user-error "The crew is not paused"))
+  (push (list 'resume by) agent-workspace-telegram-test-crew-done)
+  (setq agent-workspace-telegram-test-pause--state nil)
+  (agent-workspace-telegram-test-pause--posted "▶ Resume")
+  '("ken"))
+
+(defmacro agent-workspace-telegram-test-pause (&rest body)
+  "BODY on the stand-in crew, linked, its pause stood in for, you away.
+The crew's message and its agents' posted."
+  (declare (indent 0))
+  `(agent-workspace-telegram-test-crew
+     (let ((agent-workspace-telegram-test-presence-change-functions (list #'agent-workspace-telegram-crew-listing--presence-h))
+           (agent-workspace-telegram-crew-agents t)
+           (agent-workspace-telegram-crew-agents-interval 0.1)
+           (agent-workspace-telegram-crew-pause--asking nil)
+           (agent-workspace-telegram-test-pause--state nil))
+       (agent-workspace-telegram-test-presence-set 'away)
+       (cl-letf (((symbol-function 'agent-workspace-activity) #'ignore)
+                 ((symbol-function 'agent-workspace-activity-where) #'ignore)
+                 ((symbol-function 'agent-workspace-crew-pause-state) #'agent-workspace-telegram-test-pause--read)
+                 ((symbol-function 'agent-workspace-crew-pause-interrupts)
+                  (lambda (_project)
+                    (when-let* ((names (agent-workspace-telegram-test-pause--working)))
+                      (list :names names
+                            :typed (seq-filter (lambda (name)
+                                                 (plist-get (agent-workspace-telegram-test-crew-agent name) :typed))
+                                               names)))))
+                 ((symbol-function 'agent-workspace-crew-pause) #'agent-workspace-telegram-test-pause--pause)
+                 ((symbol-function 'agent-workspace-crew-resume) #'agent-workspace-telegram-test-pause--resume))
+         (unwind-protect
+             (progn
+               (agent-workspace-telegram-test-crew-link)
+               (dolist (key (list agent-workspace-telegram-crew-pause-key "ada" "ken"))
+                 (agent-workspace-telegram-test-wait
+                  (lambda () (agent-workspace-telegram-crew-listing-message 'agents "/proj/" key))
+                  (format "%s's message" key)))
+               ,@body)
+           (let ((agent-workspace-telegram-test-presence-change-functions nil))
+             (agent-workspace-telegram-test-presence-set 'here)))))))
+
+(defun agent-workspace-telegram-test-pause--id ()
+  "The crew's message's id, as kept."
+  (plist-get (agent-workspace-telegram-crew-listing-message 'agents "/proj/" agent-workspace-telegram-crew-pause-key)
+             :id))
+
+(defun agent-workspace-telegram-test-pause--calls ()
+  "What was sent of the crew's message: its post and edits, oldest first."
+  (let ((id (agent-workspace-telegram-test-pause--id)))
+    (seq-filter (lambda (params) (equal (plist-get params :message_id) id))
+                (append (agent-workspace-telegram-test-bot-sent-to
+                         agent-workspace-telegram-test-pause--group
+                         (plist-get (agent-workspace-telegram-group-agents "/proj/") :thread))
+                        (agent-workspace-telegram-test-bot-calls-of "editMessageText")))))
+
+(defun agent-workspace-telegram-test-pause--shows (regexp &rest labels)
+  "Wait until the crew's message is as REGEXP says, its buttons LABELS."
+  (let ((shown (lambda ()
+                 (let ((last (car (last (agent-workspace-telegram-test-pause--calls)))))
+                   (and (string-match-p regexp (plist-get last :text))
+                        (equal (mapcar (lambda (button) (plist-get button :text))
+                                       (agent-workspace-telegram-test-pause--buttons last))
+                               labels))))))
+    (agent-workspace-telegram-test-wait
+     shown (format "%s %S, not %S" regexp labels
+                   (plist-get (car (last (agent-workspace-telegram-test-pause--calls))) :text)))))
+
+(defun agent-workspace-telegram-test-pause--buttons (params)
+  "The buttons PARAMS' message carries, in one row."
+  (apply #'append (plist-get (plist-get params :reply_markup) :inline_keyboard)))
+
+(defun agent-workspace-telegram-test-pause--press (label &optional data)
+  "Press the button LABEL on the crew's message (DATA: that button's instead).
+The popup the press was answered with (nil: none)."
+  (let ((buttons (agent-workspace-telegram-test-pause--buttons
+                  (car (last (agent-workspace-telegram-test-pause--calls))))))
+    (agent-workspace-telegram-test-bot-press
+     (or data
+         (plist-get (seq-find (lambda (button) (equal (plist-get button :text) label)) buttons) :callback_data)
+         (error "No button %s" label))
+     (agent-workspace-telegram-test-pause--id)
+     :chat agent-workspace-telegram-test-group))
+  (let* ((id (format "cb%d" agent-workspace-telegram-test-bot--update-id))
+         (answer (lambda () (seq-find (lambda (params) (equal (plist-get params :callback_query_id) id))
+                                      (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery")))))
+    (agent-workspace-telegram-test-wait answer "the press answered")
+    (plist-get (funcall answer) :text)))
+
+(defun agent-workspace-telegram-test-pause--done ()
+  "The pauses and resumes the stand-in crew was asked for, oldest first."
+  (reverse (seq-filter (lambda (done) (memq (car done) '(pause resume))) agent-workspace-telegram-test-crew-done)))
+
+;; ====== ITS STATES AND BUTTONS ======
+
+(ert-deftest agent-workspace-telegram-crew-pause/each-state-its-buttons ()
+  "The crew's message first in the topic: running, Pause and Pause now.
+Pause with one at work: pausing, naming it, Resume and Pause now; it done:
+paused, Resume alone; Resume: running, since then.  Each said in a popup,
+nothing else posted."
+  (agent-workspace-telegram-test-pause
+    (agent-workspace-telegram-test-pause--shows "\\`👥 <b>Crew</b> · ▶️ running\\'" "⏸ Pause" "⏹ Pause now")
+    (let ((first (car (agent-workspace-telegram-test-bot-sent-to
+                       agent-workspace-telegram-test-pause--group
+                       (plist-get (agent-workspace-telegram-group-agents "/proj/") :thread)))))
+      (should (equal (plist-get first :message_id) (agent-workspace-telegram-test-pause--id)))
+      (should (plist-get first :disable_notification))
+      (should (agent-workspace-telegram-test-fits-a-phone (plist-get first :reply_markup))))
+    (agent-workspace-telegram-test-pause--set "ken" 'working)
+    (should (equal (agent-workspace-telegram-test-pause--press "⏸ Pause") "Pausing: ken still finishing."))
+    (agent-workspace-telegram-test-pause--shows
+     "\\`👥 <b>Crew</b> · ⏸ pausing since [0-9]+:[0-9]+\nStill finishing: ken\\'" "▶️ Resume" "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--set "ken" 'asleep)
+    (agent-workspace-telegram-test-pause--shows "\\`👥 <b>Crew</b> · ⏸ paused since [0-9]+:[0-9]+\\'" "▶️ Resume")
+    (should (equal (agent-workspace-telegram-test-pause--press "▶️ Resume") "The crew goes on: woke ken."))
+    (agent-workspace-telegram-test-pause--shows "\\`👥 <b>Crew</b> · ▶️ running since [0-9]+:[0-9]+\\'"
+                                                "⏸ Pause" "⏹ Pause now")
+    (should (equal (agent-workspace-telegram-test-pause--done) '((pause nil "Telegram") (resume "Telegram"))))
+    (should (= (length (agent-workspace-telegram-test-bot-sent-to
+                        agent-workspace-telegram-test-pause--group
+                        (plist-get (agent-workspace-telegram-group-agents "/proj/") :thread)))
+               3))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/a-button-pressed-too-late ()
+  "A button of the message as it was before: said, nothing done."
+  (agent-workspace-telegram-test-pause
+    (should (equal (agent-workspace-telegram-test-pause--press nil "crew:resume") "Not done: The crew is not paused."))
+    (setq agent-workspace-telegram-test-pause--state (list :since (float-time)))
+    (should (equal (agent-workspace-telegram-test-pause--press nil "crew:pause") "The crew is paused already."))
+    (should (equal (agent-workspace-telegram-test-pause--press nil "crew:now") "The crew is paused already."))
+    (should-not (agent-workspace-telegram-test-pause--done))
+    (agent-workspace-telegram-test-pause--shows "paused since" "▶️ Resume")))
+
+;; ====== PAUSE NOW ASKS ======
+
+(ert-deftest agent-workspace-telegram-crew-pause/now-asks-first ()
+  "Pause now: asked on the message, naming those at work and whose typed text
+is lost, nobody interrupted.  Cancel: as before.  Confirmed: paused now."
+  (agent-workspace-telegram-test-pause
+    (plist-put (agent-workspace-telegram-test-crew-agent "ada") :typed t)
+    (agent-workspace-telegram-test-pause--set "ada" 'working)
+    (agent-workspace-telegram-test-pause--set "ken" 'working)
+    (should-not (agent-workspace-telegram-test-pause--press "⏹ Pause now"))
+    (agent-workspace-telegram-test-pause--shows
+     "interrupts ada and ken, with the commands they run\\(.\\|\n\\)*typed in Emacs at ada's prompt" "⏹ Pause now" "Cancel")
+    (should-not (agent-workspace-telegram-test-pause--done))
+    (should (equal (agent-workspace-telegram-test-pause--press "Cancel") "Nobody was interrupted."))
+    (agent-workspace-telegram-test-pause--shows "running\\'" "⏸ Pause" "⏹ Pause now")
+    (should-not (agent-workspace-telegram-test-pause--done))
+    (agent-workspace-telegram-test-pause--press "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--shows "interrupts ada and ken" "⏹ Pause now" "Cancel")
+    (should (equal (agent-workspace-telegram-test-pause--press "⏹ Pause now") "The crew is paused."))
+    (should (equal (agent-workspace-telegram-test-pause--done) '((pause t "Telegram"))))
+    (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\\'" "▶️ Resume")))
+
+(ert-deftest agent-workspace-telegram-crew-pause/now-while-pausing ()
+  "Pause now while it's pausing: asked too, then those finishing interrupted."
+  (agent-workspace-telegram-test-pause
+    (agent-workspace-telegram-test-pause--set "ken" 'working)
+    (agent-workspace-telegram-test-pause--press "⏸ Pause")
+    (agent-workspace-telegram-test-pause--shows "pausing" "▶️ Resume" "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--press "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--shows "interrupts ken, with" "⏹ Pause now" "Cancel")
+    (should (eq (plist-get (agent-workspace-telegram-test-crew-agent "ken") :state) 'working))
+    (agent-workspace-telegram-test-pause--press "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\\'" "▶️ Resume")
+    (should (eq (plist-get (agent-workspace-telegram-test-crew-agent "ken") :state) 'asleep))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/now-asks-again-when-others-work ()
+  "Another at work since it asked: confirmed, it asks again with its name.
+The question before pressed once more (its message not edited yet): again,
+nobody interrupted.  Fewer at work: paused.  Emacs restarted: asked again."
+  (agent-workspace-telegram-test-pause
+    (agent-workspace-telegram-test-pause--set "ken" 'working)
+    (agent-workspace-telegram-test-pause--press "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--shows "interrupts ken, with" "⏹ Pause now" "Cancel")
+    (let ((before (plist-get (car (agent-workspace-telegram-test-pause--buttons
+                                   (car (last (agent-workspace-telegram-test-pause--calls)))))
+                             :callback_data)))
+      (agent-workspace-telegram-test-pause--set "ada" 'working)
+      (should (string-match-p "press again" (agent-workspace-telegram-test-pause--press nil before)))
+      (should (string-match-p "press again" (agent-workspace-telegram-test-pause--press nil before))))
+    (agent-workspace-telegram-test-pause--shows "interrupts ada and ken, with" "⏹ Pause now" "Cancel")
+    (setq agent-workspace-telegram-crew-pause--asking nil)
+    (should (string-match-p "press again" (agent-workspace-telegram-test-pause--press "⏹ Pause now")))
+    (should-not (agent-workspace-telegram-test-pause--done))
+    (agent-workspace-telegram-test-pause--set "ada" 'desk)
+    (agent-workspace-telegram-test-pause--press "⏹ Pause now")
+    (should (equal (agent-workspace-telegram-test-pause--done) '((pause t "Telegram"))))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/now-nobody-at-work ()
+  "Nobody at work: asked all the same, saying so."
+  (agent-workspace-telegram-test-pause
+    (agent-workspace-telegram-test-pause--press "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--shows "Nobody is working" "⏹ Pause now" "Cancel")
+    (should (equal (agent-workspace-telegram-test-pause--press "⏹ Pause now") "The crew is paused."))))
+
+;; ====== FROM THE APP OR THE SHELL ======
+
+(ert-deftest agent-workspace-telegram-crew-pause/made-in-emacs-followed-there ()
+  "You at Emacs: a pause, its last agent finishing and a resume made there
+edit the message, what Pause now asked no longer asked."
+  (agent-workspace-telegram-test-pause
+    (agent-workspace-telegram-test-pause--set "ken" 'working)
+    (agent-workspace-telegram-test-pause--press "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--shows "interrupts ken" "⏹ Pause now" "Cancel")
+    (agent-workspace-telegram-test-presence-set 'here)
+    (agent-workspace-telegram-test-pause--shows "you're at Emacs" "⏹ Pause now" "Cancel")
+    (agent-workspace-telegram-test-pause--pause "/proj/")
+    (agent-workspace-telegram-test-pause--shows "pausing since [0-9:]+\nStill finishing: ken\n\n<i>not updated"
+                                                "▶️ Resume" "⏹ Pause now")
+    (agent-workspace-telegram-test-pause--set "ken" 'asleep)
+    (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\n\n<i>not updated" "▶️ Resume")
+    (agent-workspace-telegram-test-pause--resume "/proj/")
+    (agent-workspace-telegram-test-pause--shows "running since [0-9:]+\n\n<i>not updated" "⏸ Pause" "⏹ Pause now")
+    (let ((count (length (agent-workspace-telegram-test-pause--calls))))
+      (agent-workspace-telegram-test-pause--posted "ken joined")
+      (agent-workspace-telegram-test-pause--set "ken" 'working)
+      (agent-workspace-telegram-test-settle 0.4)
+      (should (= (length (agent-workspace-telegram-test-pause--calls)) count)))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/kept-over-emacs-restarted ()
+  "Paused, Emacs started again: the same message; resumed, running since then."
+  (agent-workspace-telegram-test-pause
+    (agent-workspace-telegram-test-pause--press "⏸ Pause")
+    (agent-workspace-telegram-test-pause--shows "paused since" "▶️ Resume")
+    (let ((id (agent-workspace-telegram-test-pause--id)))
+      (agent-workspace-telegram-crew-listing-forget 'agents)
+      (setq agent-workspace-telegram-groups--read nil agent-workspace-telegram-groups--links nil)
+      (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
+      (agent-workspace-telegram-test-settle 0.2)
+      (agent-workspace-telegram-test-pause--resume "/proj/")
+      (agent-workspace-telegram-test-pause--shows "running since [0-9:]+\\'" "⏸ Pause" "⏹ Pause now")
+      (should (equal (agent-workspace-telegram-test-pause--id) id)))))
+
+;; ====== THE CREW CLOSED, OR GONE ======
+
+(ert-deftest agent-workspace-telegram-crew-pause/closed-and-back ()
+  "The crew closed: its message says so once, its buttons gone, its pause no
+longer read.  Back: the same message, its buttons again."
+  (agent-workspace-telegram-test-pause
+    (agent-workspace-telegram-test-pause--press "⏸ Pause")
+    (agent-workspace-telegram-test-pause--shows "paused since" "▶️ Resume")
+    (let ((agents agent-workspace-telegram-test-crew-agents)
+          (id (agent-workspace-telegram-test-pause--id))
+          (count (length (agent-workspace-telegram-test-pause--calls))))
+      (setq agent-workspace-telegram-test-crew-agents nil)
+      (cl-letf (((symbol-function 'agent-workspace-crew-pause-state) (lambda (_project) (error "Read once closed"))))
+        (dolist (agent agents)
+          (run-hook-with-args 'agent-workspace-change-functions agent 'closed))
+        (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\n\n<i>.*its crew is closed in Emacs</i>\\'")
+        (should (string-match-p "isn't open in Emacs" (agent-workspace-telegram-test-pause--press nil "crew:resume"))))
+      (should (= (length (agent-workspace-telegram-test-pause--calls)) (1+ count)))
+      (setq agent-workspace-telegram-test-crew-agents agents)
+      (dolist (agent agents)
+        (run-hook-with-args 'agent-workspace-change-functions agent 'created))
+      (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\\'" "▶️ Resume")
+      (should (equal (agent-workspace-telegram-test-pause--id) id)))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/its-last-agent-gone ()
+  "The crew's last agent forgotten: its message deleted."
+  (agent-workspace-telegram-test-pause
+    (let ((id (agent-workspace-telegram-test-pause--id)))
+      (while agent-workspace-telegram-test-crew-agents
+        (run-hook-with-args 'agent-workspace-change-functions
+                            (pop agent-workspace-telegram-test-crew-agents) 'forgotten))
+      (should-not (agent-workspace-telegram-test-pause--id))
+      (agent-workspace-telegram-test-wait
+       (lambda () (seq-some (lambda (params) (equal (plist-get params :message_id) id))
+                            (agent-workspace-telegram-test-bot-calls-of "deleteMessage")))
+       "its message deleted"))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/no-pause-no-message ()
+  "An Agent workspace that can't pause a crew: no such message."
+  (agent-workspace-telegram-test-crew
+    (should-not (fboundp 'agent-workspace-crew-pause-interrupts))
+    (should (equal (agent-workspace-telegram-crew-agents--handles "/proj/") agent-workspace-telegram-test-crew-agents))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/a-reply-to-it-is-no-agent-s ()
+  "A reply to the crew's message is about no agent, nor one gone."
+  (agent-workspace-telegram-test-pause
+    (should-not (agent-workspace-telegram-crew-agents-about agent-workspace-telegram-test-pause--group
+                                                            (agent-workspace-telegram-test-pause--id)))))
+
+;;; agent-workspace-telegram-crew-pause-tests.el ends here

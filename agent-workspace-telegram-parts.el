@@ -48,6 +48,7 @@
   (require 'agent-workspace-telegram-crew-cards)
   (require 'agent-workspace-telegram-crew-live)
   (require 'agent-workspace-telegram-crew-listing)
+  (require 'agent-workspace-telegram-crew-pause)
   (require 'agent-workspace-telegram-crew-agents)
   (require 'agent-workspace-telegram-crew-monitors)
   (require 'agent-workspace-telegram-crew-room)

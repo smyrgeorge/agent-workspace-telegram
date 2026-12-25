@@ -66,6 +66,40 @@ When an update of the package changes a message's buttons (new ones, or laid out
 in the topic get them too, their text as it is: as the bot starts or the package is loaded again, or, while you're at
 Emacs, once you're away.
 
+### The crew's own message
+
+The crew has a message in the Agents topic too: whether it's running, pausing or paused, and since when. It comes first
+in a new topic. In a topic made before the crew had one, it comes after the agents' messages.
+
+```text
+👥 Crew · ⏸ pausing since 14:32
+Still finishing: ken, ada
+
+[▶️ Resume] [⏹ Pause now]
+```
+
+| Crew | Buttons |
+|---|---|
+| Running | **Pause**, **Pause now** |
+| Pausing: agents still finish their work | **Resume**, **Pause now** |
+| Paused | **Resume** |
+
+They do what the app's keys do
+([Pausing the crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#pausing-the-crew)):
+
+- **Pause:** nothing new starts, and each agent at work finishes, then sleeps.
+- **Pause now:** the agents at work are interrupted too. It asks first, on the message itself, naming them and those whose
+  text typed in Emacs is lost. Press **Pause now** again, or **Cancel**. If another agent started working meanwhile, it
+  asks again with the new names, and nobody is interrupted.
+- **Resume:** the crew goes on as it was.
+
+What a button did shows as a popup. A pause or a resume made in the app or the shell edits the message too, even while
+you're at Emacs. A running crew's message says since when once it was resumed from a pause.
+
+It needs an Agent workspace that can pause a crew: with an older one, there's no such message.
+
+### Writing there
+
 In the Agents topic, a reply to an agent's message goes to that agent, and `#ada`, `#builder` or `#all` work as in
 General.
 

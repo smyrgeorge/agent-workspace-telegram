@@ -354,6 +354,11 @@ Counted from a line going to its Activity topic."
 ;; not started from Telegram, its message ends with that answer in short
 ;; (as in a topic), edited at once, whatever your presence; its topic
 ;; opened, the answer comes there in full, gone from its message.
+;; The crew has a message there too (agent-workspace-telegram-crew-
+;; pause.el): running, pausing or paused, and since when, edited as that
+;; changes, at Emacs too.  Its buttons: Pause and Pause now while it runs,
+;; Resume and Pause now while it's pausing, Resume once paused.  Pause now
+;; asks first, on the message, naming the agents it interrupts.
 (defcustom agent-workspace-telegram-crew-agents t
   "Non-nil: a linked crew's group has an Agents topic, a message per agent."
   :type 'boolean
@@ -601,6 +606,7 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-change-functions agent-workspace-telegram-crew-monitors--crew-h)
     (agent-workspace-closing-functions agent-workspace-telegram-crew-monitors--closing-h)
     (agent-workspace-room-post-functions agent-workspace-telegram-crew-room--post-h)
+    (agent-workspace-room-post-functions agent-workspace-telegram-crew-pause--post-h)
     (agent-workspace-monitor-tell-functions agent-workspace-telegram-crew-room--monitor-tell -50)
     (agent-workspace-change-functions agent-workspace-telegram-crew-room--change-h)
     (agent-workspace-closing-functions agent-workspace-telegram-crew-room--closing-h)
@@ -652,6 +658,7 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-telegram-bot-started-functions agent-workspace-telegram-crew-listing--started-h)
     (agent-workspace-telegram-bot-forgotten-functions agent-workspace-telegram-crew-listing--forget-all)
     (agent-workspace-telegram-crew-topic-opened-functions agent-workspace-telegram-crew-agents--opened-h)
+    (agent-workspace-telegram-bot-button-functions agent-workspace-telegram-crew-pause--button-h)
     (agent-workspace-telegram-bot-button-functions agent-workspace-telegram-crew-monitors--button-h)
     (agent-workspace-telegram-group-linked-functions agent-workspace-telegram-crew-room--linked-h)
     (agent-workspace-telegram-bot-started-functions agent-workspace-telegram-crew-room--started-h 90)
