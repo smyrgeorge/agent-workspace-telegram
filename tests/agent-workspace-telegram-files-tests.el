@@ -22,7 +22,8 @@
   "What a file of each type starts with.")
 
 (defvar agent-workspace-telegram-test-files--kept nil
-  "The files Telegram keeps: (FILE-ID . CONTENT), CONTENT (:error WHY) for one failing.")
+  "The files Telegram keeps: (FILE-ID . CONTENT).
+CONTENT (:error WHY) for one failing.")
 
 (defvar agent-workspace-telegram-test-files--project nil "The crew's project, a temp folder.")
 
@@ -51,7 +52,8 @@
            (clrhash agent-workspace-telegram--hands))))))
 
 (defun agent-workspace-telegram-test-files--keep (content)
-  "Telegram keeps CONTENT (a type's name, a string, or (:error WHY)): its file's id."
+  "Telegram keeps CONTENT: its file's id.
+A type's name, a string, or (:error WHY)."
   (let ((id (format "file%d" (length agent-workspace-telegram-test-files--kept))))
     (push (cons id (or (and (symbolp content) (alist-get content agent-workspace-telegram-test-files--contents)) content))
           agent-workspace-telegram-test-files--kept)
