@@ -100,6 +100,10 @@ you're at Emacs. A running crew's message says since when once it was resumed fr
 The numbers follow the crew, while you're at Emacs too: an agent joining, leaving or changing role edits the message. An
 agent without a role counts as `no role`. Once the crew is closed, the message keeps the numbers it had.
 
+The message stays first. In a topic older than it, or once you deleted it in Telegram and it was posted again, it takes
+the place of the topic's oldest message, and the agents' move down by one, in the same order. The messages are edited for
+that, none is deleted or posted, and you get no notification.
+
 It needs an Agent workspace that can pause a crew: with an older one, there's no such message.
 
 ### Writing there

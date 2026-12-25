@@ -84,6 +84,14 @@
 ;; the link) brought up to date.  A topic kept closed (closed with its crew, as
 ;; it was before) reopened once, as it's next used.
 ;;
+;; ONE THAT COMES FIRST (:first, the crew's own message in the Agents topic).
+;; Telegram shows messages as they were posted and moves none, and a bot can't
+;; delete one older than 48 hours.  So one posted after others (the topic older
+;; than it, or it was posted again) takes the oldest one's ID, and those before
+;; it one further each; every message whose owner changed is then edited, which
+;; notifies nobody.  Only while no call of theirs is on its way: an edit sent
+;; for an ID's owner before could arrive after the new one's.
+;;
 ;; GONE IN TELEGRAM: a message deleted there (its edit not found), posted again;
 ;; the topic deleted (a message to it refused), made again with its messages.
 ;; Telegram refusing to make it (the bot no longer an admin, the group's topics
@@ -129,7 +137,9 @@ its item's name in the topic, a string; :project, a function of a handle: its
 project; :member-p, a function of a handle: non-nil if its item is still in its
 crew; :body, a function of a handle and the group's chat: its message's text
 \(Telegram's HTML), nil if it's gone; :keyboard, nil or a function of a handle:
-its message's buttons (an inline keyboard, nil for none); :stamp, non-nil: \"no
+its message's buttons (an inline keyboard, nil for none); :first, the key of the
+item whose message comes first in the topic, nil for none (see
+`agent-workspace-telegram-crew-listing--order'); :stamp, non-nil: \"no
 change since HH:MM\" under each message meanwhile \(when its text last changed);
 :prune, non-nil: brought up to date at once, the messages of items gone deleted
 \(see `agent-workspace-telegram-crew-listing-prune').  Defined again (its file
@@ -164,15 +174,17 @@ loaded again): its calls kept."
 (defun agent-workspace-telegram-crew-listing-kept (listing project)
   "PROJECT's LISTING topic as kept:
 \(:thread ID :closed BOOL :icon ICON :messages ((KEY :id ID :text TEXT :footer
-KIND :buttons MARKUP :changed TIME :ending WHEN)...) :crew STATE), STATE the
-crew's as its message says it (agent-workspace-telegram-crew-pause.el; the
-Agents topic's alone), BOOL non-nil if it was
-closed with its crew (as it was before a crew closing left it open: reopened as
-it's next used), ICON the icon it was given (nil: Telegram's own), TEXT a
-message's text as last sent without its footer, KIND that footer's (nil, here,
-closed, ending), MARKUP its buttons as last sent (an inline keyboard, nil for
-none), TIME when that text was first sent \(a `float-time'), WHEN when it's
-deleted, its item ended (a `float-time'; none for an item still there)."
+KIND :buttons MARKUP :changed TIME :ending WHEN :moved MOVED)...) :crew STATE
+:numbers NUMBERS), STATE and NUMBERS the crew's as its message says them
+\(agent-workspace-telegram-crew-pause.el; the Agents topic's alone), BOOL
+non-nil if it was closed with its crew (as it was before a crew closing left it
+open: reopened as it's next used), ICON the icon it was given (nil:
+Telegram's own), TEXT a message's text as last sent without its footer, KIND
+that footer's (nil, here, closed, ending), MARKUP its buttons as last sent (an
+inline keyboard, nil for none), TIME when that text was first sent \(a
+`float-time'), WHEN when it's deleted, its item ended (a `float-time'; none for
+an item still there), MOVED non-nil if ID was another item's, not edited to this
+one's text yet."
   (agent-workspace-telegram-group-listing project (agent-workspace-telegram-crew-listing--get listing :prop)))
 
 (defun agent-workspace-telegram-crew-listing--keep (listing project prop value)
@@ -426,6 +438,10 @@ the bot's queue long, a second later."
           ((not (agent-workspace-telegram-crew-listing--call listing :member-p handle)))
           ((> (length agent-workspace-telegram-bot--queue) agent-workspace-telegram-crew-backlog)
            (plist-put run :timer (run-at-time 1 nil #'agent-workspace-telegram-crew-listing--flush listing handle)))
+          ;; Given another message: its turn comes again at once.
+          ((progn (agent-workspace-telegram-crew-listing--order
+                   listing (agent-workspace-telegram-crew-listing--call listing :project handle))
+                  (plist-get run :timer)))
           (t (agent-workspace-telegram-crew-listing--sync listing handle run)))))
 
 (defun agent-workspace-telegram-crew-listing--sync (listing handle run)
@@ -457,7 +473,8 @@ at Emacs: once, saying so, then left as it is (unless RUN's :force)."
            (cond ((not text) (agent-workspace-telegram-crew-listing--done listing handle run))
                  ((not (plist-get kept :id))
                   (agent-workspace-telegram-crew-listing--post listing handle run chat thread text footer buttons changed))
-                 ((not (and (equal text (plist-get kept :text)) (eq footer (plist-get kept :footer))))
+                 ((or (plist-get kept :moved)
+                      (not (and (equal text (plist-get kept :text)) (eq footer (plist-get kept :footer)))))
                   (agent-workspace-telegram-crew-listing--edit listing handle run chat (plist-get kept :id)
                                                    text footer buttons changed))
                  ((equal buttons (plist-get kept :buttons))
@@ -474,10 +491,72 @@ at Emacs: once, saying so, then left as it is (unless RUN's :force)."
   "HANDLE's message's call answered (RUN its calls), in its LISTING topic:
 its item changed meanwhile, looked at again."
   (plist-put run :busy nil)
+  (agent-workspace-telegram-crew-listing--order
+   listing (agent-workspace-telegram-crew-listing--call listing :project handle))
   (when-let* ((again (plist-get run :again)))
     (plist-put run :again nil)
     (when (eq run (gethash handle (agent-workspace-telegram-crew-listing--get listing :runs)))
       (agent-workspace-telegram-crew-listing-update listing handle (eq again 'now)))))
+
+;; ONE THAT COMES FIRST
+(defun agent-workspace-telegram-crew-listing--order (listing project)
+  "The message of LISTING's :first item made the first of PROJECT's topic.
+Posted after others, it takes the oldest one's ID, and each before it the
+next one's: 12 ada, 13 ken, 20 the crew becomes 12 the crew, 13 ada, 20
+ken.  Kept so at once, then each edited.  First already, a call of one of
+them on its way \(tried again once it's answered), or its crew closed:
+nothing."
+  (when-let* ((first (agent-workspace-telegram-crew-listing--get listing :first))
+              ((member project (agent-workspace-crews)))
+              (own (agent-workspace-telegram-crew-listing-message listing project first))
+              (id (plist-get own :id))
+              ;; An ended item's is deleted soon: left where it is.
+              (before (seq-filter (lambda (message)
+                                    (and (< (plist-get (cdr message) :id) id)
+                                         (not (plist-get (cdr message) :ending))))
+                                  (plist-get (agent-workspace-telegram-crew-listing-kept listing project) :messages)))
+              (handles (agent-workspace-telegram-crew-listing--call listing :handles project))
+              (runs (agent-workspace-telegram-crew-listing--get listing :runs))
+              ((not (seq-some (lambda (handle) (plist-get (gethash handle runs) :busy)) handles))))
+    (let ((before (seq-sort-by (lambda (message) (plist-get (cdr message) :id)) #'< before)))
+      (agent-workspace-telegram-crew-listing--move
+       listing project handles
+       (cl-mapcar (lambda (message to) (cons (car message) to))
+                  (cons (cons first own) before)
+                  (append (mapcar (lambda (message) (plist-get (cdr message) :id)) before) (list id)))))))
+
+(defun agent-workspace-telegram-crew-listing--move (listing project handles moves)
+  "PROJECT's messages in its LISTING topic given the IDs of MOVES.
+MOVES: (KEY . ID)...  Kept, then each edited to what its item, one of
+HANDLES, says now, you at Emacs too.  One whose item is gone: to its text
+as last sent."
+  (let ((messages (plist-get (agent-workspace-telegram-crew-listing-kept listing project) :messages))
+        (items (mapcar (lambda (handle) (cons (agent-workspace-telegram-crew-listing--call listing :key handle) handle))
+                       handles)))
+    (agent-workspace-telegram-crew-listing--keep
+     listing project :messages
+     (mapcar (lambda (message)
+               (pcase-let ((`(,key . ,kept) message))
+                 (if-let* ((id (cdr (assoc key moves))))
+                     (append (list key :id id :text (plist-get kept :text) :changed (plist-get kept :changed) :moved t)
+                             ;; Its item there: its footer is said anew.
+                             (unless (assoc key items)
+                               (list :footer (plist-get kept :footer) :buttons (plist-get kept :buttons))))
+                   message)))
+             messages))
+    (pcase-dolist (`(,key . ,id) moves)
+      (if-let* ((item (assoc key items)))
+          (agent-workspace-telegram-crew-listing-update listing (cdr item) t)
+        (let ((kept (cdr (assoc key messages))))
+          (agent-workspace-telegram-bot--enqueue
+           "editMessageText"
+           (append (list :chat_id (agent-workspace-telegram-group project) :message_id id :parse_mode "HTML"
+                         :text (concat (plist-get kept :text)
+                                       (agent-workspace-telegram-crew-listing--footer
+                                        listing (plist-get kept :footer) (plist-get kept :changed)))
+                         :link_preview_options '(:is_disabled t))
+                   (agent-workspace-telegram-crew-listing--buttons (plist-get kept :buttons)))
+           #'ignore))))))
 
 (defun agent-workspace-telegram-crew-listing--post (listing handle run chat thread text footer buttons changed)
   "HANDLE's message posted in its LISTING topic THREAD of CHAT.

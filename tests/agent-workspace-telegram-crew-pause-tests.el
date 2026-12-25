@@ -9,8 +9,10 @@
 ;; again when others work since, nobody interrupted before.  A pause, its last
 ;; agent finishing and a resume made in Emacs: its message edited, at Emacs
 ;; too.  Since when, kept over Emacs restarted.  How many agents, in all and in
-;; each role, at Emacs too, kept once closed.  The crew closed and back, its
-;; last agent gone, no crew, an Agent workspace without a pause.
+;; each role, at Emacs too, kept once closed.  First in a topic older than it,
+;; or posted again: the messages exchanged, each edited to its new owner's.  The
+;; crew closed and back, its last agent gone, no crew, an Agent workspace
+;; without a pause.
 
 ;;; Code:
 
@@ -348,6 +350,153 @@ numbers.  Without a role: no role.  One agent: 1 agent."
       (setq agent-workspace-telegram-groups--read nil agent-workspace-telegram-groups--links nil)
       (should (string-match-p "\n2 agents: 1 builder, 1 reviewer\\'"
                               (agent-workspace-telegram-crew-pause-text "/proj/"))))))
+
+;; ====== THE FIRST IN ITS TOPIC ======
+
+(defun agent-workspace-telegram-test-pause--ids (&rest keys)
+  "The ids of the messages of KEYS (`crew' for the crew's), as kept."
+  (mapcar (lambda (key)
+            (plist-get (agent-workspace-telegram-crew-listing-message
+                        'agents "/proj/" (if (eq key 'crew) agent-workspace-telegram-crew-pause-key key))
+                       :id))
+          keys))
+
+(defun agent-workspace-telegram-test-pause--reads (id regexp)
+  "Wait until message ID reads as REGEXP says, as last edited."
+  (agent-workspace-telegram-test-wait
+   (lambda ()
+     (when-let* ((last (car (last (seq-filter (lambda (params) (equal (plist-get params :message_id) id))
+                                              (agent-workspace-telegram-test-bot-calls-of "editMessageText"))))))
+       (string-match-p regexp (plist-get last :text))))
+   (format "message %s reading %s" id regexp)))
+
+(defun agent-workspace-telegram-test-pause--older ()
+  "The topic as one older than the crew's message: ada's, ken's, the crew's.
+Settled first.  Their ids, in that order."
+  (agent-workspace-telegram-test-settle 0.3)
+  (let ((ids (agent-workspace-telegram-test-pause--ids 'crew "ada" "ken")))
+    (cl-mapc (lambda (key id)
+               (agent-workspace-telegram-crew-listing-put
+                'agents "/proj/" key
+                (plist-put (copy-sequence (agent-workspace-telegram-crew-listing-message 'agents "/proj/" key)) :id id)))
+             (list "ada" "ken" agent-workspace-telegram-crew-pause-key) ids)
+    ids))
+
+(defun agent-workspace-telegram-test-pause--posted-count ()
+  "How many messages were posted or deleted."
+  (+ (length (agent-workspace-telegram-test-bot-calls-of "sendMessage"))
+     (length (agent-workspace-telegram-test-bot-calls-of "deleteMessage"))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/first-in-an-older-topic ()
+  "A topic older than the crew's message, the bot started or the package loaded
+again, you at Emacs or away: the crew's the first, the agents' after it in their
+order, each edited to its owner's text and buttons; none posted or deleted.
+A button or a reply there: its new owner's."
+  (dolist (presence '(here away))
+    (dolist (start (list (lambda () (run-hook-with-args 'agent-workspace-telegram-bot-started-functions))
+                         (lambda () (load "agent-workspace-telegram-crew-agents" nil t))))
+      (agent-workspace-telegram-test-pause
+        (agent-workspace-telegram-test-presence-set presence)
+        (let ((ids (agent-workspace-telegram-test-pause--older))
+              (count (agent-workspace-telegram-test-pause--posted-count)))
+          (funcall start)
+          (agent-workspace-telegram-test-wait
+           (lambda () (equal (agent-workspace-telegram-test-pause--ids 'crew "ada" "ken") ids)) "the crew's the first")
+          (agent-workspace-telegram-test-settle 0.3)
+          (agent-workspace-telegram-test-pause--reads (nth 0 ids) "\\`👥 <b>Crew</b>")
+          (agent-workspace-telegram-test-pause--reads (nth 1 ids) "<b>ada</b>")
+          (agent-workspace-telegram-test-pause--reads (nth 2 ids) "<b>ken</b>")
+          (let ((edits (agent-workspace-telegram-test-bot-calls-of "editMessageText")))
+            (should (equal (sort (mapcar (lambda (params) (plist-get params :message_id)) (last edits 3)) #'<) ids))
+            (should (string-match-p ":ada\\'"
+                                    (plist-get (car (agent-workspace-telegram-test-pause--buttons
+                                                     (seq-find (lambda (params)
+                                                                 (equal (plist-get params :message_id) (nth 1 ids)))
+                                                               (reverse edits))))
+                                               :callback_data)))
+            (funcall start)
+            (agent-workspace-telegram-test-settle 0.3)
+            (should (= (length (agent-workspace-telegram-test-bot-calls-of "editMessageText")) (length edits))))
+          (should (= (agent-workspace-telegram-test-pause--posted-count) count))
+          (should (seq-every-p (lambda (id)
+                                 (not (plist-get (cdr (seq-find (lambda (message) (equal (plist-get (cdr message) :id) id))
+                                                                (plist-get (agent-workspace-telegram-crew-listing-kept
+                                                                            'agents "/proj/")
+                                                                           :messages)))
+                                                 :moved)))
+                               ids))
+          (should-not (agent-workspace-telegram-crew-agents-about agent-workspace-telegram-test-pause--group (nth 0 ids)))
+          (should (equal (agent-workspace-telegram-crew-agents-about agent-workspace-telegram-test-pause--group (nth 1 ids))
+                         (list :agent (agent-workspace-telegram-test-crew-agent "ada"))))
+          (should (equal (agent-workspace-telegram-test-pause--press "⏸ Pause") "The crew is paused.")))))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/first-already-no-edit ()
+  "The topic in the right order, the bot started again: nothing edited."
+  (agent-workspace-telegram-test-pause
+    (agent-workspace-telegram-test-settle 0.3)
+    (let ((ids (agent-workspace-telegram-test-pause--ids 'crew "ada" "ken"))
+          (count (length (agent-workspace-telegram-test-bot-calls-of "editMessageText"))))
+      (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
+      (agent-workspace-telegram-test-settle 0.3)
+      (should (equal (agent-workspace-telegram-test-pause--ids 'crew "ada" "ken") ids))
+      (should (= (length (agent-workspace-telegram-test-bot-calls-of "editMessageText")) count)))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/first-again-once-posted-again ()
+  "The crew's message deleted in Telegram: posted again, then the first again."
+  (agent-workspace-telegram-test-pause
+    (agent-workspace-telegram-test-settle 0.3)
+    (pcase-let ((`(,crew ,ada ,ken) (agent-workspace-telegram-test-pause--ids 'crew "ada" "ken")))
+      (push (cons agent-workspace-telegram-test-pause--group crew) agent-workspace-telegram-test-bot-deleted)
+      (agent-workspace-telegram-test-pause--pause "/proj/")
+      (agent-workspace-telegram-test-pause--reads ada "\\`👥 <b>Crew</b> · ⏸ paused")
+      (agent-workspace-telegram-test-pause--reads ken "<b>ada</b>")
+      (pcase-let ((`(,first ,second ,third) (agent-workspace-telegram-test-pause--ids 'crew "ada" "ken")))
+        (should (equal (list first second) (list ada ken)))
+        (should (> third ken))
+        (agent-workspace-telegram-test-pause--reads third "<b>ken</b>")))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/first-after-an-edit-on-its-way ()
+  "An agent's edit on its way: no message changes hands until it's answered,
+so it can't arrive after its new owner's."
+  (agent-workspace-telegram-test-pause
+    (let ((ids (agent-workspace-telegram-test-pause--older))
+          (respond (symbol-function 'agent-workspace-telegram-test-bot--respond))
+          (hold t)
+          (held nil))
+      (cl-letf (((symbol-function 'agent-workspace-telegram-test-bot--respond)
+                 (lambda (callback response)
+                   (if hold
+                       (push (cons callback response) held)
+                     (funcall respond callback response)))))
+        (plist-put (agent-workspace-telegram-test-crew-agent "ada") :state 'asleep)
+        ;; Its own look, without the order's: as sent before this was loaded.
+        (cl-letf (((symbol-function 'agent-workspace-telegram-crew-listing--order) #'ignore))
+          (agent-workspace-telegram-crew-listing-update 'agents (agent-workspace-telegram-test-crew-agent "ada") t)
+          (agent-workspace-telegram-test-wait (lambda () held) "ada's edit on its way"))
+        (setq hold nil)
+        (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
+        (agent-workspace-telegram-test-settle 0.3)
+        (should (equal (agent-workspace-telegram-test-pause--ids "ada" "ken" 'crew) ids))
+        (pcase-dolist (`(,callback . ,response) held)
+          (funcall respond callback response))
+        (agent-workspace-telegram-test-pause--reads (nth 0 ids) "\\`👥 <b>Crew</b>")
+        (agent-workspace-telegram-test-pause--reads (nth 1 ids) "<b>ada</b>")
+        (agent-workspace-telegram-test-pause--reads (nth 2 ids) "<b>ken</b>")
+        (should (equal (agent-workspace-telegram-test-pause--ids 'crew "ada" "ken") ids))))))
+
+(ert-deftest agent-workspace-telegram-crew-pause/first-before-one-gone ()
+  "A message of an agent no longer in the crew, kept: moved too, its text with
+it."
+  (agent-workspace-telegram-test-pause
+    (let ((ids (agent-workspace-telegram-test-pause--older)))
+      (setq agent-workspace-telegram-test-crew-agents
+            (list (agent-workspace-telegram-test-crew-agent "ken")))
+      (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
+      (agent-workspace-telegram-test-pause--reads (nth 0 ids) "\\`👥 <b>Crew</b>")
+      (agent-workspace-telegram-test-pause--reads (nth 1 ids) "<b>ada</b>")
+      (agent-workspace-telegram-test-pause--reads (nth 2 ids) "<b>ken</b>")
+      (should (equal (agent-workspace-telegram-crew-agents-about agent-workspace-telegram-test-pause--group (nth 1 ids))
+                     '(:gone "ada"))))))
 
 ;; ====== THE CREW CLOSED, OR GONE ======
 

@@ -47,9 +47,10 @@
 ;; crew: deleted.  While you're away, every
 ;; `agent-workspace-telegram-crew-agents--tick' seconds too (for how long).
 ;;
-;; THE CREW'S OWN MESSAGE, the first in a topic made with it: whether it runs or
-;; is paused, and its buttons (agent-workspace-telegram-crew-pause.el).  An item
-;; of the topic too, its handle (crew PROJECT) in place of an agent.
+;; THE CREW'S OWN MESSAGE, always the first (the listing's :first): whether it
+;; runs or is paused, how many agents it has, and its buttons
+;; (agent-workspace-telegram-crew-pause.el).  An item of the topic too, its
+;; handle (crew PROJECT) in place of an agent.
 ;;
 ;; WRITING THERE: a reply to an agent's message goes to that agent; #name, #role
 ;; or #all, as in General (agent-workspace-telegram-crew-talk.el).
@@ -173,6 +174,7 @@ Its crew only if it has a message of its own."
  :tick agent-workspace-telegram-crew-agents--tick
  :handles #'agent-workspace-telegram-crew-agents--handles
  :key #'agent-workspace-telegram-crew-agents--key
+ :first agent-workspace-telegram-crew-pause-key
  :project #'agent-workspace-telegram-crew-agents--project
  :member-p #'agent-workspace-telegram-crew-agents--there-p
  :body #'agent-workspace-telegram-crew-agents--body
