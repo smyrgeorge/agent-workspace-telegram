@@ -239,8 +239,12 @@ nobody interrupted.  Fewer at work: paused.  Emacs restarted: asked again."
       (should (string-match-p "press again" (agent-workspace-telegram-test-pause--press nil before)))
       (should (string-match-p "press again" (agent-workspace-telegram-test-pause--press nil before))))
     (agent-workspace-telegram-test-pause--shows "interrupts ada and ken, with" "⏹ Pause now" "Cancel")
+    ;; Emacs restarted: what it asked forgotten, and with it a look at the
+    ;; message still due (else drawn without its question).
+    (agent-workspace-telegram-crew-listing-forget 'agents)
     (setq agent-workspace-telegram-crew-pause--asking nil)
     (should (string-match-p "press again" (agent-workspace-telegram-test-pause--press "⏹ Pause now")))
+    (agent-workspace-telegram-test-pause--shows "interrupts ada and ken, with" "⏹ Pause now" "Cancel")
     (should-not (agent-workspace-telegram-test-pause--done))
     (agent-workspace-telegram-test-pause--set "ada" 'desk)
     (agent-workspace-telegram-test-pause--press "⏹ Pause now")
