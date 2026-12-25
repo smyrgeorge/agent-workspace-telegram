@@ -137,6 +137,18 @@ reopened."
                                      (agent-workspace-telegram-test-bot-calls-of "createForumTopic")))
                  1)))))
 
+(ert-deftest agent-workspace-telegram-crew-requests/raised-before-you-went-away ()
+  "Raised while you're here, no thread open: in Requests as you go away."
+  (agent-workspace-telegram-test-crew-requests
+    (agent-workspace-telegram-test-presence-set 'here)
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (let ((agent-workspace-telegram-test-presence-change-functions
+           (list #'agent-workspace-telegram-presence-changed)))
+      (agent-workspace-telegram-test-presence-set 'away))
+    (should (equal (agent-workspace-telegram-test-crew-requests--buttons
+                    (agent-workspace-telegram-test-crew-requests--request "ada"))
+                   '("Allow" "Reject")))))
+
 (ert-deftest agent-workspace-telegram-crew-requests/a-question-without-a-thread ()
   "ada, no thread open, asks a question: in the Requests topic, its colour,
 name, role and issue, then what it asks, its options as buttons, how to

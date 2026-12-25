@@ -51,7 +51,8 @@ and so does a command for it (`#ada /compact` in General).
 
 While you're [away](the-bot.md#your-presence), each agent answers you in its topic after each turn, whoever started it: what it
 said after its last tool call. Its raised hands come there with their buttons, and what it sends you with the
-[agent command](the-bot.md#the-agent-command). An agent without a topic of its own answers on its message in the [Agents topic](topics.md#the-agents-topic)
+[agent command](the-bot.md#the-agent-command). A hand raised before you went away comes as you do, if
+it still waits. An agent without a topic of its own answers on its message in the [Agents topic](topics.md#the-agents-topic)
 instead. A turn you started from Telegram answers you there even while you're at Emacs, in full, its answer a
 reply to your message. If it ends with the agent waiting on its background work ("I'll pick it up when it finishes"),
 the turn the agent starts by itself when that work ends answers you there too, in full, a reply to the same message:

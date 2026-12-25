@@ -47,9 +47,10 @@ cut in two shows the same in each: the table keeps its columns.
 
 ## Your presence
 
-Whether you're at Emacs or away decides what reaches you: while you're away (or quiet), each agent's answers and
-raised hands come to Telegram by themselves; while you're here, only answers to what you wrote from Telegram do. The
-package doesn't keep your presence itself: you tell it how, with two functions, and it's told of each change.
+Whether you're at Emacs or away decides what reaches you: while you're away, each agent's answers and raised hands come
+to Telegram by themselves; while you're here, or quiet, only answers to what you wrote from Telegram do. A hand raised
+meanwhile that still waits when you go away, or when quiet ends in away, comes then, once. The package doesn't keep your
+presence itself: you tell it how, with two functions, and it's told of each change.
 
 ```elisp
 ;; Your presence: a plist (:state here|away|quiet :since TIME :note NOTE :until TIME).

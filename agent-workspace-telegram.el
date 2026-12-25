@@ -244,7 +244,8 @@ always)."
 ;; what it said after its last tool call; its raised hands come there too,
 ;; with their buttons (agent-workspace-telegram-crews.el; several
 ;; questions, each with its own: agent-workspace-telegram-crew-questions.el),
-;; and what it sends with the agent command.  A turn you started from
+;; one raised before you went away as you do, if it still waits; and what
+;; it sends with the agent command.  A turn you started from
 ;; Telegram answers you there whatever your presence, a reply to your
 ;; message, in full.  While the bot's queue holds more than this many
 ;; messages, an agent's answers wait and go together, and its live message
@@ -641,6 +642,7 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram-crew-talk--message-h -10)
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram-voice--message-h -20)
     (agent-workspace-telegram-presence-change-functions agent-workspace-telegram-crew-live--presence-h)
+    (agent-workspace-telegram-presence-change-functions agent-workspace-telegram--crew-hands-presence-h)
     (agent-workspace-telegram-group-unlinked-functions agent-workspace-telegram-crew-live--unlinked-h)
     (agent-workspace-telegram-bot-forgotten-functions agent-workspace-telegram-crew-live--forget)
     (agent-workspace-telegram-presence-change-functions agent-workspace-telegram-crew-listing--presence-h)

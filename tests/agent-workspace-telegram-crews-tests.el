@@ -8,7 +8,8 @@
 ;; changed meanwhile, said); a question in its session: its options too, your
 ;; own words asked for if it takes them; "Go to it" alone: in Emacs; lowered in
 ;; Emacs first: said; here (a turn not from Telegram), or the crew not linked:
-;; nothing.  Several questions: each its own message, its options as buttons,
+;; nothing; raised here or in quiet, still up as you go away: sent then, once.
+;; Several questions: each its own message, its options as buttons,
 ;; picks kept (✓), your words a reply to one, all sent with Submit (one left:
 ;; said, nothing sent), or none with Decline; answered in Emacs first: each says
 ;; so.
@@ -183,6 +184,104 @@ though the stand-in says away; another, its word taken."
       (agent-workspace-telegram-test-crew-raise "ken" "req-2" "wants to run npm test")
       (should (equal (plist-get (agent-workspace-telegram-test-crews--hand "ken") :text) "ken (reviewer) wants to run npm test")))))
 
+;; RAISED BEFORE YOU WENT AWAY
+(defmacro agent-workspace-telegram-test-crews-told (&rest body)
+  "BODY as `agent-workspace-telegram-test-crews', you here, the package told
+of each change of your presence."
+  (declare (indent 0))
+  `(agent-workspace-telegram-test-crews
+     (agent-workspace-telegram-test-presence-set 'here)
+     (let ((agent-workspace-telegram-test-presence-change-functions
+            (list #'agent-workspace-telegram-presence-changed)))
+       ,@body)))
+
+(defun agent-workspace-telegram-test-crews--hands (name)
+  "The hands sent to agent NAME's topic by now, their texts, the oldest first."
+  (agent-workspace-telegram-test-settle 0.1)
+  (seq-filter (lambda (text) (string-match-p " \\(wants\\|asks:\\) " text))
+              (mapcar (lambda (params) (plist-get params :text))
+                      (agent-workspace-telegram-test-bot-sent-to
+                       agent-workspace-telegram-test-crews--group (agent-workspace-telegram-test-crew-thread name)))))
+
+(ert-deftest agent-workspace-telegram-crews/raised-here-sent-once-away ()
+  "A permission asked while you're here: nothing; you away: sent, its
+options as buttons, a press answering it."
+  (agent-workspace-telegram-test-crews-told
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (should-not (agent-workspace-telegram-test-crews--hands "ada"))
+    (agent-workspace-telegram-test-presence-set 'away)
+    (let ((hand (agent-workspace-telegram-test-crews--hand "ada")))
+      (should (equal (plist-get hand :text) "ada (builder) wants to run npm install"))
+      (should (equal (agent-workspace-telegram-test-crews--buttons hand) '("Allow" "Reject")))
+      (agent-workspace-telegram-test-crews--press hand "Allow"))
+    (should (member '(answer "ada" "Allow") agent-workspace-telegram-test-crew-done))
+    (agent-workspace-telegram-test-wait (lambda () (string-search "✓ Allow" (or (agent-workspace-telegram-test-crews--edited) ""))) "settled")))
+
+(ert-deftest agent-workspace-telegram-crews/raised-before-away-answered-in-emacs ()
+  "Raised here, sent as you go away, then answered in Emacs: said there."
+  (agent-workspace-telegram-test-crews-told
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (agent-workspace-telegram-test-presence-set 'away)
+    (agent-workspace-telegram-test-crews--hand "ada")
+    (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))
+      (plist-put ada :state 'working)
+      (run-hook-with-args 'agent-workspace-state-change-functions ada 'hand 'working))
+    (agent-workspace-telegram-test-wait (lambda () (string-search "answered in Emacs" (or (agent-workspace-telegram-test-crews--edited) ""))) "said")))
+
+(ert-deftest agent-workspace-telegram-crews/raised-in-quiet-sent-once-it-ends ()
+  "Raised here or in quiet: nothing while it's quiet; quiet over, you away:
+both sent."
+  (agent-workspace-telegram-test-crews-told
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (agent-workspace-telegram-test-presence-set 'quiet)
+    (agent-workspace-telegram-test-crew-raise "ken" "req-2" "wants to run npm test")
+    (should-not (agent-workspace-telegram-test-crews--hands "ada"))
+    (should-not (agent-workspace-telegram-test-crews--hands "ken"))
+    (agent-workspace-telegram-test-presence-set 'away)
+    (agent-workspace-telegram-test-crews--hand "ada")
+    (agent-workspace-telegram-test-crews--hand "ken")))
+
+(ert-deftest agent-workspace-telegram-crews/raised-sent-once-over-away-here-away ()
+  "In Telegram already, sent as raised or as you went away: not again, you
+back, quiet, then away again."
+  (agent-workspace-telegram-test-crews-told
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (agent-workspace-telegram-test-presence-set 'away)
+    (agent-workspace-telegram-test-crew-raise "ken" "req-2" "wants to run npm test")
+    (agent-workspace-telegram-test-crews--hand "ada")
+    (agent-workspace-telegram-test-crews--hand "ken")
+    (dolist (state '(here away quiet away))
+      (agent-workspace-telegram-test-presence-set state))
+    (should (= (length (agent-workspace-telegram-test-crews--hands "ada")) 1))
+    (should (= (length (agent-workspace-telegram-test-crews--hands "ken")) 1))))
+
+(ert-deftest agent-workspace-telegram-crews/answered-before-away-not-sent ()
+  "Raised here and answered in Emacs before you go away: nothing sent."
+  (agent-workspace-telegram-test-crews-told
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))
+      (plist-put ada :state 'working)
+      (run-hook-with-args 'agent-workspace-state-change-functions ada 'hand 'working))
+    (agent-workspace-telegram-test-presence-set 'away)
+    (should-not (agent-workspace-telegram-test-crews--hands "ada"))))
+
+(ert-deftest agent-workspace-telegram-crews/asking-something-else-by-then ()
+  "Its hand in Telegram, then up for something else while you're here (its
+state still hand): as you go away, the new one sent, the old one's
+message settled."
+  (agent-workspace-telegram-test-crews-told
+    (agent-workspace-telegram-test-presence-set 'away)
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (agent-workspace-telegram-test-crews--hand "ada")
+    (agent-workspace-telegram-test-presence-set 'here)
+    (plist-put (agent-workspace-telegram-test-crew-agent "ada") :ask (list :key "req-2" :text "wants to run npm test"))
+    (agent-workspace-telegram-test-presence-set 'away)
+    (should (equal (agent-workspace-telegram-test-crews--hands "ada")
+                   '("ada (builder) wants to run npm install" "ada (builder) wants to run npm test")))
+    (agent-workspace-telegram-test-wait
+     (lambda () (string-search "not answered: ada asks something else now" (or (agent-workspace-telegram-test-crews--edited) "")))
+     "the old one settled")))
+
 ;; SEVERAL QUESTIONS (agent-workspace-telegram-crew-questions.el)
 (defconst agent-workspace-telegram-test-crews--questions
   (list (list :key "question_0" :title "Next" :question "Restore or rebuild?" :type 'single-select
@@ -346,5 +445,20 @@ nothing sent, each says why."
         (agent-workspace-telegram-test-wait (lambda () (string-suffix-p "\n\n— not answered: ken no longer asks that: nothing answered"
                                                          (or (plist-get (agent-workspace-telegram-test-crews--edit question) :text) "")))
                              "said why")))))
+
+(ert-deftest agent-workspace-telegram-crews/several-questions-raised-before-away ()
+  "Two questions asked while you're here: as you go away, each its own
+message under the hand's, answered with Submit."
+  (agent-workspace-telegram-test-crews-told
+    (agent-workspace-telegram-test-crews--raise-questions "ada" "q-1")
+    (should-not (agent-workspace-telegram-test-crews--hands "ada"))
+    (agent-workspace-telegram-test-presence-set 'away)
+    (agent-workspace-telegram-test-crews--hand "ada")
+    (let ((questions (agent-workspace-telegram-test-crews--questions "ada")))
+      (agent-workspace-telegram-test-crews--press (car questions) "Restore")
+      (agent-workspace-telegram-test-crews--press (cadr questions) "main")
+      (agent-workspace-telegram-test-crews--press (cadr questions) "Submit"))
+    (should (member '(answer-questions "ada" (("question_0" . "Restore") ("question_1" "main")))
+                    agent-workspace-telegram-test-crew-done))))
 
 ;;; agent-workspace-telegram-crews-tests.el ends here

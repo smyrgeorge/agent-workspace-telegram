@@ -39,6 +39,11 @@
 ;; nothing answered).  One whose only option is "Go to it": in Emacs.  Answered
 ;; in Emacs first: said there.  A crew not linked: nothing reaches Telegram.
 ;;
+;; RAISED BEFORE YOU WENT AWAY (while you were at Emacs, or quiet): sent, the
+;; same way, once you're away, if it still waits
+;; (`agent-workspace-telegram--crew-hands-presence-h'); one in Telegram already
+;; isn't sent again.
+;;
 ;; A QUESTION IN ITS SESSION (agent-shell's form: Claude Code's
 ;; AskUserQuestion's): its options as buttons, the same way; one taking your own
 ;; words (its "Other", or a text field) says so: what you write in its topic, or
@@ -81,6 +86,8 @@
 (declare-function agent-workspace-telegram-crew-request-add-messages "agent-workspace-telegram-crew-requests")
 (declare-function agent-workspace-telegram-crew-requests-where "agent-workspace-telegram-crew-requests")
 
+(declare-function agent-workspace-telegram-groups--read "agent-workspace-telegram-groups")
+(declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
@@ -254,6 +261,24 @@ the agent gone on), said."
         (agent-workspace-telegram--hand-settle
          entry 'on (format "%s is %s now" (agent-workspace-agent-name agent)
                            (or (nth 2 (assq new agent-workspace-telegram-crew-board--states)) new))))))))
+
+(defun agent-workspace-telegram--crew-hands-presence-h (_old new)
+  "You away now: each linked crew's hand still raised goes to Telegram.
+As if raised now, your presence NEW away
+\(`agent-workspace-telegram-presence-change-functions').  One sent already
+isn't again; its agent asking something else since, the new one is, the
+old one's message settled."
+  (when (and (eq new 'away) (featurep 'agent-workspace-core))
+    (dolist (link (agent-workspace-telegram-groups--read))
+      (dolist (agent (agent-workspace-agents (car link)))
+        (let ((key (agent-workspace-hand-key agent))
+              (entry (gethash agent agent-workspace-telegram--hands)))
+          (when (and key (not (equal (plist-get entry :key) key)))
+            (when entry
+              (remhash agent agent-workspace-telegram--hands)
+              (agent-workspace-telegram--hand-settle
+               entry 'not (format "%s asks something else now" (agent-workspace-agent-name agent))))
+            (agent-workspace-telegram--crew-state-h agent nil 'hand)))))))
 
 (defun agent-workspace-telegram--hand-settle (entry how &optional what)
   "ENTRY's hand no longer waits: its message (once sent) says so.
