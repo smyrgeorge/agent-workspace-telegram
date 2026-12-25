@@ -40,8 +40,10 @@
 ;; reply to a request answers it; anything else there says so; in the Issues
 ;; topic (agent-workspace-telegram-crew-issues.el), how to see an issue; in the
 ;; Pulse topic (agent-workspace-telegram-crew-pulse.el), how to see the pulse.
-;; Heard whatever your presence: linking the group was your consent.  Only text:
-;; anything else said so.  `agent-workspace-telegram-crew-sent-functions' told
+;; Heard whatever your presence: linking the group was your consent.  Only text
+;; and files (an image, a PDF: agent-workspace-telegram-files.el; a voice note:
+;; agent-workspace-telegram-voice.el): anything else said so.
+;; `agent-workspace-telegram-crew-sent-functions' told
 ;; of each message that went.
 ;;
 ;; YOUR ANSWER: while an agent's hand is raised for a question in its session
@@ -233,7 +235,7 @@ command's question or the like left to theirs."
          ((not (member project (and (featurep 'agent-workspace-core) (agent-workspace-crews))))
           (agent-workspace-telegram-bot-say (format "%s isn't open in Emacs: open it (M-x agent-workspace-open in its project), then write again." crew)))
          ((string-empty-p text)
-          (agent-workspace-telegram-bot-say "Only text reaches your agents here."))
+          (agent-workspace-telegram-bot-say "Only text, voice notes and files (images, PDFs) reach your agents here."))
          ((plist-member about :gone)
           (agent-workspace-telegram-bot-say (format "%s is no longer in %s." (plist-get about :gone) crew)))
          ;; A reply to one of a hand's several questions: your words for it.

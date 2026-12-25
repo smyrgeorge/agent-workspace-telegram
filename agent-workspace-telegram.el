@@ -546,6 +546,33 @@ how to get it, or nil when transcription has all it needs."
   :type '(choice (const :tag "Nothing" nil) function)
   :group 'agent-workspace-telegram)
 
+;; YOUR FILES THERE (agent-workspace-telegram-files.el)
+;; An image or a PDF from you in a crew's group is downloaded to
+;; .agent-shell/telegram/ in the crew's project, and its agent gets its
+;; path with your caption: in its topic, or in reply to it; in General, you
+;; pick which.  An album goes as one prompt.  What a file is, its content
+;; says, not its name: one of another type, or too big, is refused, said.
+(defcustom agent-workspace-telegram-files-types '(png jpeg webp pdf)
+  "The types of file your agents may get from you.
+Each png, jpeg, webp, pdf, gif, heic, tiff or bmp, or a type of your own,
+\(LABEL EXTENSION REGEXP), REGEXP matching the first bytes of its files:
+\(\"ZIP\" \"zip\" \"\\\\\\=`PK\\3\\4\")."
+  :type '(repeat (choice (const png) (const jpeg) (const webp) (const pdf)
+                         (const gif) (const heic) (const tiff) (const bmp)
+                         (list :tag "Your own" (string :tag "Label") (string :tag "Extension") regexp)))
+  :group 'agent-workspace-telegram)
+
+(defcustom agent-workspace-telegram-files-max-size 20
+  "The biggest file taken, in MB: bigger ones refused.
+At most 20, the biggest a bot may download."
+  :type 'number
+  :group 'agent-workspace-telegram)
+
+(defcustom agent-workspace-telegram-files-keep-days 7
+  "Days a file of yours is kept, then deleted.  nil: kept."
+  :type '(choice (const :tag "Kept" nil) number)
+  :group 'agent-workspace-telegram)
+
 ;; THE BOT'S COMMANDS (agent-workspace-telegram-commands.el), from your
 ;; phone, in its chat's menu: /status (what waits for you, sent again with
 ;; its buttons; what your crews' agents are doing, a linked crew's board;
@@ -647,6 +674,8 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-telegram-crew-topic-made-functions agent-workspace-telegram-crew-talk--intro-h)
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram-crew-talk--message-h -10)
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram-voice--message-h -20)
+    (agent-workspace-telegram-bot-message-functions agent-workspace-telegram-files--message-h -20)
+    (agent-workspace-telegram-bot-started-functions agent-workspace-telegram-files--started-h 90)
     (agent-workspace-telegram-presence-change-functions agent-workspace-telegram-crew-live--presence-h)
     (agent-workspace-telegram-presence-change-functions agent-workspace-telegram--crew-hands-presence-h)
     (agent-workspace-telegram-group-unlinked-functions agent-workspace-telegram-crew-live--unlinked-h)

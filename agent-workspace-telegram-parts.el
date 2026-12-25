@@ -44,6 +44,7 @@
   (require 'agent-workspace-telegram-crew-topics)
   (require 'agent-workspace-telegram-crew-talk)
   (require 'agent-workspace-telegram-voice)
+  (require 'agent-workspace-telegram-files)
   (require 'agent-workspace-telegram-crew-board)
   (require 'agent-workspace-telegram-crew-cards)
   (require 'agent-workspace-telegram-crew-live)

@@ -131,7 +131,7 @@ the bot's own answer."
       (agent-workspace-telegram-test-wait (lambda () (member "ada is no longer in crew · proj." (agent-workspace-telegram-test-crew-talk--said ada-thread)))
                            "gone said"))
     (agent-workspace-telegram-test-crew-talk--write nil :thread (agent-workspace-telegram-test-crew-thread "ken") :extra '(:sticker (:file_id "s")))
-    (agent-workspace-telegram-test-wait (lambda () (member "Only text reaches your agents here." (agent-workspace-telegram-test-crew-talk--said))) "not text said")
+    (agent-workspace-telegram-test-wait (lambda () (member "Only text, voice notes and files (images, PDFs) reach your agents here." (agent-workspace-telegram-test-crew-talk--said))) "not text said")
     (agent-workspace-telegram-test-crew-talk--write "where am I" :thread 4)
     (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (text) (string-prefix-p "To reach an agent" text)) (agent-workspace-telegram-test-crew-talk--said 4)))
                          "how said")

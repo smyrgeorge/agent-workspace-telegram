@@ -85,30 +85,49 @@ once, as the longer)."
                             named)))
     (and (= (length named) 1) (car named))))
 
+;; WHAT TO DO WITH IT
+(defun agent-workspace-telegram-voice--ask (message chat thread text actions &optional cancelled)
+  "TEXT said, replying to your MESSAGE in CHAT's topic THREAD, with buttons.
+ACTIONS ((LABEL . FUNCTION)...), each returning what it did, said under
+TEXT, then Cancel: CANCELLED, if any, called with no argument."
+  (let (handle)
+    (setq handle
+          (agent-workspace-telegram-bot-send
+           text :chat chat :thread thread :reply-to (plist-get message :message_id)
+           :buttons (let ((buttons (append (mapcar (lambda (action) (cons (car action) (car action))) actions)
+                                           (list (cons "Cancel" :cancel)))))
+                      (if (> (length buttons) 3) (mapcar #'list buttons) (list buttons)))
+           :callback (lambda (value _about)
+                       (when (and (eq value :cancel) cancelled)
+                         (funcall cancelled))
+                       (agent-workspace-telegram-bot-settled
+                        handle (if (eq value :cancel) "Not sent" (funcall (cdr (assoc value actions))))))))))
+
+(defun agent-workspace-telegram-voice--to-awake (message project text)
+  "TEXT of your MESSAGE to an agent of PROJECT's crew, whichever you pick.
+An action for each one awake (`agent-workspace-telegram-voice--ask'), and All
+when there are several; nil when none is."
+  (let ((awake (seq-filter #'agent-workspace-live-p (agent-workspace-agents project))))
+    (append (mapcar (lambda (agent)
+                      (cons (agent-workspace-agent-name agent)
+                            (lambda () (agent-workspace-telegram-voice--to message project (list agent) text))))
+                    awake)
+            (and (cdr awake)
+                 (list (cons "All" (lambda () (agent-workspace-telegram-voice--to message project awake text))))))))
+
 ;; HEARD
 (defun agent-workspace-telegram-voice--offer (message chat thread text actions)
   "Heard TEXT from your voice MESSAGE in CHAT's topic THREAD:
 said, replying to it, with ACTIONS ((LABEL . FUNCTION)...: each returning what
 it did, said under the text) and Cancel; with
 `agent-workspace-telegram-voice-confirm' nil, the first done at once."
-  (let ((heard (format "Heard: %s" text))
-        (id (plist-get message :message_id)))
+  (let ((heard (format "Heard: %s" text)))
     (if (not agent-workspace-telegram-voice-confirm)
         (let ((agent-workspace-telegram-bot--reply-chat chat)
               (agent-workspace-telegram-bot--reply-thread thread))
           (agent-workspace-telegram-bot-send (format "%s\n\n✓ %s" heard (funcall (cdar actions)))
-                                 :chat chat :thread thread :reply-to id))
-      (let (handle)
-        (setq handle
-              (agent-workspace-telegram-bot-send
-               heard :chat chat :thread thread :reply-to id
-               :buttons (let ((buttons (append (mapcar (lambda (action) (cons (car action) (car action))) actions)
-                                               (list (cons "Cancel" :cancel)))))
-                          (if (> (length buttons) 3) (mapcar #'list buttons) (list buttons)))
-               :callback (lambda (value _about)
-                           (if (eq value :cancel)
-                               (agent-workspace-telegram-bot-settled handle "Not sent")
-                             (agent-workspace-telegram-bot-settled handle (funcall (cdr (assoc value actions))))))))))))
+                                 :chat chat :thread thread :reply-to (plist-get message :message_id)))
+      (agent-workspace-telegram-voice--ask message chat thread heard actions))))
 
 (defun agent-workspace-telegram-voice--to (message project agents text &optional about)
   "An action: TEXT to AGENTS of PROJECT's crew, from your MESSAGE; what it did.
@@ -165,17 +184,9 @@ above), or why nothing can be said there."
       (agent-workspace-telegram-voice--offer message chat thread text
                                  (list (cons "Send" (lambda () (agent-workspace-telegram-voice--to message project (list agent) text about))))))
      ((not thread)
-      (let ((awake (seq-filter #'agent-workspace-live-p (agent-workspace-agents project))))
-        (if (not awake)
-            (funcall say (format "Heard: %s\n\nNo agent of %s is awake." text (agent-workspace-telegram-crew-name project)))
-          (agent-workspace-telegram-voice--offer
-           message chat thread text
-           (append (mapcar (lambda (agent)
-                             (cons (agent-workspace-agent-name agent)
-                                   (lambda () (agent-workspace-telegram-voice--to message project (list agent) text))))
-                           awake)
-                   (and (cdr awake)
-                        (list (cons "All" (lambda () (agent-workspace-telegram-voice--to message project awake text))))))))))
+      (if-let* ((actions (agent-workspace-telegram-voice--to-awake message project text)))
+          (agent-workspace-telegram-voice--offer message chat thread text actions)
+        (funcall say (format "Heard: %s\n\nNo agent of %s is awake." text (agent-workspace-telegram-crew-name project)))))
      (t (funcall say (format "Heard: %s\n\nThis topic is no agent's: send it in an agent's topic." text))))))
 
 ;; A VOICE NOTE

@@ -81,6 +81,22 @@ Each change is told with `agent-workspace-telegram-presence-changed` ([Your pres
 | `agent-workspace-telegram-voice-transcribe-function` | `nil` | Called with `(FILE CALLBACK)` in the agent's session's buffer; `CALLBACK` with `(TEXT nil)` or `(nil ERROR)`. `nil`: voice notes aren't heard |
 | `agent-workspace-telegram-voice-missing-function` | `nil` | Called with no argument: what transcription lacks here (a sentence), or nil |
 
+## Files
+
+[Images and PDFs](groups.md#images-and-pdfs) you send an agent.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-telegram-files-types` | `(png jpeg webp pdf)` | The types let through, told by a file's content. Also known: `gif`, `heic`, `tiff`, `bmp` |
+| `agent-workspace-telegram-files-max-size` | `20` | The biggest file taken, in MB. At most 20, Telegram's limit for bots |
+| `agent-workspace-telegram-files-keep-days` | `7` | Days a file is kept, then deleted. `nil`: kept |
+
+A type of your own is `(LABEL EXTENSION REGEXP)`, `REGEXP` matching the first bytes of its files:
+
+```elisp
+(setq agent-workspace-telegram-files-types '(png jpeg webp pdf heic ("ZIP" "zip" "\\`PK\3\4")))
+```
+
 ## The agent command
 
 | Option | Default | What it does |

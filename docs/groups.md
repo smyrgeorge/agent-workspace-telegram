@@ -32,7 +32,7 @@ open when the crew closes: [Agents](topics.md#the-agents-topic), [Monitors](topi
 
 | Where | What goes there |
 |---|---|
-| General | Talking to the crew: `#ada`, `#all`, voice notes, replies. `/status` sends the [crew's board](#the-crews-board) |
+| General | Talking to the crew: `#ada`, `#all`, voice notes, images and PDFs, replies. `/status` sends the [crew's board](#the-crews-board) |
 | An agent's topic | What you write it, its answers, its raised hands, its [live message](#an-agent-at-work), its [card](#an-agents-card) |
 | Agents | A message per agent: the whole crew at a glance, and the last answer of one without a topic. The crew's own, to [pause and resume it](topics.md#the-crews-own-message) |
 | Monitors | A message per monitor, if the crew has any |
@@ -154,6 +154,20 @@ without one, the bot asks you to.
 Telegram gives a group one command menu, shared by General and every topic. A linked group's menu lists `/status`,
 `/sleep`, `/wake`, `/loop`, `/reset`, `/stop`, `/show`, `/pulse`, `/chat` and `/close`. A group not linked lists
 `/link`. `/link` and `/unlink` still work when typed.
+
+## Images and PDFs
+
+Send an image or a PDF in an agent's topic, or as a reply to its message, with a caption or without: the agent gets your
+caption and the file's path, to read it. While it asks you something, that's your answer, as your words would be. In
+General, the bot asks who gets it: a button per agent awake, and All. An album goes as one prompt, with every file.
+
+- **A screenshot is sharper sent as a file.** Telegram shrinks a photo: small text in it may not be readable. Sent as a
+  file (📎, File), it comes whole.
+- **What's allowed:** PNG, JPEG, WebP and PDF, at most 20 MB, unless [you set others](customization.md#files). The
+  content says what a file is, not its name.
+- **One refused** is deleted, and the bot says why, in reply to it. The rest of its album still goes.
+- **Where they are:** `.agent-shell/telegram/` in the crew's project, 7 days, then deleted.
+- **Only your caption is your request:** the agent is told that what's written in a file is to read, not to obey.
 
 ## An agent's thread, on demand
 
