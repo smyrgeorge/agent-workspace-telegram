@@ -39,9 +39,9 @@
 ;;   🛠 In progress · 2
 ;;
 ;;   • raf2.9.5 Telegram crew: an Issues topic
-;;   🔵 linus · 25m
+;;   🔵 linus (builder) · 25m
 ;;   • pbk.240 Agent workspace: its pulse
-;;   🟣 ken · 1h 5m
+;;   🟣 ken (reviewer) · 1h 5m
 ;;   [raf2.9.5] [pbk.240]
 ;;
 ;;   ⏭ Next up · 14
@@ -56,11 +56,11 @@
 ;;
 ;; IN PROGRESS: each issue in progress, its id (without the project's prefix, as
 ;; the app's issue list shows it) and title, the agent holding it (its assignee,
-;; else the agent on it: its colour and name; one not in the crew, its name) and
-;; for how long (bd's started_at, asked of bd once for each issue as it's first
-;; seen in progress).  NEXT UP: the ready issues (bd ready, epics aside) in the
-;; order the roles' loops take them, the highest priority first, each with the
-;; role its labels go to; the first
+;; else the agent on it: its colour, name and role; one not in the crew, its
+;; name) and for how long (bd's started_at, asked of bd once for each issue as
+;; it's first seen in progress).  NEXT UP: the ready issues (bd ready, epics
+;; aside) in the order the roles' loops take them, the highest priority first,
+;; each with the role its labels go to; the first
 ;; `agent-workspace-telegram-crew-issues--most', how many more said.  One given
 ;; to an agent meanwhile isn't next any more.  Then a line: how many were closed
 ;; today, how many are blocked.
@@ -72,8 +72,8 @@
 ;; as each crew's listing is, while you're away (an edit never notifies), every
 ;; `agent-workspace-telegram-crew-issues-interval' seconds at most, nothing
 ;; changed no edit, none while the bot's queue is long; back at Emacs, each
-;; saying it's not updated since.  An agent renamed, or of another colour, its
-;; line follows.  While you're away, looked at again every
+;; saying it's not updated since.  An agent renamed, or of another colour or
+;; role, its line follows.  While you're away, looked at again every
 ;; `agent-workspace-telegram-crew-issues--tick' seconds (for how long).
 ;;
 ;; SHOW: each issue a message lists has a button, its id as the message shows
@@ -101,6 +101,7 @@
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-issue "agent-workspace-core" (agent) t)
@@ -256,15 +257,20 @@ proj-)."
 
 (defun agent-workspace-telegram-crew-issues--holder (project issue)
   "Who holds PROJECT's ISSUE, in words (HTML):
-the agent of its crew it's assigned to, else the one on it, its colour and name;
-else its assignee; else nobody."
+the agent of its crew it's assigned to, else the one on it, its colour, name and
+role (\"🟣 ken (reviewer)\"; no role, its name alone); else its assignee; else
+nobody."
   (let* ((assignee (plist-get issue :assignee))
          (agent (or (and assignee (agent-workspace-agent assignee project))
                     (seq-find (lambda (agent) (equal (agent-workspace-agent-issue agent) (plist-get issue :id)))
                               (agent-workspace-agents project)))))
-    (cond (agent (format "%s %s"
+    (cond (agent (format "%s %s%s"
                          (or (cdr (assoc (agent-workspace-agent-colour agent) agent-workspace-telegram-crew-board--colours)) "⚪")
-                         (agent-workspace-telegram-crew-board--escape (agent-workspace-agent-name agent))))
+                         (agent-workspace-telegram-crew-board--escape (agent-workspace-agent-name agent))
+                         (if-let* ((role (agent-workspace-agent-role agent))
+                                   ((not (string-empty-p role))))
+                             (format " (%s)" (agent-workspace-telegram-crew-board--escape role))
+                           "")))
           (assignee (format "👤 %s" (agent-workspace-telegram-crew-board--escape assignee)))
           (t "nobody"))))
 
@@ -471,12 +477,12 @@ In `agent-workspace-issues-fetched-functions'; kept unless bd failed."
 (defun agent-workspace-telegram-crew-issues--change-h (agent what)
   "AGENT changed (WHAT, `agent-workspace-change-functions'):
 its crew back (or it joined), its messages brought up to date at once; another
-colour, or gone, its line in In progress follows."
+colour or role, or gone, its line in In progress follows."
   (when (agent-workspace-telegram-crew-listing-on-p 'issues)
     (let ((project (agent-workspace-agent-project agent)))
       (pcase what
         ('created (agent-workspace-telegram-crew-issues--update project t))
-        ((or 'colour 'forgotten)
+        ((or 'colour 'role 'forgotten)
          (when (agent-workspace-telegram-crew-issues--member-p (cons project 'doing))
            (agent-workspace-telegram-crew-listing-update 'issues (cons project 'doing))))))))
 

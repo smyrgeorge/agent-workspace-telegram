@@ -323,9 +323,9 @@ group, its icon 📝: what's being done and what comes next, to see on your phon
 🛠 In progress · 2
 
 • shop-7 Fix the parser's last token
-🔵 ada · 25m
+🔵 ada (builder) · 25m
 • shop-9 Review the lexer
-🟣 ken · 1h 5m
+🟣 ken (reviewer) · 1h 5m
 
 [shop-7] [shop-9]
 ```
@@ -345,10 +345,10 @@ group, its icon 📝: what's being done and what comes next, to see on your phon
 ...
 ```
 
-**In progress**: each issue in progress, its id and title, the agent holding it (its colour and name; someone not in
-the crew, their name) and for how long. **Next up**: the ready issues in the order the roles' loops take them, the
-highest priority first, each with the role its labels go to; the first 10, then how many more. Under them, how many
-issues were closed today and how many are blocked. The ids are as the crew's issue list shows them, without the
+**In progress**: each issue in progress, its id and title, the agent holding it (its colour, name and role;
+someone not in the crew, their name) and for how long. **Next up**: the ready issues in the order the roles' loops take
+them, the highest priority first, each with the role its labels go to; the first 10, then how many more. Under them, how
+many issues were closed today and how many are blocked. The ids are as the crew's issue list shows them, without the
 project's prefix.
 
 Each issue listed has a button, its id as the message shows it: pressed, the issue comes in full as a reply to that
