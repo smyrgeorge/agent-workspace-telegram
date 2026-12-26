@@ -37,7 +37,7 @@
 ;; made with the first monitor's message: none while the crew has no monitor.
 ;; In it, a message per monitor, in the crew's order, with its buttons:
 ;;
-;;   ⏲ unstick · on
+;;   ⏲ stuck-on-issue · on
 ;;   When: an agent stalled 20m · Do: message it (3 tries)
 ;;   Last: 08:52 → linus, try 1 of 3: linus moved ✓
 ;;   Next: 09:10
@@ -52,8 +52,8 @@
 ;; outcome (once known: an agent moved or not within its cooldown), when it
 ;; fires next.  An off one (a file of its name turned it off):
 ;;
-;;   🔕 restart-long-running · off
-;;   turned off by .agent-workspace/monitors/restart-long-running.el
+;;   🔕 idle-too-long · off
+;;   turned off by .agent-workspace/monitors/idle-too-long.el
 ;;   When: idle 10m (#lead, #scribe) · Do: start it again, fresh
 ;;   From: starter, turned off by project
 ;;

@@ -154,12 +154,12 @@ the text says it; an entry with no agent as it is."
   "A crew's monitor tells you while you're away: in Activity, told
 \(non-nil: no notification); here, nil, nothing sent."
   (agent-workspace-telegram-test-crew-room
-    (should (agent-workspace-telegram-crew-room--monitor-tell "/proj/" "Monitor unstick: linus stalled 1h, after 3 tries" nil))
+    (should (agent-workspace-telegram-crew-room--monitor-tell "/proj/" "Monitor stuck-on-issue: linus stalled 1h, after 3 tries" nil))
     (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-room--activity)) "the monitor's")
-    (should (equal (agent-workspace-telegram-test-crew-room--activity) '("⏲ Monitor unstick: linus stalled 1h, after 3 tries")))
+    (should (equal (agent-workspace-telegram-test-crew-room--activity) '("⏲ Monitor stuck-on-issue: linus stalled 1h, after 3 tries")))
     (should (eq (car agent-workspace-monitor-tell-functions) #'agent-workspace-telegram-crew-room--monitor-tell))
     (agent-workspace-telegram-test-presence-set 'here)
-    (should-not (agent-workspace-telegram-crew-room--monitor-tell "/proj/" "Monitor unstick: again" nil))
+    (should-not (agent-workspace-telegram-crew-room--monitor-tell "/proj/" "Monitor stuck-on-issue: again" nil))
     (agent-workspace-telegram-test-settle 0.4)
     (should (= (length (agent-workspace-telegram-test-crew-room--activity)) 1))
     (should-not (agent-workspace-telegram-test-crew-room--general))))

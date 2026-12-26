@@ -61,8 +61,8 @@ stalled 20m, sending, 3 tries; PROPS over it."
     status))
 
 (defmacro agent-workspace-telegram-test-crew-monitors--crew (&rest body)
-  "BODY on the stand-in crew with two monitors, unstick (stalled 20m) and
-standup (daily at 09:00), the Monitors topic on (edits a short interval
+  "BODY on the stand-in crew with two monitors, stuck-on-issue (stalled
+20m) and standup (daily at 09:00), the Monitors topic on (edits a short interval
 apart), you here (the listings' presence hook alone); its group not
 linked yet."
   (declare (indent 0))
@@ -71,7 +71,7 @@ linked yet."
            (agent-workspace-telegram-crew-monitors t)
            (agent-workspace-telegram-crew-monitors-interval 0.3)
            (agent-workspace-telegram-test-crew-monitors
-            (list (agent-workspace-telegram-test-crew-monitors--status "unstick")
+            (list (agent-workspace-telegram-test-crew-monitors--status "stuck-on-issue")
                   (agent-workspace-telegram-test-crew-monitors--status "standup" :when '(:daily "09:00") :when-text "daily at 09:00"
                                                :do '(:send "Say what you did." :to "#all") :tries 1
                                                :do-text "send to #all: Say what you did."))))
@@ -106,7 +106,7 @@ each monitor's message posted."
   (declare (indent 0))
   `(agent-workspace-telegram-test-crew-monitors--crew
      (agent-workspace-telegram-test-crew-link)
-     (agent-workspace-telegram-test-crew-monitors--posted "unstick" "standup")
+     (agent-workspace-telegram-test-crew-monitors--posted "stuck-on-issue" "standup")
      ,@body))
 
 (defun agent-workspace-telegram-test-crew-monitors--thread ()
@@ -298,10 +298,10 @@ what it does (its tries), its last firing with its outcome, next."
         (system-time-locale "C"))
     (should (equal (agent-workspace-telegram-crew-monitors-text
                     (agent-workspace-telegram-test-crew-monitors--status
-                     "unstick" :last (list :time today :agent "linus" :event 'stalled :try 1 :did "sent linus: ..."
-                                           :outcome 'moved)
+                     "stuck-on-issue" :last (list :time today :agent "linus" :event 'stalled :try 1 :did "sent linus: ..."
+                                                  :outcome 'moved)
                      :next (agent-workspace-telegram-test-crew-monitors--at 9 10)))
-                   (concat "⏲ <b>unstick</b> · on\n"
+                   (concat "⏲ <b>stuck-on-issue</b> · on\n"
                            "When: an agent stalled 20m · Do: message it (3 tries)\n"
                            "Last: 08:52 → linus, try 1 of 3: linus moved ✓\n"
                            "Next: 09:10")))
@@ -344,13 +344,13 @@ on its head line, not the on monitor's ⏲; under it, the file that turned
 it off, as another status's why."
   (should (equal (agent-workspace-telegram-crew-monitors-text
                   (agent-workspace-telegram-test-crew-monitors--status
-                   "restart-long-running" :status 'off
-                   :off "/proj/.agent-workspace/monitors/restart-long-running.el"
-                   :why "turned off by .agent-workspace/monitors/restart-long-running.el"
+                   "idle-too-long" :status 'off
+                   :off "/proj/.agent-workspace/monitors/idle-too-long.el"
+                   :why "turned off by .agent-workspace/monitors/idle-too-long.el"
                    :when '(:idle 10 :agents ("#lead" "#scribe")) :when-text "idle 10m (#lead, #scribe)"
                    :do '(:restart) :do-text "start it again, fresh" :tries 1))
-                 (concat "🔕 <b>restart-long-running</b> · off\n"
-                         "<i>turned off by .agent-workspace/monitors/restart-long-running.el</i>\n"
+                 (concat "🔕 <b>idle-too-long</b> · off\n"
+                         "<i>turned off by .agent-workspace/monitors/idle-too-long.el</i>\n"
                          "When: idle 10m (#lead, #scribe) · Do: start it again, fresh"))))
 
 (ert-deftest agent-workspace-telegram-crew-monitors/from-text ()
@@ -360,28 +360,28 @@ changed, replaced or turned off. The project's own, a temporary one, or an
 Agent workspace that doesn't say: nothing."
   (let ((system-time-locale "C")
         (status (lambda (&rest props)
-                  (apply #'agent-workspace-telegram-test-crew-monitors--status "unstick"
+                  (apply #'agent-workspace-telegram-test-crew-monitors--status "stuck-on-issue"
                          :origin 'starter :do '(:send "An agent has stalled." :to "#lead") props))))
     (should (equal (agent-workspace-telegram-crew-monitors-text
                     (funcall status :origin-text "starter"
                              :last (list :time (agent-workspace-telegram-test-crew-monitors--at 8 52) :agent "linus" :try 1
                                          :outcome 'moved)
                              :next (agent-workspace-telegram-test-crew-monitors--at 9 10)))
-                   (concat "⏲ <b>unstick</b> · on\n"
+                   (concat "⏲ <b>stuck-on-issue</b> · on\n"
                            "When: an agent stalled 20m · Do: message #lead (3 tries)\n"
                            "From: starter\n"
                            "Last: 08:52 → linus, try 1 of 3: linus moved ✓\n"
                            "Next: 09:10")))
     (should (equal (agent-workspace-telegram-crew-monitors-text
                     (funcall status :origin 'local :origin-text "starter, :when changed by project, replaced by local"))
-                   (concat "⏲ <b>unstick</b> · on\n"
+                   (concat "⏲ <b>stuck-on-issue</b> · on\n"
                            "When: an agent stalled 20m · Do: message #lead (3 tries)\n"
                            "From: starter, :when changed by project, replaced by local")))
     (should (equal (agent-workspace-telegram-crew-monitors-text
                     (funcall status :origin 'project :origin-text "starter, turned off by project" :status 'off
-                             :why "turned off by .agent-workspace/monitors/unstick.el"))
-                   (concat "🔕 <b>unstick</b> · off\n"
-                           "<i>turned off by .agent-workspace/monitors/unstick.el</i>\n"
+                             :why "turned off by .agent-workspace/monitors/stuck-on-issue.el"))
+                   (concat "🔕 <b>stuck-on-issue</b> · off\n"
+                           "<i>turned off by .agent-workspace/monitors/stuck-on-issue.el</i>\n"
                            "When: an agent stalled 20m · Do: message #lead (3 tries)\n"
                            "From: starter, turned off by project")))
     (dolist (from '("project" "temporary" nil))
@@ -433,7 +433,7 @@ firing, no why nor next."
                              (agent-workspace-telegram-crew-monitors-text
                               (agent-workspace-telegram-test-crew-monitors--temporary "wait-barbara" :status 'removed
                                                               :ended "removed by the shell"))))
-    (should-not (string-match-p "⏳\\|made by" (agent-workspace-telegram-crew-monitors-text (agent-workspace-telegram-test-crew-monitors--status "unstick"))))))
+    (should-not (string-match-p "⏳\\|made by" (agent-workspace-telegram-crew-monitors-text (agent-workspace-telegram-test-crew-monitors--status "stuck-on-issue"))))))
 
 ;; ====== LINKED ======
 
@@ -448,20 +448,20 @@ monitor changing meanwhile: no edit."
     (let ((posts (agent-workspace-telegram-test-crew-monitors--posts)))
       (should (= (length posts) 2))
       (should (equal (mapcar (lambda (params) (plist-get params :message_id)) posts)
-                     (list (agent-workspace-telegram-test-crew-monitors--id "unstick") (agent-workspace-telegram-test-crew-monitors--id "standup"))))
-      (let ((unstick (car posts)))
-        (should (string-match-p (concat "\\`⏲ <b>unstick</b> · on\n"
+                     (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup"))))
+      (let ((stuck (car posts)))
+        (should (string-match-p (concat "\\`⏲ <b>stuck-on-issue</b> · on\n"
                                         "When: an agent stalled 20m · Do: message it (3 tries)"
                                         agent-workspace-telegram-test-crew-monitors--here)
-                                (plist-get unstick :text)))
-        (should (equal (plist-get unstick :parse_mode) "HTML"))
-        (should (plist-get unstick :disable_notification))
-        (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get unstick :reply_markup))
-                       (agent-workspace-telegram-test-crew-monitors--buttons "unstick"))))
+                                (plist-get stuck :text)))
+        (should (equal (plist-get stuck :parse_mode) "HTML"))
+        (should (plist-get stuck :disable_notification))
+        (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get stuck :reply_markup))
+                       (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue"))))
       (should (string-prefix-p "⏲ <b>standup</b> · on\nWhen: daily at 09:00 · Do: message #all\n"
                                (plist-get (cadr posts) :text))))
     (should-not (agent-workspace-telegram-test-bot-calls-of "pinChatMessage"))
-    (agent-workspace-telegram-test-crew-monitors--set "unstick" :status 'paused :paused t)
+    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :status 'paused :paused t)
     (agent-workspace-telegram-test-settle 0.5)
     (should-not (agent-workspace-telegram-test-bot-calls-of "editMessageText"))
     (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 2))))
@@ -478,7 +478,7 @@ or not."
   (agent-workspace-telegram-test-crew-monitors--crew
     (let ((agent-workspace-telegram-crew-monitors nil))
       (agent-workspace-telegram-test-crew-link)
-      (agent-workspace-telegram-test-crew-monitors--set "unstick" :next (float-time))
+      (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :next (float-time))
       (agent-workspace-telegram-test-settle 0.3)
       (should (= (agent-workspace-telegram-test-crew-monitors--topic-made) 0))
       (should-not (agent-workspace-telegram-group-monitors "/proj/")))))
@@ -490,7 +490,7 @@ the same topic and messages, none edited, kept; not given it again."
   (agent-workspace-telegram-test-crew-monitors
     (let ((icon "5357121491508928442")
           (thread (agent-workspace-telegram-test-crew-monitors--thread))
-          (ids (list (agent-workspace-telegram-test-crew-monitors--id "unstick") (agent-workspace-telegram-test-crew-monitors--id "standup")))
+          (ids (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup")))
           (icons (lambda () (seq-filter (lambda (params) (equal (plist-get params :message_thread_id)
                                                                 (agent-workspace-telegram-test-crew-monitors--thread)))
                                         (agent-workspace-telegram-test-bot-calls-of "editForumTopic")))))
@@ -514,7 +514,7 @@ the same topic and messages, none edited, kept; not given it again."
       (should (= (length (funcall icons)) 1))
       (should-not (agent-workspace-telegram-test-bot-calls-of "editMessageText"))
       (should (equal (agent-workspace-telegram-test-crew-monitors--thread) thread))
-      (should (equal (list (agent-workspace-telegram-test-crew-monitors--id "unstick") (agent-workspace-telegram-test-crew-monitors--id "standup")) ids))
+      (should (equal (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup")) ids))
       (should (= (agent-workspace-telegram-test-crew-monitors--topic-made) 1))
       (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 2)))))
 
@@ -526,27 +526,27 @@ outcome known, its next try) edits its monitor's message alone; a pause
 too; told again unchanged, no edit."
   (agent-workspace-telegram-test-crew-monitors
     (agent-workspace-telegram-test-presence-set 'away)
-    (should (string-match-p (concat "\\`⏲ <b>unstick</b> · on\nWhen: [^\n]+" agent-workspace-telegram-test-crew-monitors--stamp)
-                            (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1) :text)))
+    (should (string-match-p (concat "\\`⏲ <b>stuck-on-issue</b> · on\nWhen: [^\n]+" agent-workspace-telegram-test-crew-monitors--stamp)
+                            (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1) :text)))
     (agent-workspace-telegram-test-crew-monitors--edited "standup" 1)
-    (agent-workspace-telegram-test-crew-monitors--set "unstick"
+    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue"
                               :last (list :time (agent-workspace-telegram-test-crew-monitors--at 8 52) :agent "linus" :try 1 :outcome 'moved)
                               :next (agent-workspace-telegram-test-crew-monitors--at 9 10))
-    (let ((unstick (agent-workspace-telegram-test-crew-monitors--edited "unstick" 2)))
+    (let ((stuck (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2)))
       (should (string-match-p (concat "\nLast: 08:52 → linus, try 1 of 3: linus moved ✓\nNext: 09:10"
                                       agent-workspace-telegram-test-crew-monitors--stamp)
-                              (plist-get unstick :text)))
-      (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get unstick :reply_markup))
-                     (agent-workspace-telegram-test-crew-monitors--buttons "unstick")))
-      (should-not (plist-get unstick :disable_notification)))
-    (agent-workspace-telegram-test-crew-monitors--set "unstick")
+                              (plist-get stuck :text)))
+      (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get stuck :reply_markup))
+                     (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue")))
+      (should-not (plist-get stuck :disable_notification)))
+    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue")
     (agent-workspace-telegram-test-settle 0.6)
-    (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "unstick")) 2))
-    (agent-workspace-telegram-test-crew-monitors--set "unstick" :status 'paused :paused t :next nil)
-    (let ((paused (agent-workspace-telegram-test-crew-monitors--edited "unstick" 3)))
-      (should (string-prefix-p "⏸ <b>unstick</b> · paused\n" (plist-get paused :text)))
+    (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue")) 2))
+    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :status 'paused :paused t :next nil)
+    (let ((paused (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 3)))
+      (should (string-prefix-p "⏸ <b>stuck-on-issue</b> · paused\n" (plist-get paused :text)))
       (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get paused :reply_markup))
-                     (agent-workspace-telegram-test-crew-monitors--buttons "unstick" t))))
+                     (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue" t))))
     (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "standup")) 1))
     (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 2))))
 
@@ -558,26 +558,26 @@ footer alone); a firing, the time of that change."
     ;; Today's start: today's, and never after the firing below (00:05,
     ;; it was, run before 00:05).
     (let ((posted (agent-workspace-telegram-test-crew-monitors--at 0 0)))
-      (agent-workspace-telegram-test-crew-monitors--changed "unstick" posted)
+      (agent-workspace-telegram-test-crew-monitors--changed "stuck-on-issue" posted)
       (agent-workspace-telegram-test-presence-set 'away)
       (should (string-match-p (agent-workspace-telegram-test-crew-monitors--since posted)
-                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1) :text)))
+                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1) :text)))
       (agent-workspace-telegram-test-presence-set 'here)
-      (should (string-match-p agent-workspace-telegram-test-crew-monitors--here (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 2) :text)))
+      (should (string-match-p agent-workspace-telegram-test-crew-monitors--here (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2) :text)))
       (agent-workspace-telegram-test-presence-set 'away)
       (should (string-match-p (agent-workspace-telegram-test-crew-monitors--since posted)
-                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 3) :text)))
-      (agent-workspace-telegram-test-wait (lambda () (eq (plist-get (agent-workspace-telegram-test-crew-monitors--kept "unstick") :footer) nil))
-                           "unstick's edit kept")
-      (should (= (agent-workspace-telegram-test-crew-monitors--changed "unstick") posted))
+                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 3) :text)))
+      (agent-workspace-telegram-test-wait (lambda () (eq (plist-get (agent-workspace-telegram-test-crew-monitors--kept "stuck-on-issue") :footer) nil))
+                           "stuck-on-issue's edit kept")
+      (should (= (agent-workspace-telegram-test-crew-monitors--changed "stuck-on-issue") posted))
       (let ((fired (float-time)))
-        (agent-workspace-telegram-test-crew-monitors--set "unstick" :last (list :time (agent-workspace-telegram-test-crew-monitors--at 8 52) :agent "linus" :try 1
+        (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :last (list :time (agent-workspace-telegram-test-crew-monitors--at 8 52) :agent "linus" :try 1
                                                         :outcome 'moved))
-        (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "unstick" 4)))
-          (agent-workspace-telegram-test-wait (lambda () (> (agent-workspace-telegram-test-crew-monitors--changed "unstick") posted)) "unstick's change kept")
-          (should (<= fired (agent-workspace-telegram-test-crew-monitors--changed "unstick") (float-time)))
+        (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 4)))
+          (agent-workspace-telegram-test-wait (lambda () (> (agent-workspace-telegram-test-crew-monitors--changed "stuck-on-issue") posted)) "stuck-on-issue's change kept")
+          (should (<= fired (agent-workspace-telegram-test-crew-monitors--changed "stuck-on-issue") (float-time)))
           (should (string-match-p (concat "\nLast: 08:52 → linus[^\n]+"
-                                          (agent-workspace-telegram-test-crew-monitors--since (agent-workspace-telegram-test-crew-monitors--changed "unstick")))
+                                          (agent-workspace-telegram-test-crew-monitors--since (agent-workspace-telegram-test-crew-monitors--changed "stuck-on-issue")))
                                   (plist-get edit :text))))))))
 
 (ert-deftest agent-workspace-telegram-crew-monitors/no-change-since-another-day-its-crew-closed-and-back ()
@@ -586,36 +586,36 @@ closed and back: that time kept."
   (agent-workspace-telegram-test-crew-monitors
     (let ((before (- (float-time) (* 2 24 60 60)))
           (system-time-locale "C"))
-      (agent-workspace-telegram-test-crew-monitors--changed "unstick" before)
+      (agent-workspace-telegram-test-crew-monitors--changed "stuck-on-issue" before)
       (agent-workspace-telegram-test-presence-set 'away)
       (should (string-match-p (agent-workspace-telegram-test-crew-monitors--since before "%-d %b %H:%M")
-                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1) :text)))
-      (agent-workspace-telegram-test-wait (lambda () (eq (plist-get (agent-workspace-telegram-test-crew-monitors--kept "unstick") :footer) nil))
-                           "unstick's edit kept")
+                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1) :text)))
+      (agent-workspace-telegram-test-wait (lambda () (eq (plist-get (agent-workspace-telegram-test-crew-monitors--kept "stuck-on-issue") :footer) nil))
+                           "stuck-on-issue's edit kept")
       (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
       (should (string-match-p "its crew is closed in Emacs</i>\\'"
-                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 2) :text)))
-      (should (= (agent-workspace-telegram-test-crew-monitors--changed "unstick") before))
+                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2) :text)))
+      (should (= (agent-workspace-telegram-test-crew-monitors--changed "stuck-on-issue") before))
       (dolist (status agent-workspace-telegram-test-crew-monitors)
         (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (copy-sequence status)))
       (should (string-match-p (agent-workspace-telegram-test-crew-monitors--since before "%-d %b %H:%M")
-                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 3) :text)))
-      (agent-workspace-telegram-test-wait (lambda () (eq (plist-get (agent-workspace-telegram-test-crew-monitors--kept "unstick") :footer) nil))
-                           "unstick's edit kept")
-      (should (= (agent-workspace-telegram-test-crew-monitors--changed "unstick") before)))))
+                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 3) :text)))
+      (agent-workspace-telegram-test-wait (lambda () (eq (plist-get (agent-workspace-telegram-test-crew-monitors--kept "stuck-on-issue") :footer) nil))
+                           "stuck-on-issue's edit kept")
+      (should (= (agent-workspace-telegram-test-crew-monitors--changed "stuck-on-issue") before)))))
 
 (ert-deftest agent-workspace-telegram-crew-monitors/batched ()
   "Away: several changes within an interval, one edit showing the latest."
   (agent-workspace-telegram-test-crew-monitors
     (agent-workspace-telegram-test-presence-set 'away)
-    (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1)
-    (agent-workspace-telegram-test-crew-monitors--set "unstick" :next (agent-workspace-telegram-test-crew-monitors--at 9 10))
-    (agent-workspace-telegram-test-crew-monitors--set "unstick" :next (agent-workspace-telegram-test-crew-monitors--at 9 20))
-    (agent-workspace-telegram-test-crew-monitors--set "unstick" :next (agent-workspace-telegram-test-crew-monitors--at 9 30))
-    (agent-workspace-telegram-test-crew-monitors--edited "unstick" 2)
+    (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1)
+    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :next (agent-workspace-telegram-test-crew-monitors--at 9 10))
+    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :next (agent-workspace-telegram-test-crew-monitors--at 9 20))
+    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :next (agent-workspace-telegram-test-crew-monitors--at 9 30))
+    (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2)
     (agent-workspace-telegram-test-settle 0.6)
-    (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "unstick")) 2))
-    (should (string-match-p "\nNext: 09:30\n" (plist-get (car (last (agent-workspace-telegram-test-crew-monitors--edits "unstick"))) :text)))))
+    (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue")) 2))
+    (should (string-match-p "\nNext: 09:30\n" (plist-get (car (last (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue"))) :text)))))
 
 (ert-deftest agent-workspace-telegram-crew-monitors/back-at-emacs-then-away-again ()
   "Back at Emacs: each message edited once, as it is then, ending with
@@ -623,18 +623,18 @@ closed and back: that time kept."
 Away again: each brought up to date at once."
   (agent-workspace-telegram-test-crew-monitors
     (agent-workspace-telegram-test-presence-set 'away)
-    (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1)
+    (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1)
     (agent-workspace-telegram-test-crew-monitors--edited "standup" 1)
     (agent-workspace-telegram-test-presence-set 'here)
-    (should (string-match-p (concat "\\`⏲ <b>unstick</b> · on\nWhen: [^\n]+" agent-workspace-telegram-test-crew-monitors--here)
-                            (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 2) :text)))
+    (should (string-match-p (concat "\\`⏲ <b>stuck-on-issue</b> · on\nWhen: [^\n]+" agent-workspace-telegram-test-crew-monitors--here)
+                            (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2) :text)))
     (agent-workspace-telegram-test-crew-monitors--edited "standup" 2)
-    (agent-workspace-telegram-test-crew-monitors--set "unstick" :status 'paused :paused t)
+    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :status 'paused :paused t)
     (agent-workspace-telegram-test-settle 0.6)
-    (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "unstick")) 2))
+    (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue")) 2))
     (agent-workspace-telegram-test-presence-set 'away)
-    (should (string-match-p (concat "\\`⏸ <b>unstick</b> · paused\n[^\n]+" agent-workspace-telegram-test-crew-monitors--stamp)
-                            (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 3) :text)))
+    (should (string-match-p (concat "\\`⏸ <b>stuck-on-issue</b> · paused\n[^\n]+" agent-workspace-telegram-test-crew-monitors--stamp)
+                            (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 3) :text)))
     (agent-workspace-telegram-test-crew-monitors--edited "standup" 3)
     (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 2))))
 
@@ -654,14 +654,14 @@ its message deleted, forgotten."
                                       agent-workspace-telegram-test-crew-monitors--here)
                               (plist-get post :text)))
       (should (plist-get post :disable_notification)))
-    (let ((id (agent-workspace-telegram-test-crew-monitors--id "unstick"))
+    (let ((id (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue"))
           (status (car agent-workspace-telegram-test-crew-monitors)))
       (setq agent-workspace-telegram-test-crew-monitors (cdr agent-workspace-telegram-test-crew-monitors))
       (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (plist-put (copy-sequence status) :status 'removed))
       (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_id) id))
                                                 (agent-workspace-telegram-test-bot-calls-of "deleteMessage")))
-                           "unstick's message deleted")
-      (should-not (agent-workspace-telegram-test-crew-monitors--kept "unstick"))
+                           "stuck-on-issue's message deleted")
+      (should-not (agent-workspace-telegram-test-crew-monitors--kept "stuck-on-issue"))
       (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 3)))))
 
 (defun agent-workspace-telegram-test-crew-monitors--end (name ended)
@@ -705,7 +705,7 @@ and closing (left as it is); deleted then."
         (should (> (plist-get (agent-workspace-telegram-test-crew-monitors--kept "wait") :ending) (float-time)))
         (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ada") 'created)
         (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
-        (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1)
+        (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1)
         (agent-workspace-telegram-test-settle 0.3)
         (should-not (agent-workspace-telegram-test-crew-monitors--deleted-p id))
         (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "wait")) 1))
@@ -771,23 +771,23 @@ none posted; one whose monitor was removed meanwhile, deleted."
     (agent-workspace-telegram-test-crew-monitors--set "hands")
     (agent-workspace-telegram-test-crew-monitors--posted "hands")
     (agent-workspace-telegram-test-presence-set 'away)
-    (dolist (name '("unstick" "standup" "hands"))
+    (dolist (name '("stuck-on-issue" "standup" "hands"))
       (agent-workspace-telegram-test-crew-monitors--edited name 1))
-    (let ((ids (list (agent-workspace-telegram-test-crew-monitors--id "unstick") (agent-workspace-telegram-test-crew-monitors--id "standup")))
+    (let ((ids (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup")))
           (hands (agent-workspace-telegram-test-crew-monitors--id "hands")))
       (agent-workspace-telegram-crew-listing-forget 'monitors)
       (setq agent-workspace-telegram-groups--read nil agent-workspace-telegram-groups--links nil)
       (setq agent-workspace-telegram-test-crew-monitors (butlast agent-workspace-telegram-test-crew-monitors))
       (plist-put (car agent-workspace-telegram-test-crew-monitors) :next (agent-workspace-telegram-test-crew-monitors--at 9 10))
       (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
-      (agent-workspace-telegram-test-crew-monitors--edited "unstick" 2)
+      (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2)
       (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_id) hands))
                                                 (agent-workspace-telegram-test-bot-calls-of "deleteMessage")))
                            "hands' message deleted")
       (agent-workspace-telegram-test-settle 0.5)
-      (should (equal (list (agent-workspace-telegram-test-crew-monitors--id "unstick") (agent-workspace-telegram-test-crew-monitors--id "standup")) ids))
+      (should (equal (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup")) ids))
       (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "standup")) 1))
-      (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "unstick")) 2))
+      (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue")) 2))
       (should-not (agent-workspace-telegram-test-crew-monitors--kept "hands"))
       (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 3)))))
 
@@ -799,18 +799,18 @@ buttons alone set, in two rows, its text not edited; kept so, after a
 restart too: the next look sends nothing."
   (agent-workspace-telegram-test-crew-monitors
     (agent-workspace-telegram-test-presence-set 'away)
-    (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1)
+    (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1)
     (agent-workspace-telegram-test-crew-monitors--edited "standup" 1)
     (agent-workspace-telegram-test-settle 0.4)
-    (let ((unstick (agent-workspace-telegram-test-crew-monitors--kept "unstick"))
+    (let ((stuck (agent-workspace-telegram-test-crew-monitors--kept "stuck-on-issue"))
           (standup (agent-workspace-telegram-test-crew-monitors--kept "standup")))
       (agent-workspace-telegram-crew-listing-put
-       'monitors "/proj/" "unstick"
-       (plist-put (copy-sequence unstick) :buttons
+       'monitors "/proj/" "stuck-on-issue"
+       (plist-put (copy-sequence stuck) :buttons
                   (list :inline_keyboard
                         (list (mapcar (lambda (button) (list :text (car button) :callback_data (cdr button)))
-                                      (list '("⏸ Pause" . "mon:pause:unstick") '("⚡ Run now" . "mon:fire:unstick")
-                                            '("🕘 Firings" . "mon:firings:unstick")))))))
+                                      (list '("⏸ Pause" . "mon:pause:stuck-on-issue") '("⚡ Run now" . "mon:fire:stuck-on-issue")
+                                            '("🕘 Firings" . "mon:firings:stuck-on-issue")))))))
       (agent-workspace-telegram-crew-listing-put 'monitors "/proj/" "standup"
                                      (list :id (plist-get standup :id) :text (plist-get standup :text)
                                            :footer (plist-get standup :footer))))
@@ -818,10 +818,10 @@ restart too: the next look sends nothing."
       (agent-workspace-telegram-crew-listing-forget 'monitors)
       (setq agent-workspace-telegram-groups--read nil agent-workspace-telegram-groups--links nil)
       (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
-      (should (equal (agent-workspace-telegram-test-crew-monitors--markups "unstick" 1) (agent-workspace-telegram-test-crew-monitors--buttons "unstick")))
+      (should (equal (agent-workspace-telegram-test-crew-monitors--markups "stuck-on-issue" 1) (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue")))
       (should (equal (agent-workspace-telegram-test-crew-monitors--markups "standup" 1) (agent-workspace-telegram-test-crew-monitors--buttons "standup")))
       (agent-workspace-telegram-test-settle 0.5))
-    (dolist (name '("unstick" "standup"))
+    (dolist (name '("stuck-on-issue" "standup"))
       (should (= (length (agent-workspace-telegram-test-crew-monitors--markup-calls (agent-workspace-telegram-test-crew-monitors--id name))) 1))
       (should (= (length (agent-workspace-telegram-test-crew-monitors--edits name)) 1)))
     (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 2))))
@@ -835,7 +835,7 @@ opens; the others kept."
     (agent-workspace-telegram-test-crew-monitors--set "hands")
     (agent-workspace-telegram-test-crew-monitors--posted "hands")
     (let ((hands (agent-workspace-telegram-test-crew-monitors--id "hands"))
-          (ids (list (agent-workspace-telegram-test-crew-monitors--id "unstick") (agent-workspace-telegram-test-crew-monitors--id "standup"))))
+          (ids (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup"))))
       (agent-workspace-telegram-crew-listing-forget 'monitors)
       (setq agent-workspace-telegram-groups--read nil agent-workspace-telegram-groups--links nil)
       (setq agent-workspace-telegram-test-crew-monitors (butlast agent-workspace-telegram-test-crew-monitors))
@@ -844,7 +844,7 @@ opens; the others kept."
                                                 (agent-workspace-telegram-test-bot-calls-of "deleteMessage")))
                            "hands' message deleted")
       (should-not (agent-workspace-telegram-test-crew-monitors--kept "hands"))
-      (should (equal (list (agent-workspace-telegram-test-crew-monitors--id "unstick") (agent-workspace-telegram-test-crew-monitors--id "standup")) ids))
+      (should (equal (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup")) ids))
       (should (= (length (agent-workspace-telegram-test-bot-calls-of "deleteMessage")) 1)))))
 
 (ert-deftest agent-workspace-telegram-crew-monitors/crew-closed-then-back ()
@@ -853,26 +853,26 @@ asked too); the topic left open. Back (its monitors read again): the same
 messages brought up to date, their buttons as before; nothing reopened."
   (agent-workspace-telegram-test-crew-monitors
     (let ((thread (agent-workspace-telegram-test-crew-monitors--thread))
-          (ids (list (agent-workspace-telegram-test-crew-monitors--id "unstick") (agent-workspace-telegram-test-crew-monitors--id "standup"))))
-      (agent-workspace-telegram-test-crew-monitors--press "unstick" "fire")
-      (agent-workspace-telegram-test-crew-monitors--markups "unstick" 1)
+          (ids (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup"))))
+      (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "fire")
+      (agent-workspace-telegram-test-crew-monitors--markups "stuck-on-issue" 1)
       (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
-      (should (string-match-p "\\`⏲ <b>unstick</b>[^\0]+\n\n<i>not updated since [0-9:]+: its crew is closed in Emacs</i>\\'"
-                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1) :text)))
+      (should (string-match-p "\\`⏲ <b>stuck-on-issue</b>[^\0]+\n\n<i>not updated since [0-9:]+: its crew is closed in Emacs</i>\\'"
+                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1) :text)))
       (agent-workspace-telegram-test-crew-monitors--edited "standup" 1)
       (agent-workspace-telegram-test-settle 0.1)
       (should-not (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread))
       (should-not (plist-get (agent-workspace-telegram-group-monitors "/proj/") :closed))
       (dolist (status agent-workspace-telegram-test-crew-monitors)
         (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (copy-sequence status)))
-      (let ((back (agent-workspace-telegram-test-crew-monitors--edited "unstick" 2)))
+      (let ((back (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2)))
         (should (string-match-p agent-workspace-telegram-test-crew-monitors--here (plist-get back :text)))
         (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get back :reply_markup))
-                       (agent-workspace-telegram-test-crew-monitors--buttons "unstick"))))
-      (should-not (plist-member (car (agent-workspace-telegram-test-crew-monitors--edits "unstick")) :reply_markup))
+                       (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue"))))
+      (should-not (plist-member (car (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue")) :reply_markup))
       (agent-workspace-telegram-test-crew-monitors--edited "standup" 2)
       (should-not (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread))
-      (should (equal (list (agent-workspace-telegram-test-crew-monitors--id "unstick") (agent-workspace-telegram-test-crew-monitors--id "standup")) ids))
+      (should (equal (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup")) ids))
       (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 2)))))
 
 (ert-deftest agent-workspace-telegram-crew-monitors/crew-closed-as-an-edit-is-on-its-way ()
@@ -883,18 +883,18 @@ answer doesn't undo the message kept as closed; back, edited back."
            (agent-workspace-telegram-test-bot-replies
             (list (cons "editMessageText"
                         (lambda (params)
-                          (when (and closing (equal (plist-get params :message_id) (agent-workspace-telegram-test-crew-monitors--id "unstick")))
+                          (when (and closing (equal (plist-get params :message_id) (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue")))
                             (setq closing nil)
                             (run-hook-with-args 'agent-workspace-closing-functions "/proj/"))
                           (agent-workspace-telegram-test-bot--answer "editMessageText" params))))))
       (agent-workspace-telegram-test-presence-set 'away)
       (should (string-match-p "its crew is closed in Emacs</i>\\'"
-                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 2) :text)))
+                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2) :text)))
       (agent-workspace-telegram-test-settle 0.2)
-      (should (eq (plist-get (agent-workspace-telegram-test-crew-monitors--kept "unstick") :footer) 'closed))
+      (should (eq (plist-get (agent-workspace-telegram-test-crew-monitors--kept "stuck-on-issue") :footer) 'closed))
       (dolist (status agent-workspace-telegram-test-crew-monitors)
         (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (copy-sequence status)))
-      (should (string-match-p agent-workspace-telegram-test-crew-monitors--stamp (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 3) :text))))))
+      (should (string-match-p agent-workspace-telegram-test-crew-monitors--stamp (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 3) :text))))))
 
 ;; ====== LOADED INTO A RUNNING EMACS ======
 
@@ -907,7 +907,7 @@ Monitors topic made, a message per monitor at once, though none changed."
       (agent-workspace-telegram-test-settle 0.2))
     (should (= (agent-workspace-telegram-test-crew-monitors--topic-made) 0))
     (load "agent-workspace-telegram-crew-monitors" nil t)
-    (agent-workspace-telegram-test-crew-monitors--posted "unstick" "standup")
+    (agent-workspace-telegram-test-crew-monitors--posted "stuck-on-issue" "standup")
     (should (= (agent-workspace-telegram-test-crew-monitors--topic-made) 1))
     (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 2))))
 
@@ -970,27 +970,27 @@ the room from Telegram; its message edited at once, at Emacs too: paused,
 its button Resume. Again on it: said, not paused twice. Resume the same
 way. Nothing posted in the topic but the messages."
   (agent-workspace-telegram-test-crew-monitors
-    (should (equal (agent-workspace-telegram-test-crew-monitors--press "unstick" "pause") "Monitor unstick paused."))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--done 'pause) '(("/proj/" "unstick"))))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "pause") "Monitor stuck-on-issue paused."))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--done 'pause) '(("/proj/" "stuck-on-issue"))))
     (should (equal (agent-workspace-telegram-test-crew-monitors--room)
-                   '((:kind you :to "monitor unstick" :text "paused  (from Telegram)"))))
-    (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1)))
-      (should (string-match-p (concat "\\`⏸ <b>unstick</b> · paused\nWhen: [^\n]+" agent-workspace-telegram-test-crew-monitors--here)
+                   '((:kind you :to "monitor stuck-on-issue" :text "paused  (from Telegram)"))))
+    (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1)))
+      (should (string-match-p (concat "\\`⏸ <b>stuck-on-issue</b> · paused\nWhen: [^\n]+" agent-workspace-telegram-test-crew-monitors--here)
                               (plist-get edit :text)))
       (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get edit :reply_markup))
-                     (agent-workspace-telegram-test-crew-monitors--buttons "unstick" t))))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "unstick" 1) (agent-workspace-telegram-test-crew-monitors--buttons "unstick" t)))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--press "unstick" "pause") "Monitor unstick is paused already."))
+                     (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue" t))))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "stuck-on-issue" 1) (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue" t)))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "pause") "Monitor stuck-on-issue is paused already."))
     (should (= (length (agent-workspace-telegram-test-crew-monitors--done 'pause)) 1))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--press "unstick" "resume") "Monitor unstick resumed."))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--done 'resume) '(("/proj/" "unstick"))))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "resume") "Monitor stuck-on-issue resumed."))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--done 'resume) '(("/proj/" "stuck-on-issue"))))
     (should (equal (car (last (agent-workspace-telegram-test-crew-monitors--room)))
-                   '(:kind you :to "monitor unstick" :text "resumed  (from Telegram)")))
-    (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "unstick" 2)))
-      (should (string-prefix-p "⏲ <b>unstick</b> · on\n" (plist-get edit :text)))
+                   '(:kind you :to "monitor stuck-on-issue" :text "resumed  (from Telegram)")))
+    (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2)))
+      (should (string-prefix-p "⏲ <b>stuck-on-issue</b> · on\n" (plist-get edit :text)))
       (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get edit :reply_markup))
-                     (agent-workspace-telegram-test-crew-monitors--buttons "unstick"))))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--press "unstick" "resume") "Monitor unstick isn't paused."))
+                     (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue"))))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "resume") "Monitor stuck-on-issue isn't paused."))
     (should (= (length (agent-workspace-telegram-test-crew-monitors--done 'resume)) 1))
     (agent-workspace-telegram-test-settle 0.2)
     (should-not (agent-workspace-telegram-test-crew-monitors--said))
@@ -1000,10 +1000,10 @@ way. Nothing posted in the topic but the messages."
   "A refused monitor paused: its text unchanged (refused all the same),
 its button Resume all the same."
   (agent-workspace-telegram-test-crew-monitors
-    (agent-workspace-telegram-test-crew-monitors--set "unstick" :status 'refused :why "it calls what waits: sleep-for")
-    (should (equal (agent-workspace-telegram-test-crew-monitors--press "unstick" "pause") "Monitor unstick paused."))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--done 'pause) '(("/proj/" "unstick"))))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "unstick" 1) (agent-workspace-telegram-test-crew-monitors--buttons "unstick" t)))))
+    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :status 'refused :why "it calls what waits: sleep-for")
+    (should (equal (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "pause") "Monitor stuck-on-issue paused."))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--done 'pause) '(("/proj/" "stuck-on-issue"))))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "stuck-on-issue" 1) (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue" t)))))
 
 (ert-deftest agent-workspace-telegram-crew-monitors/run-now-asks-first ()
   "Run now: its message's buttons Run and Cancel, nothing fired nor said.
@@ -1012,28 +1012,28 @@ once, as x does, said in the room from Telegram, what it did in its
 popup; its buttons back, its message edited at once, at Emacs too.
 Nothing posted in the topic but the messages."
   (agent-workspace-telegram-test-crew-monitors
-    (should-not (agent-workspace-telegram-test-crew-monitors--press "unstick" "fire"))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "unstick" 1) (agent-workspace-telegram-test-crew-monitors--asking "unstick")))
+    (should-not (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "fire"))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "stuck-on-issue" 1) (agent-workspace-telegram-test-crew-monitors--asking "stuck-on-issue")))
     (should-not (agent-workspace-telegram-test-crew-monitors--done 'fire))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--press "unstick" "cancel") "Monitor unstick not run."))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "unstick" 2) (agent-workspace-telegram-test-crew-monitors--buttons "unstick")))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "cancel") "Monitor stuck-on-issue not run."))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "stuck-on-issue" 2) (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue")))
     (agent-workspace-telegram-test-settle 0.2)
     (should-not (agent-workspace-telegram-test-crew-monitors--done 'fire))
     (should-not (agent-workspace-telegram-test-crew-monitors--room))
-    (should-not (agent-workspace-telegram-test-crew-monitors--edits "unstick"))
-    (agent-workspace-telegram-test-crew-monitors--press "unstick" "fire")
-    (agent-workspace-telegram-test-crew-monitors--markups "unstick" 3)
-    (should (string-match-p (concat "\\`⚡ Ran unstick now: [0-9:]+ → ada, try 1 of 3: sent ada: Say why\\. "
+    (should-not (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue"))
+    (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "fire")
+    (agent-workspace-telegram-test-crew-monitors--markups "stuck-on-issue" 3)
+    (should (string-match-p (concat "\\`⚡ Ran stuck-on-issue now: [0-9:]+ → ada, try 1 of 3: sent ada: Say why\\. "
                                     "· ⏳ waiting for ada to move\\'")
-                            (agent-workspace-telegram-test-crew-monitors--press "unstick" "run")))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--done 'fire) '(("/proj/" "unstick"))))
+                            (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "run")))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--done 'fire) '(("/proj/" "stuck-on-issue"))))
     (should (equal (agent-workspace-telegram-test-crew-monitors--room)
-                   '((:kind you :to "monitor unstick" :text "fired now  (from Telegram)"))))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "unstick" 4) (agent-workspace-telegram-test-crew-monitors--buttons "unstick")))
+                   '((:kind you :to "monitor stuck-on-issue" :text "fired now  (from Telegram)"))))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "stuck-on-issue" 4) (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue")))
     ;; Its next run 20 minutes on: tomorrow's, with its date, after 23:40.
     (should (string-match-p (concat "\nNext: \\(?:[0-9]+ [A-Z][a-z]+ \\)?[0-9][0-9]:[0-9][0-9]"
                                     agent-workspace-telegram-test-crew-monitors--here)
-                            (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1) :text)))
+                            (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1) :text)))
     (should-not (agent-workspace-telegram-test-crew-monitors--said))))
 
 (ert-deftest agent-workspace-telegram-crew-monitors/run-now-not-on-or-refused ()
@@ -1041,8 +1041,8 @@ Nothing posted in the topic but the messages."
 nothing asked nor fired. Run refused (no agent in its event): said there,
 not in the room. Nothing posted in the topic but the messages."
   (agent-workspace-telegram-test-crew-monitors
-    (agent-workspace-telegram-test-crew-monitors--set "unstick" :status 'paused :paused t)
-    (should (equal (agent-workspace-telegram-test-crew-monitors--press "unstick" "fire") "Monitor unstick is paused: resume it first."))
+    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :status 'paused :paused t)
+    (should (equal (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "fire") "Monitor stuck-on-issue is paused: resume it first."))
     (agent-workspace-telegram-test-crew-monitors--set "standup" :status 'untrusted
                               :why "not trusted yet: M-x agent-workspace-trust-monitor lets it run")
     (should (equal (agent-workspace-telegram-test-crew-monitors--press "standup" "fire")
@@ -1054,13 +1054,13 @@ not in the room. Nothing posted in the topic but the messages."
     (agent-workspace-telegram-test-settle 0.2)
     (should-not (agent-workspace-telegram-test-bot-calls-of "editMessageReplyMarkup"))
     (should-not (agent-workspace-telegram-test-crew-monitors--done 'fire))
-    (agent-workspace-telegram-test-crew-monitors--set "unstick" :status 'on :paused nil)
-    (setq agent-workspace-telegram-test-crew-monitors-refuse "Monitor unstick: no agent has stalled for 20m, nothing to run it on")
-    (agent-workspace-telegram-test-crew-monitors--press "unstick" "fire")
-    (agent-workspace-telegram-test-crew-monitors--markups "unstick" 1)
-    (should (equal (agent-workspace-telegram-test-crew-monitors--press "unstick" "run")
-                   "Not run: Monitor unstick: no agent has stalled for 20m, nothing to run it on."))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "unstick" 2) (agent-workspace-telegram-test-crew-monitors--buttons "unstick")))
+    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :status 'on :paused nil)
+    (setq agent-workspace-telegram-test-crew-monitors-refuse "Monitor stuck-on-issue: no agent has stalled for 20m, nothing to run it on")
+    (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "fire")
+    (agent-workspace-telegram-test-crew-monitors--markups "stuck-on-issue" 1)
+    (should (equal (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "run")
+                   "Not run: Monitor stuck-on-issue: no agent has stalled for 20m, nothing to run it on."))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "stuck-on-issue" 2) (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue")))
     (should-not (agent-workspace-telegram-test-crew-monitors--done 'fire))
     (should-not (agent-workspace-telegram-test-crew-monitors--room))
     (should-not (agent-workspace-telegram-test-crew-monitors--said))))
@@ -1074,25 +1074,25 @@ other monitor's. Hide firings: its message as before. None: so. Shown
 minutes ago: its next update hides them."
   (agent-workspace-telegram-test-crew-monitors
     (setq agent-workspace-telegram-test-crew-monitors-log
-          (append (list (list :time 1 :kind 'monitor :monitor "unstick" :fired (round (agent-workspace-telegram-test-crew-monitors--at 8 52))
+          (append (list (list :time 1 :kind 'monitor :monitor "stuck-on-issue" :fired (round (agent-workspace-telegram-test-crew-monitors--at 8 52))
                               :agent "ken" :try 2 :did "sent ken: Say why." :outcome "still")
                         (list :time 1 :kind 'state :agent "ken" :state 'working)
                         (list :time 1 :kind 'monitor :monitor "standup" :fired (round (agent-workspace-telegram-test-crew-monitors--at 8 51))
                               :agent "ada" :did "sent ada, ken: Say what you did." :outcome 'moved)
-                        (list :time 1 :kind 'monitor :monitor "unstick" :fired (round (agent-workspace-telegram-test-crew-monitors--at 8 30))
+                        (list :time 1 :kind 'monitor :monitor "stuck-on-issue" :fired (round (agent-workspace-telegram-test-crew-monitors--at 8 30))
                               :agent "ada" :try 1 :did "sent ada: Say why." :outcome 'moved :by-you t))
                   (cl-loop for minute from 20 downto 10
-                           collect (list :time 1 :kind 'monitor :monitor "unstick"
+                           collect (list :time 1 :kind 'monitor :monitor "stuck-on-issue"
                                          :fired (round (agent-workspace-telegram-test-crew-monitors--at 7 minute))
                                          :agent "ken" :try 1 :did "sent ken: Say why." :outcome 'moved))))
     (setq agent-workspace-telegram-test-crew-monitors-pending
-          (list (list "unstick" (list :time (agent-workspace-telegram-test-crew-monitors--at 9 0) :agent "ada" :try 1
-                                      :did "sent ada: Say why." :outcome nil))))
-    (let ((unstick (concat "\\`" (regexp-quote (agent-workspace-telegram-crew-monitors-text (car agent-workspace-telegram-test-crew-monitors))))))
-      (should-not (agent-workspace-telegram-test-crew-monitors--press "unstick" "firings"))
-      (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "unstick" 1)))
+          (list (list "stuck-on-issue" (list :time (agent-workspace-telegram-test-crew-monitors--at 9 0) :agent "ada" :try 1
+                                             :did "sent ada: Say why." :outcome nil))))
+    (let ((stuck (concat "\\`" (regexp-quote (agent-workspace-telegram-crew-monitors-text (car agent-workspace-telegram-test-crew-monitors))))))
+      (should-not (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "firings"))
+      (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1)))
         (should (string-match-p
-                 (concat unstick
+                 (concat stuck
                          (regexp-quote
                           (concat "\n\n🕘 Its last 10 firings, the newest first:\n"
                                   "09:00 → ada, try 1 of 3: sent ada: Say why. · ⏳ waiting for ada to move\n"
@@ -1105,29 +1105,29 @@ minutes ago: its next update hides them."
                          agent-workspace-telegram-test-crew-monitors--here)
                  (plist-get edit :text)))
         (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get edit :reply_markup))
-                       (agent-workspace-telegram-test-crew-monitors--buttons "unstick" nil t))))
+                       (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue" nil t))))
       (should-not (agent-workspace-telegram-test-crew-monitors--press "standup" "firings"))
       (should (string-match-p (concat (regexp-quote (concat "\n\n🕘 Its last firing:\n"
                                                             "08:51 → ada: sent ada, ken: Say what you did. · ada moved ✓"))
                                       agent-workspace-telegram-test-crew-monitors--here)
                               (plist-get (agent-workspace-telegram-test-crew-monitors--edited "standup" 1) :text)))
-      (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "unstick")) 1))
-      (should-not (agent-workspace-telegram-test-crew-monitors--press "unstick" "hide"))
-      (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "unstick" 2)))
-        (should (string-match-p (concat unstick agent-workspace-telegram-test-crew-monitors--here) (plist-get edit :text)))
+      (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue")) 1))
+      (should-not (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "hide"))
+      (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2)))
+        (should (string-match-p (concat stuck agent-workspace-telegram-test-crew-monitors--here) (plist-get edit :text)))
         (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get edit :reply_markup))
-                       (agent-workspace-telegram-test-crew-monitors--buttons "unstick"))))
+                       (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue"))))
       (setq agent-workspace-telegram-test-crew-monitors-log nil agent-workspace-telegram-test-crew-monitors-pending nil)
-      (agent-workspace-telegram-test-crew-monitors--press "unstick" "firings")
-      (should (string-match-p (concat unstick "\n\n🕘 It hasn't fired yet\\." agent-workspace-telegram-test-crew-monitors--here)
-                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "unstick" 3) :text)))
-      (setf (alist-get (cons "/proj/" "unstick") agent-workspace-telegram-crew-monitors--showing nil nil #'equal)
+      (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "firings")
+      (should (string-match-p (concat stuck "\n\n🕘 It hasn't fired yet\\." agent-workspace-telegram-test-crew-monitors--here)
+                              (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 3) :text)))
+      (setf (alist-get (cons "/proj/" "stuck-on-issue") agent-workspace-telegram-crew-monitors--showing nil nil #'equal)
             (- (float-time) (* 11 60)))
       (agent-workspace-telegram-test-presence-set 'away)
-      (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "unstick" 4)))
-        (should (string-match-p (concat unstick agent-workspace-telegram-test-crew-monitors--stamp) (plist-get edit :text)))
+      (let ((edit (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 4)))
+        (should (string-match-p (concat stuck agent-workspace-telegram-test-crew-monitors--stamp) (plist-get edit :text)))
         (should (equal (agent-workspace-telegram-test-crew-monitors--labels (plist-get edit :reply_markup))
-                       (agent-workspace-telegram-test-crew-monitors--buttons "unstick")))))
+                       (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue")))))
     (should-not (agent-workspace-telegram-test-crew-monitors--said))
     (should-not (agent-workspace-telegram-test-crew-monitors--room))))
 
@@ -1141,24 +1141,24 @@ linked: said in the popup, nothing done nor posted."
     (clrhash agent-workspace-telegram-bot--by-message)
     (should (equal (agent-workspace-telegram-test-crew-monitors--press "standup" "pause") "Monitor standup paused."))
     (should (equal (agent-workspace-telegram-test-crew-monitors--done 'pause) '(("/proj/" "standup"))))
-    (should (string-prefix-p "⚡ Ran unstick now: " (agent-workspace-telegram-test-crew-monitors--press "unstick" "run")))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--done 'fire) '(("/proj/" "unstick"))))
-    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "unstick" 1) (agent-workspace-telegram-test-crew-monitors--buttons "unstick")))
+    (should (string-prefix-p "⚡ Ran stuck-on-issue now: " (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "run")))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--done 'fire) '(("/proj/" "stuck-on-issue"))))
+    (should (equal (agent-workspace-telegram-test-crew-monitors--markups "stuck-on-issue" 1) (agent-workspace-telegram-test-crew-monitors--buttons "stuck-on-issue")))
     (setq agent-workspace-telegram-test-crew-monitors (list (car agent-workspace-telegram-test-crew-monitors)))
     (should (equal (agent-workspace-telegram-test-crew-monitors--press "standup" "resume") "Monitor standup is no longer in crew · proj."))
     (should-not (agent-workspace-telegram-test-crew-monitors--done 'resume))
     (cl-letf (((symbol-function 'agent-workspace-crews) #'ignore))
-      (should (equal (agent-workspace-telegram-test-crew-monitors--press "unstick" "pause")
+      (should (equal (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "pause")
                      "crew · proj isn't open in Emacs: open it (M-x agent-workspace-open in its project) first.")))
     (should (= (length (agent-workspace-telegram-test-crew-monitors--done 'pause)) 1))
-    (agent-workspace-telegram-test-crew-monitors--press "unstick" "pause" "mon:pause")
+    (agent-workspace-telegram-test-crew-monitors--press "stuck-on-issue" "pause" "mon:pause")
     (should (= (length (agent-workspace-telegram-test-crew-monitors--done 'pause)) 1))
     (should-not (agent-workspace-telegram-test-crew-monitors--said))
-    (let ((unstick (agent-workspace-telegram-test-crew-monitors--id "unstick"))
+    (let ((stuck (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue"))
           (thread (agent-workspace-telegram-test-crew-monitors--thread))
           (sent (length (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-monitors--group))))
       (agent-workspace-telegram-groups--unlink "/proj/")
-      (agent-workspace-telegram-test-bot-press "mon:pause:unstick" unstick :chat agent-workspace-telegram-test-group :thread thread)
+      (agent-workspace-telegram-test-bot-press "mon:pause:stuck-on-issue" stuck :chat agent-workspace-telegram-test-group :thread thread)
       (should (equal (agent-workspace-telegram-test-crew-monitors--answer) "This group isn't linked to a crew any more."))
       (agent-workspace-telegram-test-settle 0.2)
       (should (= (length (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-monitors--group)) sent)))

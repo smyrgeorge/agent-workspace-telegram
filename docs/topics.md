@@ -121,7 +121,7 @@ while you were away. A crew without monitors has no such topic. Each message has
 then when it fires and what it does, its last firing and its outcome, and when it fires next:
 
 ```text
-⏲ unstick · on
+⏲ stuck-on-issue · on
 When: an agent stalled 20m · Do: message it (3 tries)
 Last: 08:52 → linus, try 1 of 3: linus moved ✓
 Next: 09:10
@@ -141,8 +141,8 @@ A monitor that isn't the project's own file says where it comes from, as the Mon
 Agent workspace's starters, or one a file of the project's or yours changed, replaced or turned off:
 
 ```text
-🔕 restart-long-running · off
-turned off by .agent-workspace/monitors/restart-long-running.el
+🔕 idle-too-long · off
+turned off by .agent-workspace/monitors/idle-too-long.el
 When: idle 10m (#lead, #scribe) · Do: start it again, fresh
 From: starter, turned off by project
 ```
@@ -175,14 +175,14 @@ A temporary monitor made again with the same name before then takes that message
 | **Run now** | Fire it once now, as `x` does in the app, after asking **Run** / **Cancel** |
 | **Firings** / **Hide firings** | Show its recent firings in its message, or hide them |
 
-The topic holds only the monitors' messages: what a button did shows as a short popup on your phone ("Monitor unstick
-paused."), and so does an error. Pausing and resuming show on the monitor's message at once, even while you're at
-Emacs, and the monitor stays paused after Emacs restarts. **Run now** asks first, on the message itself: its buttons
-become **Run** and **Cancel**, and come back once you press one. A monitor that's paused, off, not trusted yet or
-refused says why instead. Once it ran, the popup says what it did:
+The topic holds only the monitors' messages: what a button did shows as a short popup on your phone ("Monitor
+stuck-on-issue paused."), and so does an error. Pausing and resuming show on the monitor's message at once, even while
+you're at Emacs, and the monitor stays paused after Emacs restarts. **Run now** asks first, on the message itself: its
+buttons become **Run** and **Cancel**, and come back once you press one. A monitor that's paused, off, not trusted yet
+or refused says why instead. Once it ran, the popup says what it did:
 
 ```text
-⚡ Ran unstick now: 09:12 → linus, try 1 of 3: sent linus: You've shown no progress… · ⏳ waiting for linus to move
+⚡ Ran stuck-on-issue now: 09:12 → linus, try 1 of 3: sent linus: You've shown no progress… · ⏳ waiting for linus to move
 ```
 
 Its outcome shows in **Firings** once it's known, and on the monitor's message while you're away. **Firings** adds the
@@ -191,7 +191,7 @@ outcome, or that it's still waiting for it. They stay until you press **Hide fir
 update ten minutes later:
 
 ```text
-⏲ unstick · on
+⏲ stuck-on-issue · on
 When: an agent stalled 20m · Do: message it (3 tries)
 Last: 09:12 → linus, try 1 of 3: linus moved ✓
 
@@ -230,7 +230,7 @@ each:
 🟣 ken (reviewer) → ada: What does the lexer return? · 📋 shop-7 Fix the parser's last token
 🟢 eve (tester) joined · worktrees/tester-eve ⑂ agent/eve
 🟣 ken (reviewer): ⚠ stuck: rate limited
-⏲ Monitor unstick: linus stalled 1h, after 3 tries
+⏲ Monitor stuck-on-issue: linus stalled 1h, after 3 tries
 ```
 
 Agents joining, going home, started again, renamed, leaving or stuck; what they did to issues (claimed, handed on,
