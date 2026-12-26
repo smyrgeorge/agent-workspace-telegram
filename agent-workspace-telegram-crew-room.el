@@ -38,7 +38,7 @@
 ;; (agent-workspace's `agent-workspace-room-post-functions'): agents joining,
 ;; going home, started again, renamed, leaving, stuck; what they did to issues;
 ;; their messages to each other (ada → ken) and the events given them.  A line
-;; each: the agent's colour and name, what happened, the issue's id and title
+;; each: the agent's colour, name and role, what happened, the issue's id and title
 ;; when there is one (its :issue, else one of the crew's issues its text names;
 ;; the title as the crew last fetched it).  Not your messages, the agents'
 ;; answers (in full in their topics), their raised hands (there too) or the
@@ -68,6 +68,7 @@
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 ;; The crew's issues as last fetched, used when they're there.
@@ -114,6 +115,15 @@ one no longer in the crew, as last seen; never seen, ⚪."
         (agent-workspace-telegram-crew-room--note-colour agent))
       (gethash (cons project name) agent-workspace-telegram-crew-room--colours "⚪")))
 
+(defun agent-workspace-telegram-crew-room--role (project entry)
+  "The role of the agent the room's ENTRY (PROJECT's) is about, or nil.
+Its :role, kept with it; without, that of the crew's agent of that name."
+  (or (plist-get entry :role)
+      (when-let* (((featurep 'agent-workspace-core))
+                  (name (plist-get entry :agent))
+                  (agent (agent-workspace-agent name project)))
+        (agent-workspace-agent-role agent))))
+
 (defun agent-workspace-telegram-crew-room--words (text)
   "TEXT's words, a sentence's punctuation off."
   (mapcar (lambda (word) (string-trim-right word "[.]+"))
@@ -133,9 +143,9 @@ first of the crew's issues its WORDS name; nil if none."
 
 (defun agent-workspace-telegram-crew-room--line (project entry)
   "The room's ENTRY (PROJECT's)
-as a line in the Activity topic (Telegram's HTML): the agent's colour and name
-\(and who it went to), what happened, the issue's id and title when there is
-one."
+as a line in the Activity topic (Telegram's HTML): the agent's colour, name
+and role (and who it went to), what happened, the issue's id and title when
+there is one."
   (let* ((agent (plist-get entry :agent))
          (to (plist-get entry :to))
          (text (string-trim (or (plist-get entry :text) "")))
@@ -146,12 +156,16 @@ one."
          (title (and (cdr issue) (agent-workspace-telegram-crew-board--escape (agent-workspace-telegram-crew-board--cut (cdr issue) 60))))
          (mark (if (eq (plist-get entry :kind) 'stuck) "⚠ " ""))
          (name (lambda (name) (format "<b>%s</b>" (agent-workspace-telegram-crew-board--escape name))))
-         (who (and agent (concat (agent-workspace-telegram-crew-room--colour project agent) " " (funcall name agent)))))
+         (role (agent-workspace-telegram-crew-room--role project entry))
+         (role (if role (format " (%s)" role) ""))
+         (who (and agent (concat (agent-workspace-telegram-crew-room--colour project agent) " " (funcall name agent)
+                                 (agent-workspace-telegram-crew-board--escape role)))))
     (concat
      (cond ((and agent to) (format "%s → %s: %s%s" who (funcall name to) mark (agent-workspace-telegram-crew-board--escape text)))
-           ;; "eve (tester) joined": its name where it is.
+           ;; "eve (tester) joined": its name where it is, its role once.
            ((and agent (string-match-p (concat "\\`" (regexp-quote agent) "\\([^[:alnum:]_-]\\|\\'\\)") text))
-            (concat who (agent-workspace-telegram-crew-board--escape (substring text (length agent)))))
+            (concat who (agent-workspace-telegram-crew-board--escape
+                         (string-remove-prefix role (substring text (length agent))))))
            (agent (format "%s: %s%s" who mark (agent-workspace-telegram-crew-board--escape text)))
            (t (concat "• " (agent-workspace-telegram-crew-board--escape text))))
      (cond ((null issue) "")

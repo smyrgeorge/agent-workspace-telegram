@@ -103,24 +103,41 @@ first at once, the rest of the window together."
     (should (= (length (agent-workspace-telegram-test-crew-room--activity)) 1))
     (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-crew-room--activity)) 2)) "the window's")
     (should (equal (cadr (agent-workspace-telegram-test-crew-room--activity))
-                   (string-join '("🟣 <b>ken</b>: ⚠ rate limited"
-                                  "🔵 <b>ada</b> → <b>ken</b>: What does the lexer return? · 📋 proj-7 Fix the lexer's last token"
-                                  "🔵 <b>ada</b>: claimed proj-7 · Fix the lexer's last token"
-                                  "🟣 <b>ken</b>: closed proj-8."
-                                  "🟣 <b>ken</b>: handed proj-9 to the testers"
-                                  "🔵 <b>ada</b>: went home &amp; &lt;slept&gt;")
+                   (string-join '("🟣 <b>ken</b> (reviewer): ⚠ rate limited"
+                                  "🔵 <b>ada</b> (builder) → <b>ken</b>: What does the lexer return? · 📋 proj-7 Fix the lexer's last token"
+                                  "🔵 <b>ada</b> (builder): claimed proj-7 · Fix the lexer's last token"
+                                  "🟣 <b>ken</b> (reviewer): closed proj-8."
+                                  "🟣 <b>ken</b> (reviewer): handed proj-9 to the testers"
+                                  "🔵 <b>ada</b> (builder): went home &amp; &lt;slept&gt;")
                                 "\n")))
     (should (eq (plist-get (cadr (agent-workspace-telegram-test-crew-room--in-activity)) :disable_notification) t))
     (should-not (agent-workspace-telegram-test-crew-room--general))))
 
 (ert-deftest agent-workspace-telegram-crew-room/an-agent-gone-in-its-colour ()
-  "An agent no longer in the crew: its line in its colour as last seen."
+  "An agent no longer in the crew: its line in its colour as last seen, its
+role as the entry kept it."
   (agent-workspace-telegram-test-crew-room
     (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ken") 'state)
     (setq agent-workspace-telegram-test-crew-agents (list (agent-workspace-telegram-test-crew-agent "ada")))
-    (agent-workspace-telegram-test-crew-room--post :kind 'left :agent "ken" :text "left the crew")
+    (agent-workspace-telegram-test-crew-room--post :kind 'left :agent "ken" :role "reviewer" :text "left the crew")
     (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-room--activity)) "its line")
-    (should (equal (agent-workspace-telegram-test-crew-room--activity) '("🟣 <b>ken</b>: left the crew")))))
+    (should (equal (agent-workspace-telegram-test-crew-room--activity) '("🟣 <b>ken</b> (reviewer): left the crew")))))
+
+(ert-deftest agent-workspace-telegram-crew-room/an-agent-s-role ()
+  "The role beside the name: the entry's own, else that of the crew's agent
+of that name, else none (an event's source, an agent gone); said once when
+the text says it; an entry with no agent as it is."
+  (agent-workspace-telegram-test-crew-room
+    (dolist (case '(((:kind issue :agent "eve" :role "tester" :text "closed x-1") "⚪ <b>eve</b> (tester): closed x-1")
+                    ((:kind home :agent "ada" :role "tester" :text "went home") "🔵 <b>ada</b> (tester): went home")
+                    ((:kind home :agent "ada" :text "went home") "🔵 <b>ada</b> (builder): went home")
+                    ((:kind left :agent "eve" :text "left the crew") "⚪ <b>eve</b>: left the crew")
+                    ((:kind event :agent "ci" :to "ada" :text "broke") "⚪ <b>ci</b> → <b>ada</b>: broke")
+                    ((:kind joined :agent "eve" :role "tester" :text "eve (tester) joined") "⚪ <b>eve</b> (tester) joined")
+                    ((:kind note :agent "eve" :role "tester" :text "eve naps") "⚪ <b>eve</b> (tester) naps")
+                    ((:kind home :agent "eve" :role "r&d" :text "went home") "⚪ <b>eve</b> (r&amp;d): went home")
+                    ((:kind note :text "a merge") "• a merge")))
+      (should (equal (agent-workspace-telegram-crew-room--line "/proj/" (car case)) (cadr case))))))
 
 (ert-deftest agent-workspace-telegram-crew-room/not-what-goes-elsewhere ()
   "Yours, the agents' answers, their hands, the room's offers: not there."
@@ -165,7 +182,7 @@ first at once, the rest of the window together."
     (let ((agent-workspace-telegram-crew-activity nil))
       (agent-workspace-telegram-test-crew-room--post :kind 'home :agent "ada" :text "went home")
       (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-room--general)) "the line")
-      (should (equal (agent-workspace-telegram-test-crew-room--general) '("🔵 <b>ada</b>: went home")))
+      (should (equal (agent-workspace-telegram-test-crew-room--general) '("🔵 <b>ada</b> (builder): went home")))
       (should (eq (plist-get (car (last (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-room--group))) :disable_notification) t))
       (should-not (agent-workspace-telegram-test-crew-room--activity)))))
 
@@ -180,7 +197,7 @@ again, the line sent there."
       (agent-workspace-telegram-test-wait (lambda () (and (agent-workspace-telegram-test-crew-room--thread) (not (equal (agent-workspace-telegram-test-crew-room--thread) was))
                                            (agent-workspace-telegram-test-crew-room--activity)))
                            "the line in a new topic")
-      (should (equal (agent-workspace-telegram-test-crew-room--activity) '("🔵 <b>ada</b>: went home")))
+      (should (equal (agent-workspace-telegram-test-crew-room--activity) '("🔵 <b>ada</b> (builder): went home")))
       (should (= (length (seq-filter (lambda (params) (equal (plist-get params :name) "Activity"))
                                      (agent-workspace-telegram-test-bot-calls-of "createForumTopic")))
                  2))
@@ -196,7 +213,7 @@ again, the line sent there."
       (should-not (agent-workspace-telegram-test-crew-room--activity))
       (setq agent-workspace-telegram-crew-backlog 3)
       (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-room--activity)) "the lines")
-      (should (equal (agent-workspace-telegram-test-crew-room--activity) '("🔵 <b>ada</b>: went home\n🟣 <b>ken</b>: went home"))))))
+      (should (equal (agent-workspace-telegram-test-crew-room--activity) '("🔵 <b>ada</b> (builder): went home\n🟣 <b>ken</b> (reviewer): went home"))))))
 
 (ert-deftest agent-workspace-telegram-crew-room/many-lines-several-messages ()
   "Lines too many for one message: in several, a line each, cut between
@@ -224,7 +241,7 @@ same one when an agent is back, nothing closed or reopened."
     (let ((thread (agent-workspace-telegram-test-crew-room--thread)))
       (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
       (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-crew-room--activity)) 2)) "what waited")
-      (should (equal (agent-workspace-telegram-test-crew-room--activity) '("🔵 <b>ada</b>: went home" "🟣 <b>ken</b>: went home")))
+      (should (equal (agent-workspace-telegram-test-crew-room--activity) '("🔵 <b>ada</b> (builder): went home" "🟣 <b>ken</b> (reviewer): went home")))
       (should-not (plist-get (agent-workspace-telegram-crew-listing-kept 'activity "/proj/") :closed))
       (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ada") 'created)
       (agent-workspace-telegram-test-settle 0.1)

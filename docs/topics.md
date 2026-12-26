@@ -226,18 +226,18 @@ General stays for talking to the crew. While you're [away](the-bot.md#your-prese
 each:
 
 ```text
-🔵 ada: claimed shop-7 · Fix the parser's last token
-🟣 ken → ada: What does the lexer return? · 📋 shop-7 Fix the parser's last token
+🔵 ada (builder): claimed shop-7 · Fix the parser's last token
+🟣 ken (reviewer) → ada: What does the lexer return? · 📋 shop-7 Fix the parser's last token
 🟢 eve (tester) joined · worktrees/tester-eve ⑂ agent/eve
-🟣 ken: ⚠ stuck: rate limited
+🟣 ken (reviewer): ⚠ stuck: rate limited
 ⏲ Monitor unstick: linus stalled 1h, after 3 tries
 ```
 
 Agents joining, going home, started again, renamed, leaving or stuck; what they did to issues (claimed, handed on,
 closed); their messages to each other; and what a crew's
 [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) tells you (after its last try),
-instead of a notification. Each line has the agent's colour and name, what happened, and the issue's id and title when
-there is one. Nothing there asks you anything: an agent's answers and raised hands come in its own topic (its raised
+instead of a notification. Each line has the agent's colour, name and role (an agent's that left the crew too), what
+happened, and the issue's id and title when there is one. Nothing there asks you anything: an agent's answers and raised hands come in its own topic (its raised
 hands in [Requests](#the-requests-topic) when it has none).
 
 The lines come without a notification. The first goes at once. Those of the next minute
