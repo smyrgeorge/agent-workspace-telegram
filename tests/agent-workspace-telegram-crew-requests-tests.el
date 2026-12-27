@@ -296,6 +296,33 @@ says so."
       (should (string-suffix-p (agent-workspace-telegram-bot-html "\n\n— not answered: ada no longer asks that: nothing answered")
                                (plist-get (agent-workspace-telegram-test-crew-requests--edit request) :text))))))
 
+(ert-deftest agent-workspace-telegram-crew-requests/a-press-on-a-closed-request ()
+  "Its buttons left on the phone, a request answered in Emacs is pressed:
+the popup says it's closed, its buttons are removed, nothing's answered,
+and what its agent asks since still waits, its own buttons answering it."
+  (agent-workspace-telegram-test-crew-requests
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (let ((old (agent-workspace-telegram-test-crew-requests--request "ada")))
+      (agent-workspace-telegram-test-crew-requests--lower "ada" 'working)
+      (agent-workspace-telegram-test-crew-requests--edit old)
+      (agent-workspace-telegram-test-crew-raise "ada" "req-2" "wants to run npm test")
+      (let ((new (agent-workspace-telegram-test-wait
+                  (lambda () (seq-find (lambda (params) (string-search "npm test" (plist-get params :text)))
+                                       (agent-workspace-telegram-test-bot-sent-to
+                                        agent-workspace-telegram-test-crew-requests--group
+                                        (agent-workspace-telegram-test-crew-requests--thread))))
+                  "its new request")))
+        (agent-workspace-telegram-test-settle 0.1)
+        (agent-workspace-telegram-test-crew-requests--press old "Allow")
+        (should (string-search "closed" (plist-get (car (last (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery")))
+                                                   :text)))
+        (should (equal (mapcar (lambda (call) (plist-get call :message_id))
+                               (agent-workspace-telegram-test-bot-calls-of "editMessageReplyMarkup"))
+                       (list (plist-get old :message_id))))
+        (should-not (assq 'answer agent-workspace-telegram-test-crew-done))
+        (agent-workspace-telegram-test-crew-requests--press new "Allow")
+        (should (assq 'answer agent-workspace-telegram-test-crew-done))))))
+
 (ert-deftest agent-workspace-telegram-crew-requests/a-long-command-settled ()
   "A permission for a command of 8,000 characters: one message, with its
 buttons.  Answered: that message says so, within Telegram's limit, its buttons

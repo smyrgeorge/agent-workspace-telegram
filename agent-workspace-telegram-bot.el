@@ -686,14 +686,20 @@ going where the message is, or in the press's popup, if it was sent with POPUP
 \(`agent-workspace-telegram-bot-send'): acknowledged with it then, once the
 callback returned.  Its data not a handle's: to
 `agent-workspace-telegram-bot-button-functions', acknowledged with the popup the
-one that took it returned, if any.  A message from before Emacs started: said,
-its buttons gone.  Anyone else's press: nothing."
+one that took it returned, if any.  A message answered already (its buttons
+left there, the edit that removes them refused), or from before Emacs started:
+said in the press's popup, its buttons gone, nothing called.  Anyone else's
+press: nothing."
   (when (agent-workspace-telegram-bot--you-p (plist-get query :from))
     (pcase-let* ((`(,key ,index) (mapcar #'string-to-number (split-string (or (plist-get query :data) "") ":")))
                  (entry (gethash key agent-workspace-telegram-bot--handles))
                  (message-id (plist-get (plist-get query :message) :message_id))
                  (chat (plist-get (plist-get (plist-get query :message) :chat) :id))
                  (took (agent-workspace-telegram-bot--press-own query))
+                 ;; Handles start again with Emacs: one from before may be another's now.
+                 (known (and entry (eql key (gethash (agent-workspace-telegram-bot--message-key chat message-id)
+                                                     agent-workspace-telegram-bot--by-message))))
+                 (closed (and known (plist-get entry :answered)))
                  (answer (lambda (text)
                            (agent-workspace-telegram-bot-call
                             "answerCallbackQuery"
@@ -702,12 +708,12 @@ its buttons gone.  Anyone else's press: nothing."
       (cond
        ((functionp took) (funcall took answer))
        (took (funcall answer took))
-       ;; Handles start again with Emacs: one from before may be another's now.
-       ((not (and entry (eql key (gethash (agent-workspace-telegram-bot--message-key chat message-id)
-                                          agent-workspace-telegram-bot--by-message))))
+       ((or closed (not known))
         (agent-workspace-telegram-bot-call "answerCallbackQuery"
                                (list :callback_query_id (plist-get query :id)
-                                     :text "From before Emacs started: answer it in Emacs."))
+                                     :text (if closed
+                                               "It's closed: it no longer waits for an answer."
+                                             "From before Emacs started: answer it in Emacs.")))
         (agent-workspace-telegram-bot-call "editMessageReplyMarkup" (list :chat_id chat :message_id message-id)))
        (t
         (let* ((agent-workspace-telegram-bot--reply-chat (unless (equal chat (agent-workspace-telegram-bot-chat)) chat))
