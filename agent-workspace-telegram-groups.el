@@ -413,7 +413,8 @@ nothing."
        (agent-workspace-telegram-bot--enqueue "unpinChatMessage" (list :chat_id chat :message_id id) #'ignore)
        (agent-workspace-telegram-bot--enqueue "editMessageText"
                                   (list :chat_id chat :message_id id :text agent-workspace-telegram-groups--old-pin-text)
-                                  #'ignore)))))
+                                  #'ignore)))
+   agent-workspace-telegram-bot--undeletable))
 
 (defun agent-workspace-telegram-groups--old-pins-h ()
   "The bot started:

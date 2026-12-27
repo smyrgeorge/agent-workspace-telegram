@@ -346,7 +346,7 @@ made: its params."
 (ert-deftest agent-workspace-telegram-groups/old-pins-gone-once ()
   "A link kept with its old pinned board and cards: as the bot starts,
 each deleted; one Telegram won't delete, unpinned and left saying it's
-no longer updated; one deleted already, nothing more; then dropped from
+no longer updated, nothing said in Emacs; one deleted already, nothing more; then dropped from
 the link, never tried again."
   (agent-workspace-telegram-test-groups
     (agent-workspace-telegram-test-groups--link)
@@ -366,8 +366,11 @@ the link, never tried again."
     (setq agent-workspace-telegram-groups--read nil
           agent-workspace-telegram-groups--links nil)
     (agent-workspace-telegram-bot-stop)
-    (agent-workspace-telegram-bot-start)
-    (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-groups--old-pin-edit)) "the one not deleted said")
+    (let (said)
+      (cl-letf (((symbol-function 'message) (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
+        (agent-workspace-telegram-bot-start)
+        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-groups--old-pin-edit)) "the one not deleted said"))
+      (should-not (seq-some (lambda (line) (string-search "deleteMessage" line)) said)))
     (should (equal (mapcar (lambda (params) (plist-get params :message_id)) (agent-workspace-telegram-test-bot-calls-of "deleteMessage"))
                    '(501 502 503)))
     (agent-workspace-telegram-test-settle 0.1)
