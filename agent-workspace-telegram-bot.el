@@ -90,8 +90,12 @@ first.")
 (defvar agent-workspace-telegram-bot--next 0 "The last handle given.")
 (defvar agent-workspace-telegram-bot--handles (make-hash-table)
   "Each message sent, by handle:
-\(:about :callback :popup :values :chat :message-id :ids :text), :message-id its
-last part's, :ids each of its parts'.")
+\(:about :callback :popup :values :chat :message-id :ids :text...), :message-id
+its last part's (the one with its buttons), :ids each of its parts', :shown
+what each shows, by its id (HTML . KEYBOARD), :earlier the ids of its copies
+asked again below, :sending non-nil while its parts are being sent, :attachment
+the id of its part that's a file, :left-out its text if parts of it weren't
+sent, as it no longer waited.")
 (defvar agent-workspace-telegram-bot--by-message (make-hash-table :test #'equal)
   "Each message sent's handle, by its chat and Telegram message id.
 Keyed (CHAT . ID): an id is its chat's own.")
@@ -698,8 +702,9 @@ its buttons gone.  Anyone else's press: nothing."
       (cond
        ((functionp took) (funcall took answer))
        (took (funcall answer took))
-       ((not (and entry (equal (plist-get entry :message-id) message-id)
-                  (equal (plist-get entry :chat) chat)))
+       ;; Handles start again with Emacs: one from before may be another's now.
+       ((not (and entry (eql key (gethash (agent-workspace-telegram-bot--message-key chat message-id)
+                                          agent-workspace-telegram-bot--by-message))))
         (agent-workspace-telegram-bot-call "answerCallbackQuery"
                                (list :callback_query_id (plist-get query :id)
                                      :text "From before Emacs started: answer it in Emacs."))
@@ -1074,6 +1079,85 @@ its own, unless it's in a topic (whose name says it)."
   (and answer (not (plist-get answer :ok))
        (string-match-p "thread\\|topic" (downcase (or (plist-get answer :description) "")))))
 
+(defun agent-workspace-telegram-bot--pieces (entry text &optional captioned)
+  "TEXT as ENTRY's message shows it, in HTML: a piece for each of its parts.
+Its label on the first; each within Telegram's limit (a caption's, if
+CAPTIONED: its first part is a file)."
+  ;; Laid out before it's cut: a table cut in two keeps its columns.
+  (agent-workspace-telegram-bot--chunks-html
+   entry (agent-workspace-telegram-bot--chunks (agent-workspace-telegram-bot--layout text)
+                                   (agent-workspace-telegram-bot--piece-max captioned))))
+
+(defun agent-workspace-telegram-bot--piece-max (captioned)
+  "The characters of a message's part at most, CAPTIONED if one is a file."
+  (if captioned 1000 agent-workspace-telegram-bot--part-max))
+
+(defun agent-workspace-telegram-bot--chunks-html (entry chunks)
+  "CHUNKS (laid out) of ENTRY's message in HTML, its label on the first."
+  (seq-map-indexed
+   (lambda (chunk index)
+     (agent-workspace-telegram-bot-html chunk (and (= index 0) (agent-workspace-telegram-bot--shown-label entry))))
+   chunks))
+
+(defun agent-workspace-telegram-bot--edit-pieces (entry text)
+  "TEXT as ENTRY's message edited to it shows it: its pieces, in HTML.
+Parts of it left out, as it no longer waited (:left-out, its text then): no
+more pieces than the parts there, the last ending with what TEXT says
+after that one, how it was answered."
+  (let* ((captioned (memql (plist-get entry :attachment) (plist-get entry :ids)))
+         (max (agent-workspace-telegram-bot--piece-max captioned))
+         (count (length (plist-get entry :ids)))
+         (chunks (agent-workspace-telegram-bot--chunks (agent-workspace-telegram-bot--layout text) max)))
+    (if (or (not (plist-get entry :left-out)) (<= (length chunks) count))
+        (agent-workspace-telegram-bot--pieces entry text captioned)
+      (let* ((ending (agent-workspace-telegram-bot--ending text (plist-get entry :left-out)))
+             (ending (concat "\n…\n\n" (substring ending 0 (min (length ending) (/ max 2)))))
+             (last (nth (1- count) chunks)))
+        (agent-workspace-telegram-bot--chunks-html
+         entry (append (seq-take chunks (1- count))
+                       (list (concat (substring last 0 (min (length last) (- max (length ending))))
+                                     ending))))))))
+
+(defun agent-workspace-telegram-bot--ending (text before)
+  "What TEXT says that BEFORE, its message's text until now, didn't.
+From the line where they differ: \"Allow?\\n\\n— answered\", \"Allow?\"
+before, gives \"— answered\"."
+  (let* ((same (compare-strings text nil nil before nil nil))
+         (at (if (eq same t) (length text) (1- (abs same)))))
+    (string-trim (substring text (or (cl-position ?\n text :end (min (length text) (1+ at)) :from-end t) 0)))))
+
+(defun agent-workspace-telegram-bot--part-ids (entry)
+  "The ids of ENTRY's message's parts, the first part's first."
+  (sort (copy-sequence (plist-get entry :ids)) #'<))
+
+(defun agent-workspace-telegram-bot--text-calls (entry pieces keyboard &optional silent)
+  "The calls sending PIECES (HTML), a message each, where ENTRY's goes.
+KEYBOARD under the last.  SILENT: without a notification, as ENTRY's
+:silent too.  Each (METHOD PARAMS SHOWN), as
+`agent-workspace-telegram-bot--send-parts' takes them."
+  (let ((last (1- (length pieces))))
+    (seq-map-indexed
+     (lambda (piece index)
+       (let ((keyboard (and (= index last) keyboard)))
+         (list "sendMessage"
+               (append (agent-workspace-telegram-bot--where entry silent)
+                       (list :text piece :parse_mode "HTML" :link_preview_options '(:is_disabled t))
+                       (and keyboard (list :reply_markup keyboard)))
+               (cons piece keyboard))))
+     pieces)))
+
+(defun agent-workspace-telegram-bot--where (entry &optional silent)
+  "Where ENTRY's message goes: its chat and topic, as Telegram's parameters.
+SILENT, or its :silent: without a notification."
+  (append (list :chat_id (plist-get entry :chat))
+          (and (plist-get entry :thread) (list :message_thread_id (plist-get entry :thread)))
+          (and (or silent (plist-get entry :silent)) (list :disable_notification t))))
+
+(defun agent-workspace-telegram-bot--reply (entry)
+  "What ENTRY's message replies to, if anything, as Telegram's parameters."
+  (when-let* ((reply-to (plist-get entry :reply-to)))
+    (list :reply_parameters (list :message_id reply-to :allow_sending_without_reply t))))
+
 (defun agent-workspace-telegram-bot--deliver (key thread text attachment photo keyboard)
   "KEY's message sent:
 TEXT, with ATTACHMENT (a PHOTO or a file), KEYBOARD on its last part; to THREAD
@@ -1082,147 +1166,146 @@ TEXT, with ATTACHMENT (a PHOTO or a file), KEYBOARD on its last part; to THREAD
 the chat itself."
   (when-let* ((entry (gethash key agent-workspace-telegram-bot--handles)))
     (plist-put entry :thread thread)
-    (plist-put entry :ids nil)
-    (plist-put entry :message-id nil)
+    (plist-put entry :left-out nil)
+    (let* ((pieces (agent-workspace-telegram-bot--pieces entry text attachment))
+           (keyboard (car keyboard))
+           (rest (agent-workspace-telegram-bot--text-calls entry (if attachment (cdr pieces) pieces) keyboard))
+           (file-keyboard (and (not rest) keyboard))
+           (calls (if attachment
+                      (cons (list (if photo "sendPhoto" "sendDocument")
+                                  (append (agent-workspace-telegram-bot--where entry)
+                                          (list (if photo :photo :document) (list :file attachment))
+                                          (unless (string-empty-p (car pieces))
+                                            (list :caption (car pieces) :parse_mode "HTML"))
+                                          (and file-keyboard (list :reply_markup file-keyboard)))
+                                  (cons (car pieces) file-keyboard))
+                            rest)
+                    rest)))
+      (setf (cadar calls) (append (cadar calls) (agent-workspace-telegram-bot--reply entry)))
+      (agent-workspace-telegram-bot--send-parts
+       key calls nil
+       (and thread
+            (lambda (why)
+              (run-hook-with-args 'agent-workspace-telegram-bot-group-thread-failed-functions
+                                  (plist-get entry :chat) thread why)
+              (agent-workspace-telegram-bot--deliver key nil text attachment photo (list keyboard))))))))
+
+(defun agent-workspace-telegram-bot--send-parts (key calls ids &optional thread-refused)
+  "CALLS sent, KEY's message's parts, each once Telegram answered the one before.
+So they arrive in order.  Each (METHOD PARAMS SHOWN), SHOWN what it
+shows, (HTML . KEYBOARD).  IDS: its parts there already, kept, before
+these.  Once all are answered, its ids are these, its last part's its
+:message-id; an edit asked meanwhile is done then.  THREAD-REFUSED, if
+any: called with why, the rest not sent, if Telegram refuses its topic.
+Sent anew meanwhile (moved): the rest not sent.
+While what it asks waits: a part Telegram doesn't answer is sent again
+until it does, or it no longer waits, the rest then not sent; one refused,
+it's sent in short instead (`agent-workspace-telegram-bot--send-short')."
+  (let* ((entry (gethash key agent-workspace-telegram-bot--handles))
+         (sending agent-workspace-telegram-bot--sending)
+         (run (list key))
+         (still (and (agent-workspace-telegram-bot--asks-p entry)
+                     (lambda () (and (eq (plist-get entry :sending) run)
+                                     (agent-workspace-telegram-bot--asks-p entry)))))
+         (ids (reverse ids)))
+    (plist-put entry :sending run)
     (plist-put entry :delivered nil)
-    (let* ((label (agent-workspace-telegram-bot--shown-label entry))
-           (chat (plist-get entry :chat))
-           (where (append (list :chat_id chat)
-                          (and thread (list :message_thread_id thread))
-                          (and (plist-get entry :silent) (list :disable_notification t))))
-           ;; Laid out before it's cut: a table cut in two keeps its columns.
-           (chunks (agent-workspace-telegram-bot--chunks (agent-workspace-telegram-bot--layout text) (if attachment 1000 agent-workspace-telegram-bot--part-max)))
-           (calls (append
-                   (when attachment
-                     (list (list (if photo "sendPhoto" "sendDocument")
-                                 (append where (list (if photo :photo :document) (list :file attachment))
-                                         (unless (and (string-empty-p (car chunks)) (not label))
-                                           (list :caption (agent-workspace-telegram-bot-html (car chunks) label) :parse_mode "HTML"))))))
-                   (seq-map-indexed
-                    (lambda (chunk index)
-                      (list "sendMessage" (append where
-                                                  (list :text (agent-workspace-telegram-bot-html chunk (and (= index 0) (not attachment) label))
-                                                        :parse_mode "HTML" :link_preview_options '(:is_disabled t)))))
-                    (if attachment (cdr chunks) chunks))))
-           (last-call (car (last calls)))
-           (left (length calls))
-           (run (list key))
-           (still (and (agent-workspace-telegram-bot--asks-p entry)
-                       (lambda () (and (eq (plist-get entry :run) run)
-                                       (agent-workspace-telegram-bot--asks-p entry)))))
-           (refused nil))
-      ;; Sent anew meanwhile (moved, its topic refused): what's left of this
-      ;; run is dropped.
-      (plist-put entry :run run)
-      (when keyboard
-        (setcar (cdr last-call) (append (cadr last-call) (list :reply_markup (car keyboard)))))
-      (when-let* ((reply-to (plist-get entry :reply-to)))
-        (setcar (cdar calls) (append (cadar calls) (list :reply_parameters (list :message_id reply-to :allow_sending_without_reply t)))))
-      (dolist (call calls)
-        (agent-workspace-telegram-bot--enqueue
-         (car call) (cadr call)
-         (lambda (answer)
-           (cond
-            ((not (eq (plist-get entry :run) run)))
-            ((and thread (agent-workspace-telegram-bot--thread-refused-p answer))
-             (run-hook-with-args 'agent-workspace-telegram-bot-group-thread-failed-functions
-                                 chat thread (plist-get answer :description))
-             (agent-workspace-telegram-bot--deliver key nil text attachment photo keyboard))
-            (t
-             (cl-decf left)
-             (if (plist-get answer :ok)
-                 (agent-workspace-telegram-bot--part-sent key answer (eq call last-call))
+    (cl-labels
+        ((next ()
+           (if (not calls)
+               (agent-workspace-telegram-bot--parts-sent key (reverse ids))
+             (pcase-let ((`(,method ,params ,shown) (pop calls)))
+               (agent-workspace-telegram-bot--enqueue
+                method params
+                (lambda (answer)
+                  (when (and (eq (plist-get entry :sending) run) (= sending agent-workspace-telegram-bot--sending))
+                    (answered answer method shown)))
+                nil still))))
+         (answered (answer method shown)
+           (if-let* (((plist-get answer :ok))
+                     (id (plist-get (plist-get answer :result) :message_id)))
+               (progn
+                 (push id ids)
+                 (puthash (agent-workspace-telegram-bot--message-key (plist-get entry :chat) id) key
+                          agent-workspace-telegram-bot--by-message)
+                 (agent-workspace-telegram-bot--shown-put entry id shown)
+                 (when (member method '("sendPhoto" "sendDocument"))
+                   (plist-put entry :attachment id))
+                 (next))
+             (if (and thread-refused (agent-workspace-telegram-bot--thread-refused-p answer))
+                 (funcall thread-refused (plist-get answer :description))
                (let ((why (agent-workspace-telegram-bot--why answer)))
                  (agent-workspace-telegram-bot--sent-said entry why)
-                 (unless (plist-get answer :dropped)
-                   (setq refused why))))
-             (when (= left 0)
-               (if (and refused (agent-workspace-telegram-bot--asks-p entry))
-                   (agent-workspace-telegram-bot--send-short key refused)
-                 (agent-workspace-telegram-bot--sent-said entry nil)
-                 (agent-workspace-telegram-bot--parts-answered key))))))
-         nil still)))))
+                 (cond ((plist-get answer :dropped)
+                        (when ids
+                          (plist-put entry :left-out (or (plist-get entry :text) "")))
+                        (agent-workspace-telegram-bot--parts-sent key (reverse ids)))
+                       ((and still (funcall still))
+                        (agent-workspace-telegram-bot--send-short key ids why))
+                       (t (next))))))))
+      (next))))
 
 (defun agent-workspace-telegram-bot--why (answer)
   "Why ANSWER, not ok, says a message wasn't sent: Telegram's words."
   (agent-workspace-telegram-bot-redact
    (or (plist-get answer :description) "no answer from Telegram (the network?)")))
 
-(defun agent-workspace-telegram-bot--part-sent (key answer last)
-  "A part of KEY's message sent, as ANSWER says: its id kept.
-LAST non-nil if it's the last part, the one with its buttons: the
-message's :message-id, whichever is answered last."
-  (when-let* ((entry (gethash key agent-workspace-telegram-bot--handles))
-              (id (plist-get (plist-get answer :result) :message_id)))
-    (puthash (agent-workspace-telegram-bot--message-key (plist-get entry :chat) id) key
-             agent-workspace-telegram-bot--by-message)
-    (plist-put entry :ids (cons id (plist-get entry :ids)))
-    (when last
-      (plist-put entry :message-id id)
-      (agent-workspace-telegram-bot--edit-pending key))))
+(defun agent-workspace-telegram-bot--parts-sent (key ids)
+  "KEY's message's parts all answered, IDS those Telegram has, in order.
+Edited as asked meanwhile, those waiting for it told.  None: its earlier
+ones, if any, stay its own."
+  (let ((entry (gethash key agent-workspace-telegram-bot--handles)))
+    (plist-put entry :sending nil)
+    (when ids
+      (dolist (id (seq-difference (plist-get entry :ids) ids))
+        (remhash (agent-workspace-telegram-bot--message-key (plist-get entry :chat) id) agent-workspace-telegram-bot--by-message))
+      (plist-put entry :ids ids)
+      (plist-put entry :message-id (car (last ids))))
+    ;; Nothing if a part was refused: told then.
+    (agent-workspace-telegram-bot--sent-said entry nil)
+    (when-let* (((plist-get entry :message-id))
+                (pending (plist-get entry :pending)))
+      (plist-put entry :pending nil)
+      (apply #'agent-workspace-telegram-bot-edit key pending))
+    ;; Not when that edit sends more parts: once they're sent.
+    (when (and (plist-get entry :ids) (not (plist-get entry :sending)))
+      (agent-workspace-telegram-bot--delivered entry))))
 
-(defun agent-workspace-telegram-bot--edit-pending (key)
-  "The edit of KEY's message asked before it had its id, if any: now."
-  (when-let* ((entry (gethash key agent-workspace-telegram-bot--handles))
-              (pending (plist-get entry :pending)))
-    (plist-put entry :pending nil)
-    (apply #'agent-workspace-telegram-bot-edit key pending)))
+(defun agent-workspace-telegram-bot--shown-put (entry id shown)
+  "ENTRY's part ID shows SHOWN, (HTML . KEYBOARD); nil: not known."
+  (plist-put entry :shown (cons (cons id shown) (assq-delete-all id (plist-get entry :shown)))))
 
-(defun agent-workspace-telegram-bot--parts-answered (key)
-  "Each part of KEY's message sent, or not to be.
-Those Telegram has are the message, its last one missing or not: edited as
-asked meanwhile, those waiting for it told.  None: nothing."
-  (when-let* ((entry (gethash key agent-workspace-telegram-bot--handles))
-              (ids (plist-get entry :ids)))
-    (unless (plist-get entry :message-id)
-      (plist-put entry :message-id (apply #'max ids)))
-    (agent-workspace-telegram-bot--edit-pending key)
-    (agent-workspace-telegram-bot--delivered entry)))
-
-(defun agent-workspace-telegram-bot--send-short (key why)
+(defun agent-workspace-telegram-bot--send-short (key ids why)
   "KEY's message, refused for good (WHY) while it waits, sent in short.
 Its :short, plain, without buttons, a reply and silent as it was, in
-place of the parts Telegram has, deleted.  None, or refused too: a
-warning in Emacs."
-  (when-let* ((entry (gethash key agent-workspace-telegram-bot--handles)))
-    (let ((chat (plist-get entry :chat))
-          (thread (plist-get entry :thread))
-          (short (plist-get entry :short))
-          (run (plist-get entry :run))
-          (warn (lambda (why)
-                  (display-warning 'telegram
-                                   (format "%s (Telegram refused it: %s)"
-                                           (or (plist-get entry :short) "Something that waits for you wasn't sent: answer it in Emacs.")
-                                           why)
-                                   :warning))))
-      (dolist (id (plist-get entry :ids))
-        (remhash (agent-workspace-telegram-bot--message-key chat id) agent-workspace-telegram-bot--by-message)
-        (agent-workspace-telegram-bot--enqueue "deleteMessage" (list :chat_id chat :message_id id)
-                                   #'ignore agent-workspace-telegram-bot--undeletable))
-      (plist-put entry :ids nil)
-      (plist-put entry :message-id nil)
-      (plist-put entry :buttons nil)
-      (plist-put entry :values nil)
-      (if (not short)
-          (funcall warn why)
-        (plist-put entry :text short)
-        (plist-put entry :shortened t)
-        (agent-workspace-telegram-bot--enqueue
-         "sendMessage"
-         (append (list :chat_id chat) (and thread (list :message_thread_id thread)) (list :text short)
-                 (and (plist-get entry :silent) (list :disable_notification t))
-                 (when-let* ((reply-to (plist-get entry :reply-to)))
-                   (list :reply_parameters (list :message_id reply-to :allow_sending_without_reply t))))
-         (lambda (answer)
-           (when (eq (plist-get entry :run) run)
-             (cond ((plist-get answer :ok)
-                    (agent-workspace-telegram-bot--part-sent key answer t)
-                    (agent-workspace-telegram-bot--parts-answered key))
-                   ((not (plist-get answer :dropped))
-                    (funcall warn (agent-workspace-telegram-bot--why answer))))))
-         nil
-         (lambda () (and (eq (plist-get entry :run) run)
-                         (agent-workspace-telegram-bot--asks-p entry))))))))
+place of IDS, the parts of it Telegram has, deleted.  None, or refused
+too: a warning in Emacs."
+  (let* ((entry (gethash key agent-workspace-telegram-bot--handles))
+         (short (plist-get entry :short))
+         (left (seq-difference (plist-get entry :ids) ids)))
+    (dolist (id ids)
+      (agent-workspace-telegram-bot--delete-part entry id))
+    (plist-put entry :ids left)
+    (plist-put entry :message-id (and left (apply #'max left)))
+    (plist-put entry :buttons nil)
+    (plist-put entry :values nil)
+    (if (and short (not (plist-get entry :shortened)))
+        (progn
+          (plist-put entry :text short)
+          (plist-put entry :shortened t)
+          (agent-workspace-telegram-bot--send-parts
+           key
+           (list (list "sendMessage"
+                       (append (agent-workspace-telegram-bot--where entry) (list :text short)
+                               (agent-workspace-telegram-bot--reply entry))
+                       (list (agent-workspace-telegram-bot--escape short))))
+           nil))
+      (display-warning 'telegram
+                       (format "%s (Telegram refused it: %s)"
+                               (or short "Something that waits for you wasn't sent: answer it in Emacs.")
+                               why)
+                       :warning)
+      (agent-workspace-telegram-bot--parts-sent key nil))))
 
 (defun agent-workspace-telegram-bot-short-text (handle)
   "The short text HANDLE's message was sent as, refused as it was.
@@ -1245,18 +1328,24 @@ Its :when-sent (`agent-workspace-telegram-bot--when-sent'), each called once."
   (let ((waiting (plist-get entry :when-sent)))
     (plist-put entry :when-sent nil)
     (dolist (function waiting)
-      (funcall function (sort (copy-sequence (plist-get entry :ids)) #'<)))))
+      (funcall function (agent-workspace-telegram-bot--all-ids entry)))))
+
+(defun agent-workspace-telegram-bot--all-ids (entry)
+  "The ids of ENTRY's message's parts, and of its copies asked again below.
+The oldest first."
+  (sort (delete-dups (append (plist-get entry :earlier) (plist-get entry :ids) nil)) #'<))
 
 (defun agent-workspace-telegram-bot--when-sent (handle function)
   "FUNCTION called with the ids of HANDLE's message, once Telegram has it:
 now if it has, else once it has each of its parts.  The ids of its parts
-\(a long text cut in pieces, a file and its text), the oldest first:
+\(a long text cut in pieces, a file and its text), and of its copies asked
+again below (`agent-workspace-telegram-bot-resend'), the oldest first:
 \(501 502).  A part refused or no longer to send: those of the
 others.  Never sent (refused, answered before, the handle forgotten): never
 called."
   (when-let* ((entry (gethash handle agent-workspace-telegram-bot--handles)))
     (if (plist-get entry :delivered)
-        (funcall function (sort (copy-sequence (plist-get entry :ids)) #'<))
+        (funcall function (agent-workspace-telegram-bot--all-ids entry))
       (plist-put entry :when-sent (append (plist-get entry :when-sent) (list function))))))
 
 (defun agent-workspace-telegram-bot-delete (handle)
@@ -1305,23 +1394,64 @@ popup, nothing sent."
 
 (cl-defun agent-workspace-telegram-bot-edit (handle text &key buttons)
   "Change the message of HANDLE to TEXT, with BUTTONS (none: its buttons gone).
-Not sent yet (no id from Telegram): changed once it is."
-  (let ((entry (gethash handle agent-workspace-telegram-bot--handles)))
-    (when entry
-      (let ((id (plist-get entry :message-id)))
-        (if (not id)
-            (plist-put entry :pending (list text :buttons buttons))
-          (let ((keyboard (and buttons (agent-workspace-telegram-bot--keyboard handle buttons))))
-            (plist-put entry :values (cdr keyboard))
-            ;; Sent again as it is now (`agent-workspace-telegram-bot-resend').
-            (plist-put entry :buttons buttons)
-            (plist-put entry :text text)
-            (agent-workspace-telegram-bot--enqueue
-             "editMessageText"
-             (append (list :chat_id (plist-get entry :chat) :message_id id
-                           :text (agent-workspace-telegram-bot-html text (agent-workspace-telegram-bot--shown-label entry)) :parse_mode "HTML")
-                     (and keyboard (list :reply_markup (car keyboard))))
-             #'ignore)))))))
+In several parts: each to its piece of TEXT, BUTTONS under the last; those it
+lacks sent, those too many deleted.  Not sent yet (no id from Telegram), or its
+parts being sent: changed once they are."
+  (when-let* ((entry (gethash handle agent-workspace-telegram-bot--handles)))
+    (if (or (plist-get entry :sending) (not (plist-get entry :message-id)))
+        (plist-put entry :pending (list text :buttons buttons))
+      (let* ((keyboard (and buttons (agent-workspace-telegram-bot--keyboard handle buttons)))
+             (pieces (agent-workspace-telegram-bot--edit-pieces entry text))
+             (ids (agent-workspace-telegram-bot--part-ids entry))
+             (kept (seq-take ids (length pieces)))
+             (missing (nthcdr (length kept) pieces)))
+        (plist-put entry :values (cdr keyboard))
+        ;; Sent again as it is now (`agent-workspace-telegram-bot-resend').
+        (plist-put entry :buttons buttons)
+        (plist-put entry :text text)
+        (seq-do-indexed
+         (lambda (id index)
+           (agent-workspace-telegram-bot--edit-part entry id (nth index pieces)
+                                        (and (= (1+ index) (length pieces)) (car keyboard))))
+         kept)
+        (dolist (id (nthcdr (length kept) ids))
+          (agent-workspace-telegram-bot--delete-part entry id))
+        (plist-put entry :ids kept)
+        (plist-put entry :message-id (car (last kept)))
+        (when missing
+          (agent-workspace-telegram-bot--send-parts
+           handle
+           (agent-workspace-telegram-bot--text-calls entry missing (car keyboard) t)
+           kept))))))
+
+(defun agent-workspace-telegram-bot--edit-part (entry id html keyboard)
+  "ENTRY's part ID changed to HTML, with KEYBOARD (nil: none).
+Showing that already: nothing."
+  (let ((shown (cons html keyboard))
+        (caption (eql id (plist-get entry :attachment))))
+    (unless (equal shown (alist-get id (plist-get entry :shown)))
+      (agent-workspace-telegram-bot--shown-put entry id shown)
+      (agent-workspace-telegram-bot--enqueue
+       (if caption "editMessageCaption" "editMessageText")
+       (append (list :chat_id (plist-get entry :chat) :message_id id
+                     (if caption :caption :text) html :parse_mode "HTML")
+               (and keyboard (list :reply_markup keyboard)))
+       (lambda (answer)
+         (unless (plist-get answer :ok)
+           (agent-workspace-telegram-bot--shown-put entry id nil)))))))
+
+(defun agent-workspace-telegram-bot--delete-part (entry id)
+  "ENTRY's part ID, one too many now, deleted.
+Too old to delete: left as a dash, its buttons gone."
+  (let ((chat (plist-get entry :chat)))
+    (remhash (agent-workspace-telegram-bot--message-key chat id) agent-workspace-telegram-bot--by-message)
+    (agent-workspace-telegram-bot--enqueue
+     "deleteMessage" (list :chat_id chat :message_id id)
+     (lambda (answer)
+       (when (and (not (plist-get answer :ok))
+                  (agent-workspace-telegram-bot--quiet-p agent-workspace-telegram-bot--undeletable answer))
+         (agent-workspace-telegram-bot--enqueue "editMessageText" (list :chat_id chat :message_id id :text "—") #'ignore)))
+     agent-workspace-telegram-bot--undeletable)))
 
 (defun agent-workspace-telegram-bot-drop-buttons (handle)
   "HANDLE's message's buttons gone, its text as it is.
@@ -1339,47 +1469,37 @@ for one closed whose buttons stayed (the edit removing them refused).  A press
 on one still calls its callback.  Gone already: not said in Emacs."
   (when-let* ((entry (gethash handle agent-workspace-telegram-bot--handles))
               (id (plist-get entry :message-id)))
+    (agent-workspace-telegram-bot--shown-put entry id nil)
     (agent-workspace-telegram-bot--enqueue "editMessageReplyMarkup" (list :chat_id (plist-get entry :chat) :message_id id)
                                #'ignore "message is not modified")))
 
 (defun agent-workspace-telegram-bot-message-id (handle)
   "The Telegram id of HANDLE's message once sent, else nil.
-Cut in pieces: its last part's, the one with its buttons."
+Cut in pieces: its last part's, the one with its buttons, once it has all."
   (plist-get (gethash handle agent-workspace-telegram-bot--handles) :message-id))
 
 (defun agent-workspace-telegram-bot-resend (handle)
   "Send HANDLE's message again, at the bottom of the chat, with its buttons.
-Its earlier one's gone, \"asked again below\": the same handle, a press
-on it as on the first."
+Its earlier one's gone, \"asked again below\" (under its last part): the
+same handle, a press on it as on the first.  Its file, if any, isn't sent
+again.  Being sent already: nothing."
   (when-let* ((entry (gethash handle agent-workspace-telegram-bot--handles))
-              (old (plist-get entry :message-id)))
-    (let* ((keyboard (and (plist-get entry :buttons) (agent-workspace-telegram-bot--keyboard handle (plist-get entry :buttons))))
-           (chat (plist-get entry :chat))
-           (again (list handle))
-           (still (and (agent-workspace-telegram-bot--asks-p entry)
-                       ;; Asked again since: that one.
-                       (lambda () (and (eq (plist-get entry :again) again)
-                                       (agent-workspace-telegram-bot--asks-p entry))))))
-      (plist-put entry :again again)
-      (agent-workspace-telegram-bot--enqueue
-       "editMessageText"
-       (list :chat_id chat :message_id old
-             :text (agent-workspace-telegram-bot-html (format "%s\n\n(asked again below)" (plist-get entry :text))
-                                          (agent-workspace-telegram-bot--shown-label entry))
-             :parse_mode "HTML")
-       #'ignore)
-      (agent-workspace-telegram-bot--enqueue
-       "sendMessage"
-       (append (list :chat_id chat :text (agent-workspace-telegram-bot-html (plist-get entry :text) (agent-workspace-telegram-bot--shown-label entry))
-                     :parse_mode "HTML")
-               (and (plist-get entry :thread) (list :message_thread_id (plist-get entry :thread)))
-               (and keyboard (list :reply_markup (car keyboard))))
-       (lambda (answer)
-         (when-let* ((id (plist-get (plist-get answer :result) :message_id)))
-           (remhash (agent-workspace-telegram-bot--message-key chat old) agent-workspace-telegram-bot--by-message)
-           (puthash (agent-workspace-telegram-bot--message-key chat id) handle agent-workspace-telegram-bot--by-message)
-           (plist-put entry :message-id id)))
-       nil still))))
+              ((plist-get entry :message-id))
+              ((not (plist-get entry :sending)))
+              (text (or (plist-get entry :text) ""))
+              (ids (agent-workspace-telegram-bot--part-ids entry))
+              (old (car (last ids))))
+    (agent-workspace-telegram-bot--edit-part
+     entry old
+     (concat (or (car (alist-get old (plist-get entry :shown)))
+                 (car (last (agent-workspace-telegram-bot--edit-pieces entry text))))
+             "\n\n(asked again below)")
+     nil)
+    (plist-put entry :earlier (append ids (plist-get entry :earlier)))
+    (plist-put entry :reply-to nil)
+    (agent-workspace-telegram-bot--deliver handle (plist-get entry :thread) text nil nil
+                               (and (plist-get entry :buttons)
+                                    (agent-workspace-telegram-bot--keyboard handle (plist-get entry :buttons))))))
 
 (defun agent-workspace-telegram-bot-waiting ()
   "The handles of the messages sent that still wait for you, oldest first.
@@ -1422,6 +1542,8 @@ first."
     (unless (plist-get entry :label)
       (plist-put entry :label label))
     (plist-put entry :reply-to nil)
+    (plist-put entry :ids nil)
+    (plist-put entry :message-id nil)
     (agent-workspace-telegram-bot--deliver handle thread (or (plist-get entry :text) "") nil nil
                                (and (plist-get entry :buttons)
                                     (agent-workspace-telegram-bot--keyboard handle (plist-get entry :buttons))))))

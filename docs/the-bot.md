@@ -43,7 +43,8 @@ raised hand, the [agent command](#the-agent-command)'s `send` and `ask`.
 | A table | Aligned columns in a monospace block, a line under its header. A `---:` column is right-aligned, a `:---:` one centred. Its cells' `code` and **bold** show as plain text |
 
 Anything else shows as typed. A message too long for one comes in several, cut between lines. A table or a code block
-cut in two shows the same in each: the table keeps its columns.
+cut in two shows the same in each: the table keeps its columns. The parts come in order, the buttons under the last.
+Answered, only the parts that change are edited.
 
 ## Your presence
 
@@ -71,7 +72,8 @@ Emacs offline, or Telegram answering with a server error:
 - What waits for you (a raised hand, a question) is tried again after 5, 10, 30, then every 60 seconds
   (`agent-workspace-telegram-bot-retries`), and Emacs says so once. It comes once Telegram answers, its buttons
   working.
-- Answered in Emacs meanwhile, or its agent gone on without it: it isn't sent.
+- Answered in Emacs meanwhile, or its agent gone on without it: it isn't sent. If some of its parts are there already,
+  the rest aren't sent, and the last one there says how it was answered.
 - Anything else (an agent's answer, a message's update) is sent once and not tried again: read it in Emacs. An agent's
   own `send` is told that it failed.
 - What you write meanwhile stays with Telegram, and comes to Emacs once it's back in reach.
@@ -79,7 +81,8 @@ Emacs offline, or Telegram answering with a server error:
   come twice. Answer the last one: the other's buttons don't work.
 
 A request Telegram refuses for good comes in short instead: "ada (builder) asks something Telegram didn't take: answer
-in Emacs." If that's refused too, Emacs shows a warning. Forgetting the bot stops the tries.
+in Emacs." Its parts sent before the refusal are deleted. If that's refused too, Emacs shows a warning. Forgetting the
+bot stops the tries.
 
 ## The bot's commands
 

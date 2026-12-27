@@ -8,9 +8,9 @@
 ;; polling (again at once, after a while when Telegram is out of reach, stopped
 ;; on a refused token), sending (HTML, long text cut, a file, buttons and their
 ;; presses (a popup), a reply traced to what it's about, an edit, answered
-;; elsewhere), the rate, Telegram out of reach or refusing what waits for you,
-;; forgetting it.  curl: its configuration on its stdin,
-;; the token on no command line.
+;; elsewhere, a message in several parts), the rate, Telegram out of reach or
+;; refusing what waits for you, forgetting it.  curl: its configuration on its
+;; stdin, the token on no command line.
 
 ;;; Code:
 
@@ -481,6 +481,188 @@ press on them as on the first."
   (agent-workspace-telegram-test-with
     (should-error (agent-workspace-telegram-bot-send "Hi") :type 'user-error)))
 
+;; ====== A MESSAGE IN SEVERAL PARTS ======
+
+(defun agent-workspace-telegram-test-bot--lines (n)
+  "N numbered lines, 26 characters each with its newline."
+  (mapconcat (lambda (k) (format "line %4d of a long text." k)) (number-sequence 1 n) "\n"))
+
+(defun agent-workspace-telegram-test-bot--shown (chat)
+  "What CHAT (an id) shows of the bot's messages, the oldest first.
+Each (ID TEXT LABELS), LABELS its buttons': as sent, then as edited, the
+refused edits and the deleted messages left out."
+  (let (shown)
+    (dolist (sent (agent-workspace-telegram-test-bot-sent-to chat))
+      (push (list (plist-get sent :message_id) (or (plist-get sent :text) (plist-get sent :caption))
+                  (plist-get sent :reply_markup))
+            shown))
+    (pcase-dolist (`(,method . ,params) (reverse agent-workspace-telegram-test-bot-calls))
+      (when-let* (((string-prefix-p "editMessage" method))
+                  ((not (agent-workspace-telegram-test-bot--too-long params)))
+                  (message (assoc (plist-get params :message_id) shown)))
+        (when-let* ((text (or (plist-get params :text) (plist-get params :caption))))
+          (setf (nth 1 message) text))
+        (setf (nth 2 message) (plist-get params :reply_markup))))
+    (mapcar (pcase-lambda (`(,id ,text ,markup))
+              (list id text (mapcar (lambda (button) (plist-get button :text))
+                                    (apply #'append (plist-get markup :inline_keyboard)))))
+            (seq-remove (lambda (message) (member (cons chat (car message)) agent-workspace-telegram-test-bot-deleted))
+                        (nreverse shown)))))
+
+(defun agent-workspace-telegram-test-bot--delivered (handle)
+  "Wait until Telegram has HANDLE's message, each of its parts."
+  (let (ids)
+    (agent-workspace-telegram-bot--when-sent handle (lambda (all) (setq ids all)))
+    (agent-workspace-telegram-test-wait (lambda () ids) "each part sent")
+    ids))
+
+(ert-deftest agent-workspace-telegram-bot/parts-answered-in-any-order ()
+  "Telegram's answers slower for the first parts than for the last: a press
+on the last part, the one with the buttons, reaches the callback."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let* ((delay 0.3) pressed handle
+           (respond (symbol-function 'agent-workspace-telegram-test-bot--respond)))
+      (cl-letf (((symbol-function 'agent-workspace-telegram-test-bot--respond)
+                 (lambda (callback answer)
+                   (if (not (plist-get (plist-get answer :result) :message_id))
+                       (funcall respond callback answer)
+                     (run-at-time delay nil callback answer)
+                     (setq delay (max 0 (- delay 0.15)))))))
+        (setq handle (agent-workspace-telegram-bot-send (agent-workspace-telegram-test-bot--lines 400)
+                                            :buttons '((("Yes" . yes)))
+                                            :callback (lambda (value _about) (push value pressed))))
+        (agent-workspace-telegram-test-bot--wait-sent 3)
+        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-bot-message-id handle)) "its id")
+        (agent-workspace-telegram-test-settle 0.4))
+      (let ((sent (agent-workspace-telegram-test-bot-last-sent)))
+        (should (plist-get sent :reply_markup))
+        (should (equal (agent-workspace-telegram-bot-message-id handle) (plist-get sent :message_id)))
+        (agent-workspace-telegram-test-bot-press (format "%d:0" handle) (plist-get sent :message_id))
+        (agent-workspace-telegram-test-bot-handled)
+        (should (equal pressed '(yes)))))))
+
+(ert-deftest agent-workspace-telegram-bot/parts-one-after-the-other ()
+  "Each part sent once Telegram has the one before, also after a 429."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let ((text (agent-workspace-telegram-test-bot--lines 400)) handle)
+      (push '("sendMessage" . (:ok nil :error_code 429 :description "Too Many Requests" :parameters (:retry_after 0.2)))
+            agent-workspace-telegram-test-bot-replies)
+      (setq handle (agent-workspace-telegram-bot-send text :buttons '(("Yes"))))
+      ;; The first refused for now: the second waits for it.
+      (agent-workspace-telegram-test-settle 0.1)
+      (should (= (length (agent-workspace-telegram-test-bot-calls-of "sendMessage")) 1))
+      (agent-workspace-telegram-test-bot--delivered handle)
+      (let ((shown (agent-workspace-telegram-test-bot--shown 4242)))
+        (should (equal (mapconcat #'cadr shown "\n") text))
+        (should (equal (mapcar #'caddr shown) '(nil nil ("Yes"))))))))
+
+(ert-deftest agent-workspace-telegram-bot/parts-settled ()
+  "A message in parts settled: said under its last, each of the others as it
+was, its buttons gone; asked before Telegram had it all too."
+  (dolist (early '(nil t))
+    (agent-workspace-telegram-test-with
+      (agent-workspace-telegram-test-bot-paired)
+      (let* ((text (agent-workspace-telegram-test-bot--lines 400))
+             (handle (agent-workspace-telegram-bot-send text :buttons '(("Yes")))))
+        (unless early (agent-workspace-telegram-test-bot--delivered handle))
+        (agent-workspace-telegram-bot-settled handle "Yes")
+        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-of "editMessageText")) "the edit")
+        (agent-workspace-telegram-test-settle 0.1)
+        (let ((shown (agent-workspace-telegram-test-bot--shown 4242)))
+          (should (= (length shown) 3))
+          (should (equal (mapconcat #'cadr shown "\n") (concat text "\n\n✓ Yes")))
+          (should-not (delq nil (mapcar #'caddr shown)))
+          ;; Only what changed is edited.
+          (should (= (length (agent-workspace-telegram-test-bot-calls-of "editMessageText")) 1)))))))
+
+(ert-deftest agent-workspace-telegram-bot/parts-edited-to-more-or-fewer ()
+  "Edited to a longer text: the parts it lacks sent, without a notification,
+its buttons under the last, working; to a shorter one: those too many
+deleted, all its ids still known."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let* (pressed
+           (long (agent-workspace-telegram-test-bot--lines 400))
+           (handle (agent-workspace-telegram-bot-send "Short" :buttons '((("Yes" . yes)))
+                                          :callback (lambda (value _about) (push value pressed)))))
+      (agent-workspace-telegram-test-bot--delivered handle)
+      (agent-workspace-telegram-bot-edit handle long :buttons '((("No" . no))))
+      (let ((ids (agent-workspace-telegram-test-bot--delivered handle))
+            (shown (agent-workspace-telegram-test-bot--shown 4242)))
+        (should (equal (mapcar #'car shown) ids))
+        (should (equal (mapconcat #'cadr shown "\n") long))
+        (should (equal (mapcar #'caddr shown) '(nil nil ("No"))))
+        (should (plist-get (agent-workspace-telegram-test-bot-last-sent) :disable_notification))
+        (agent-workspace-telegram-test-bot-press (format "%d:0" handle) (car (last ids)))
+        (agent-workspace-telegram-test-bot-handled)
+        (should (equal pressed '(no)))
+        (agent-workspace-telegram-bot-edit handle "Done")
+        (agent-workspace-telegram-test-wait (lambda () (= (length agent-workspace-telegram-test-bot-deleted) 2)) "two deleted")
+        (should (equal (agent-workspace-telegram-test-bot--shown 4242) (list (list (car ids) "Done" nil))))
+        (should (equal (agent-workspace-telegram-test-bot--delivered handle) (list (car ids))))))))
+
+(ert-deftest agent-workspace-telegram-bot/a-part-too-many-not-deletable ()
+  "A part too many, too old to delete: left as a dash, its buttons gone."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let ((handle (agent-workspace-telegram-bot-send (agent-workspace-telegram-test-bot--lines 200) :buttons '(("Yes")))))
+      (agent-workspace-telegram-test-bot--delivered handle)
+      (push '("deleteMessage" . (:ok nil :error_code 400 :description "Bad Request: message can't be deleted"))
+            agent-workspace-telegram-test-bot-replies)
+      (agent-workspace-telegram-bot-edit handle "Done")
+      (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-bot-calls-of "editMessageText")) 2)) "both edited")
+      (should (equal (mapcar #'cdr (agent-workspace-telegram-test-bot--shown 4242)) '(("Done" nil) ("—" nil)))))))
+
+(ert-deftest agent-workspace-telegram-bot/parts-sent-again ()
+  "A message in parts sent again: in parts, within the limit, its buttons
+working; the first copy's gone, said there; settled, only the new one is."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let* (pressed
+           (text (agent-workspace-telegram-test-bot--lines 400))
+           (handle (agent-workspace-telegram-bot-send text :buttons '((("Yes" . yes)))
+                                          :callback (lambda (value _about) (push value pressed))))
+           (first (agent-workspace-telegram-test-bot--delivered handle)))
+      (agent-workspace-telegram-bot-resend handle)
+      (let ((again (seq-difference (agent-workspace-telegram-test-bot--delivered handle) first))
+            (shown (agent-workspace-telegram-test-bot--shown 4242)))
+        (should (= (length again) 3))
+        (should (equal (mapconcat #'cadr (seq-take shown 3) "\n") (concat text "\n\n(asked again below)")))
+        (should (equal (mapconcat #'cadr (seq-drop shown 3) "\n") text))
+        (should (equal (mapcar #'caddr shown) '(nil nil nil nil nil ("Yes"))))
+        (agent-workspace-telegram-test-bot-press (format "%d:0" handle) (car (last again)))
+        (agent-workspace-telegram-test-bot-handled)
+        (should (equal pressed '(yes)))
+        (agent-workspace-telegram-bot-settled handle "Yes")
+        (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-bot-calls-of "editMessageText")) 2)) "settled")
+        (should (equal (mapconcat #'cadr (seq-drop (agent-workspace-telegram-test-bot--shown 4242) 3) "\n")
+                       (concat text "\n\n✓ Yes")))))))
+
+(ert-deftest agent-workspace-telegram-bot/a-file-s-caption-edited ()
+  "A file with a long caption and buttons, settled: its caption stays one,
+the rest's part edited, its buttons gone; a short one's own caption edited."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let* ((log (agent-workspace-telegram-test-file "telegram/build.log" "error\n"))
+           (text (agent-workspace-telegram-test-bot--lines 60))
+           (long (agent-workspace-telegram-bot-send text :file log :buttons '(("Yes"))))
+           (short (agent-workspace-telegram-bot-send "This?" :photo log :buttons '(("Yes")))))
+      (mapc #'agent-workspace-telegram-test-bot--delivered (list long short))
+      (agent-workspace-telegram-bot-settled long "Yes")
+      (agent-workspace-telegram-bot-settled short "Yes")
+      (agent-workspace-telegram-test-wait (lambda () (and (agent-workspace-telegram-test-bot-calls-of "editMessageText")
+                                               (agent-workspace-telegram-test-bot-calls-of "editMessageCaption")))
+                           "both edited")
+      (let ((shown (agent-workspace-telegram-test-bot--shown 4242)))
+        (should (= (length shown) 3))
+        (should-not (delq nil (mapcar #'caddr shown)))
+        (should (equal (mapconcat #'cadr (seq-remove (lambda (message) (string-prefix-p "This?" (cadr message))) shown) "\n")
+                       (concat text "\n\n✓ Yes")))
+        (should (member "This?\n\n✓ Yes" (mapcar #'cadr shown))))
+      (should-not agent-workspace-telegram-test-bot-unknown))))
+
 ;; ====== THE RATE ======
 
 (ert-deftest agent-workspace-telegram-bot/the-rate ()
@@ -637,8 +819,8 @@ buttons; answered, that one says so."
     (should (= (length warned) 2))))
 
 (ert-deftest agent-workspace-telegram-bot/a-part-out-of-reach-completed ()
-  "A long one, no answer to its first part: that part sent again alone, its
-buttons working though the first came last; each part its own, to delete."
+  "A long one, no answer to its first part: that part sent again, the next
+after it, its buttons working; each part its own, to delete."
   (agent-workspace-telegram-test-bot-retrying
     (push (cons "sendMessage" 'network-error) agent-workspace-telegram-test-bot-replies)
     (let* (pressed ids
@@ -670,24 +852,122 @@ sent, the one there says it's answered, and is its own to delete."
       (should (equal (plist-get (car (agent-workspace-telegram-test-bot-calls-of "editMessageText")) :message_id)
                      (car ids))))))
 
-(ert-deftest agent-workspace-telegram-bot/a-part-refused-replaced ()
-  "A long one, a part refused for good: its other part deleted, its short
-form instead, the only one of its own."
+(ert-deftest agent-workspace-telegram-bot/a-later-part-out-of-reach-in-order ()
+  "A long one, no answer twice to its second part: the third waits for it,
+all in order, a press on the last working."
+  (agent-workspace-telegram-test-bot-retrying
+    (let* ((text (agent-workspace-telegram-test-bot--lines 400)) (left 2) pressed
+           (second (lambda (params) (and (string-prefix-p "line  154 " (plist-get params :text))
+                                         (>= (cl-decf left) 0)))))
+      (agent-workspace-telegram-test-bot--refuse "sendMessage" second 'network-error)
+      (let* ((handle (agent-workspace-telegram-bot-send text :buttons '(("Yes")) :still (lambda () t)
+                                                        :callback (lambda (value _about) (push value pressed))))
+             (ids (agent-workspace-telegram-test-bot--delivered handle))
+             (shown (agent-workspace-telegram-test-bot--shown 4242)))
+        (should (< left 0))
+        (should (equal (mapcar #'car shown) ids))
+        (should (equal (mapconcat #'cadr shown "\n") text))
+        (should (equal (mapcar #'caddr shown) '(nil nil ("Yes"))))
+        (agent-workspace-telegram-test-bot--press-first (agent-workspace-telegram-test-bot-last-sent))
+        (agent-workspace-telegram-test-wait (lambda () pressed) "the press")
+        (should (equal pressed '("Yes")))))))
+
+(ert-deftest agent-workspace-telegram-bot/parts-left-out-how-it-was-answered ()
+  "A long one answered while its second part is tried again: its first says
+how, within Telegram's limit, its last lines left out; edited again, only
+that changes."
   (agent-workspace-telegram-test-bot-retrying
     (agent-workspace-telegram-test-bot--refuse
-     "sendMessage" (lambda (params) (string-search "line 1 of" (plist-get params :text)))
-     agent-workspace-telegram-test-bot--refused)
-    (let (ids (handle (agent-workspace-telegram-bot-send (agent-workspace-telegram-test-bot--long)
-                                                         :buttons '(("Yes")) :still (lambda () t)
-                                                         :short "ada asks: answer in Emacs.")))
-      (agent-workspace-telegram-bot--when-sent handle (lambda (all) (setq ids all)))
-      (agent-workspace-telegram-test-wait (lambda () ids) "in short")
-      (agent-workspace-telegram-test-settle)
-      (pcase-let ((`(,short ,part) agent-workspace-telegram-test-bot-sent))
-        (should (equal (plist-get short :text) "ada asks: answer in Emacs."))
-        (should (equal ids (list (plist-get short :message_id))))
-        (should (equal (mapcar #'cdr agent-workspace-telegram-test-bot-deleted)
-                       (list (plist-get part :message_id))))))))
+     "sendMessage" (lambda (params) (string-prefix-p "line  154 " (plist-get params :text))) 'network-error)
+    (let* ((text (agent-workspace-telegram-test-bot--lines 400))
+           (handle (agent-workspace-telegram-bot-send text :buttons '(("Yes")) :still (lambda () t)))
+           (ended (lambda (ending)
+                    (agent-workspace-telegram-test-wait
+                     (lambda () (string-suffix-p (concat "\n…\n\n" ending)
+                                                 (or (cadar (agent-workspace-telegram-test-bot--shown 4242)) "")))
+                     ending))))
+      (agent-workspace-telegram-test-wait #'agent-workspace-telegram-test-bot-last-sent "its first part")
+      (agent-workspace-telegram-bot-settled handle "Yes")
+      (funcall ended "✓ Yes")
+      (agent-workspace-telegram-bot-edit handle (concat text "\n\n✓ Yes\n\ndeleted soon"))
+      (funcall ended "✓ Yes\n\ndeleted soon")
+      (let ((shown (agent-workspace-telegram-test-bot--shown 4242)))
+        (should (= (length shown) 1))
+        (should (string-prefix-p "line    1 " (cadar shown)))
+        (should-not (caddar shown))))))
+
+(ert-deftest agent-workspace-telegram-bot/a-part-refused-replaced ()
+  "A long one, a part refused for good: the parts there deleted, those after
+it not sent, its short form instead, the only one of its own; settled, that
+one says so."
+  (dolist (refused '("line    1 " "line  154 " "line  307 "))
+    (agent-workspace-telegram-test-bot-retrying
+      (agent-workspace-telegram-test-bot--refuse
+       "sendMessage" (lambda (params) (string-prefix-p refused (plist-get params :text)))
+       agent-workspace-telegram-test-bot--refused)
+      (let* ((handle (agent-workspace-telegram-bot-send (agent-workspace-telegram-test-bot--lines 400)
+                                                        :buttons '(("Yes")) :still (lambda () t)
+                                                        :short "ada asks: answer in Emacs."))
+             (ids (agent-workspace-telegram-test-bot--delivered handle)))
+        (agent-workspace-telegram-test-settle)
+        (pcase-let ((`(,short . ,parts) agent-workspace-telegram-test-bot-sent))
+          (should (= (length parts) (seq-position '("line    1 " "line  154 " "line  307 ") refused)))
+          (should (equal ids (list (plist-get short :message_id))))
+          (should (equal (sort (mapcar #'cdr agent-workspace-telegram-test-bot-deleted) #'<)
+                         (sort (mapcar (lambda (part) (plist-get part :message_id)) parts) #'<)))
+          (agent-workspace-telegram-bot-settled handle "Yes")
+          (agent-workspace-telegram-test-wait
+           (lambda () (agent-workspace-telegram-test-bot-calls-of "editMessageText")) "settled")
+          (should (equal (agent-workspace-telegram-test-bot--shown 4242)
+                         (list (list (car ids) "ada asks: answer in Emacs.\n\n✓ Yes" nil)))))))))
+
+(ert-deftest agent-workspace-telegram-bot/a-file-refused-replaced ()
+  "A photo or a file refused for good, or the rest of its long caption: its
+short form instead, a text; settled, edited as one."
+  (let ((file (agent-workspace-telegram-test-file "telegram/shot.png" "png")))
+    (pcase-dolist (`(,key ,method ,refused)
+                   '((:photo "sendPhoto" "sendPhoto") (:file "sendDocument" "sendDocument")
+                     (:photo "sendPhoto" "sendMessage")))
+      (agent-workspace-telegram-test-bot-retrying
+        (agent-workspace-telegram-test-bot--refuse
+         refused (lambda (params) (or (plist-get params :photo) (plist-get params :document)
+                                      (plist-get params :reply_markup)))
+         agent-workspace-telegram-test-bot--refused)
+        (let* ((handle (agent-workspace-telegram-bot-send (agent-workspace-telegram-test-bot--lines 60)
+                                                          key file :buttons '(("Yes")) :still (lambda () t)
+                                                          :short "ada asks: answer in Emacs."))
+               (ids (agent-workspace-telegram-test-bot--delivered handle)))
+          (should (= (length (agent-workspace-telegram-test-bot-calls-of method)) 1))
+          (agent-workspace-telegram-bot-settled handle "Yes")
+          (agent-workspace-telegram-test-wait
+           (lambda () (agent-workspace-telegram-test-bot-calls-of "editMessageText")) "settled")
+          (agent-workspace-telegram-test-settle)
+          (should-not (agent-workspace-telegram-test-bot-calls-of "editMessageCaption"))
+          (should (equal (agent-workspace-telegram-test-bot--shown 4242)
+                         (list (list (car ids) "ada asks: answer in Emacs.\n\n✓ Yes" nil)))))))))
+
+(ert-deftest agent-workspace-telegram-bot/asked-again-below-refused ()
+  "Sent again at the bottom, refused for good: its short form there; that
+refused too: a warning, the earlier copy says how it was answered."
+  (dolist (short-too '(nil t))
+    (agent-workspace-telegram-test-bot-retrying
+      (let* ((handle (agent-workspace-telegram-bot-send "Allow?" :buttons '(("Yes")) :still (lambda () t)
+                                                        :short "ada asks: answer in Emacs."))
+             (first (car (agent-workspace-telegram-test-bot--delivered handle))))
+        (agent-workspace-telegram-test-bot--refuse
+         "sendMessage" (lambda (params) (or short-too (plist-get params :parse_mode)))
+         agent-workspace-telegram-test-bot--refused)
+        (agent-workspace-telegram-bot-resend handle)
+        (agent-workspace-telegram-test-bot--delivered handle)
+        (should (eq (and warned t) short-too))
+        (agent-workspace-telegram-bot-settled handle "Yes")
+        (agent-workspace-telegram-test-wait
+         (lambda () (cdr (agent-workspace-telegram-test-bot-calls-of "editMessageText"))) "settled")
+        (let ((shown (agent-workspace-telegram-test-bot--shown 4242)))
+          (should (= (caar shown) first))
+          (should (equal (mapcar #'cadr shown)
+                         (if short-too '("ada asks: answer in Emacs.\n\n✓ Yes")
+                           '("Allow?\n\n(asked again below)" "ada asks: answer in Emacs.\n\n✓ Yes")))))))))
 
 (ert-deftest agent-workspace-telegram-bot/out-of-reach-the-queue-cleared ()
   "The queue cleared (the bot forgotten): not tried again, whether it waits

@@ -14,12 +14,14 @@
 ;; CALLBACK), bound here to `agent-workspace-telegram-test-bot-http', which
 ;; answers them as Telegram does, later (as curl would): getMe, getUpdates
 ;; (held until an update is fed: long polling), sendMessage,
-;; editMessageText, editMessageReplyMarkup, answerCallbackQuery,
+;; editMessageText, editMessageCaption, editMessageReplyMarkup,
+;; answerCallbackQuery,
 ;; sendDocument, sendPhoto, setMyCommands, deleteMyCommands, getFile,
 ;; deleteMessage, createForumTopic, editForumTopic, deleteForumTopic,
 ;; setMessageReaction, setMySettings, getChat, getChatMember, leaveChat,
 ;; closeForumTopic, reopenForumTopic, unpinChatMessage; each call recorded.
-;; A message deleted (deleteMessage) is gone: its edit not found.  A
+;; A text over 4096 characters, or a caption over 1024 (its tags aside), is
+;; refused.  A message deleted (deleteMessage) is gone: its edit not found.  A
 ;; group's latest pinned message (`agent-workspace-telegram-test-bot-pinned')
 ;; is in its getChat.  Groups (`agent-workspace-telegram-test-bot-groups': a
 ;; crew's, `agent-workspace-telegram-test-group', topics on, the bot an admin
@@ -265,10 +267,24 @@ once each, unless REPLY is a function.")
   (prog1 agent-workspace-telegram-test-bot-updates
     (setq agent-workspace-telegram-test-bot-updates nil)))
 
+(defun agent-workspace-telegram-test-bot--too-long (params)
+  "Telegram's refusal of PARAMS' text or caption, if it's too long; else nil."
+  (let ((over (lambda (key most)
+                (> (length (replace-regexp-in-string
+                            "&[a-z]+;" "&" (replace-regexp-in-string "<[^>]+>" "" (or (plist-get params key) ""))))
+                   most))))
+    (cond ((funcall over :text 4096)
+           (list :ok nil :error_code 400 :description "Bad Request: MESSAGE_TOO_LONG"))
+          ((funcall over :caption 1024)
+           (list :ok nil :error_code 400 :description "Bad Request: message caption is too long")))))
+
 (defun agent-workspace-telegram-test-bot--answer (method params)
   "The stand-in's own answer to METHOD with PARAMS: a response plist, or
 `hold' (getUpdates with nothing to give: long polling)."
   (pcase method
+    ((and (or "sendMessage" "sendDocument" "sendPhoto" "editMessageText" "editMessageCaption")
+          (guard (agent-workspace-telegram-test-bot--too-long params)))
+     (agent-workspace-telegram-test-bot--too-long params))
     ("getMe" (agent-workspace-telegram-test-bot--ok (append agent-workspace-telegram-test-bot-me
                                              (and agent-workspace-telegram-test-bot-topics (list :has_topics_enabled t)))))
     ("createForumTopic"
@@ -290,7 +306,7 @@ once each, unless REPLY is a function.")
        (push (plist-put (copy-sequence params) :message_id (plist-get message :message_id))
              agent-workspace-telegram-test-bot-sent)
        (agent-workspace-telegram-test-bot--ok message)))
-    ((or "editMessageText" "editMessageReplyMarkup")
+    ((or "editMessageText" "editMessageCaption" "editMessageReplyMarkup")
      (if (member (cons (plist-get params :chat_id) (plist-get params :message_id)) agent-workspace-telegram-test-bot-deleted)
          (list :ok nil :error_code 400 :description "Bad Request: message to edit not found")
        (agent-workspace-telegram-test-bot--ok (agent-workspace-telegram-test-bot--message params))))
