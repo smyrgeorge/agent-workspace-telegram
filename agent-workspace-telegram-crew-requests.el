@@ -101,6 +101,8 @@ their other messages' (`agent-workspace-telegram-crew-request-add-messages').")
  :prop :requests
  :on (lambda () agent-workspace-telegram-crew-requests)
  :handles #'ignore
+ ;; Their keys are their messages' ids.
+ :name (lambda (_key) "An answered request")
  ;; Its messages kept with the link: answered requests, each deleted once its
  ;; time has come.
  :prune t)

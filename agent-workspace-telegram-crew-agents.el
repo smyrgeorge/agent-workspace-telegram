@@ -174,6 +174,7 @@ Its crew only if it has a message of its own."
  :tick agent-workspace-telegram-crew-agents--tick
  :handles #'agent-workspace-telegram-crew-agents--handles
  :key #'agent-workspace-telegram-crew-agents--key
+ :name (lambda (key) (if (equal key agent-workspace-telegram-crew-pause-key) "The crew" key))
  :first agent-workspace-telegram-crew-pause-key
  :project #'agent-workspace-telegram-crew-agents--project
  :member-p #'agent-workspace-telegram-crew-agents--there-p

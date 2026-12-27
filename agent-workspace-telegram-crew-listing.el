@@ -92,6 +92,11 @@
 ;; notifies nobody.  Only while no call of theirs is on its way: an edit sent
 ;; for an ID's owner before could arrive after the new one's.
 ;;
+;; TOO OLD TO DELETE: a bot can't delete a message older than 48 hours, but can
+;; edit it.  Refused so, a message is edited once to one line saying its item is
+;; gone ("standup: removed", the listing's :name for it), its buttons gone;
+;; nothing said in Emacs, not tried again.  Its item back: a new message.
+;;
 ;; GONE IN TELEGRAM: a message deleted there (its edit not found), posted again;
 ;; the topic deleted (a message to it refused), made again with its messages.
 ;; Telegram refusing to make it (the bot no longer an admin, the group's topics
@@ -134,11 +139,13 @@ at each message while you're away, nil for none; :test, its handles' (`eq' by
 default); :handles, a function of a project: its items' handles, in order (none
 ever: the topic alone, what follows not needed); :key, a function of a handle:
 its item's name in the topic, a string; :project, a function of a handle: its
-project; :member-p, a function of a handle: non-nil if its item is still in its
-crew; :body, a function of a handle and the group's chat: its message's text
-\(Telegram's HTML), nil if it's gone; :keyboard, nil or a function of a handle:
-its message's buttons (an inline keyboard, nil for none); :first, the key of the
-item whose message comes first in the topic, nil for none (see
+project; :name, nil or a function of a key: what its item is called once it's
+gone, its message too old to delete (nil: its key); :member-p, a function of a
+handle: non-nil if its item is still in its crew; :body, a function of a
+handle and the group's chat: its message's text (Telegram's HTML), nil if it's
+gone; :keyboard, nil or a function of a handle: its message's
+buttons (an inline keyboard, nil for none); :first, the key of the item whose
+message comes first in the topic, nil for none (see
 `agent-workspace-telegram-crew-listing--order'); :stamp, non-nil: \"no
 change since HH:MM\" under each message meanwhile \(when its text last changed);
 :prune, non-nil: brought up to date at once, the messages of items gone deleted
@@ -656,12 +663,30 @@ kept as sent, so its next look doesn't send them again."
      #'ignore)))
 
 (defun agent-workspace-telegram-crew-listing--delete (listing project key)
-  "The message of PROJECT's item KEY in its LISTING topic deleted, forgotten."
+  "The message of PROJECT's item KEY in its LISTING topic deleted, forgotten.
+Telegram refusing (over 48 hours old): left there, saying its item is gone."
   (let ((chat (agent-workspace-telegram-group project))
         (id (plist-get (agent-workspace-telegram-crew-listing-message listing project key) :id)))
     (when (and chat id)
       (agent-workspace-telegram-crew-listing-put listing project key nil)
-      (agent-workspace-telegram-bot--enqueue "deleteMessage" (list :chat_id chat :message_id id) #'ignore))))
+      (agent-workspace-telegram-bot--enqueue
+       "deleteMessage" (list :chat_id chat :message_id id)
+       (lambda (answer)
+         (when (agent-workspace-telegram-crew-listing--error answer agent-workspace-telegram-bot--undeletable)
+           (agent-workspace-telegram-crew-listing--say-gone listing key chat id)))
+       agent-workspace-telegram-bot--undeletable))))
+
+(defun agent-workspace-telegram-crew-listing--say-gone (listing key chat id)
+  "Message ID in CHAT, too old to delete, edited to say its item is gone.
+The item KEY of LISTING: \"standup: removed\", without buttons.  Refused
+too: left as it is, nothing said, not tried again."
+  (agent-workspace-telegram-bot--enqueue
+   "editMessageText"
+   (list :chat_id chat :message_id id
+         :text (format "%s: removed" (funcall (or (agent-workspace-telegram-crew-listing--get listing :name) #'identity)
+                                              key))
+         :link_preview_options '(:is_disabled t))
+   #'ignore t))
 
 (defun agent-workspace-telegram-crew-listing-remove (listing handle)
   "HANDLE's item gone from its crew:

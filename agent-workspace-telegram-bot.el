@@ -1215,7 +1215,9 @@ said under its text, its buttons gone, so it isn't answered twice."
 (defun agent-workspace-telegram-bot--enqueue (method params done &optional quiet)
   "METHOD with PARAMS, queued for the rate; DONE gets the answer once sent.
 QUIET non-nil: Telegram refusing it isn't said in Emacs (deleting a line
-of Telegram's own that may be too old to delete)."
+of Telegram's own that may be too old to delete); a string, a regexp:
+only a refusal whose description it matches isn't
+\(`agent-workspace-telegram-bot--undeletable')."
   (setq agent-workspace-telegram-bot--queue (append agent-workspace-telegram-bot--queue (list (list method params done quiet))))
   (unless agent-workspace-telegram-bot--queue-timer
     (agent-workspace-telegram-bot--drain)))
@@ -1247,6 +1249,19 @@ of Telegram's own that may be too old to delete)."
   (setq agent-workspace-telegram-bot--queue nil
         agent-workspace-telegram-bot--queue-timer nil))
 
+(defconst agent-workspace-telegram-bot--undeletable "message can't be deleted"
+  "A regexp: Telegram's error for a message a bot can't delete.
+One over 48 hours old, most often: deleting it is refused, editing it
+isn't.  A QUIET of `agent-workspace-telegram-bot--enqueue', for a caller
+that does something about it.")
+
+(defun agent-workspace-telegram-bot--quiet-p (quiet answer)
+  "Non-nil if ANSWER, Telegram's error, isn't said in Emacs, as QUIET says.
+QUIET as `agent-workspace-telegram-bot--enqueue' takes it."
+  (if (stringp quiet)
+      (string-match-p quiet (or (plist-get answer :description) ""))
+    quiet))
+
 (defun agent-workspace-telegram-bot--so-already-p (method answer)
   "Non-nil if ANSWER, Telegram's error to METHOD, says it's so already.
 Nothing failed, and its caller expects it: a message to delete that's gone
@@ -1261,7 +1276,8 @@ already: its close never reached Telegram)."
 
 (defun agent-workspace-telegram-bot--sent (method params done answer &optional quiet)
   "ANSWER to METHOD with PARAMS: DONE told; too many (429):
-again after its retry_after; another error: said, unless QUIET or it says
+again after its retry_after; another error: said, unless QUIET
+\(`agent-workspace-telegram-bot--quiet-p') or it says
 it's so already (`agent-workspace-telegram-bot--so-already-p')."
   (cond ((eql (plist-get answer :error_code) 429)
          (let ((sending agent-workspace-telegram-bot--sending))
@@ -1270,7 +1286,8 @@ it's so already (`agent-workspace-telegram-bot--so-already-p')."
                           (when (= sending agent-workspace-telegram-bot--sending)
                             (agent-workspace-telegram-bot--enqueue method params done quiet))))))
         ((and answer (not (plist-get answer :ok)))
-         (unless (or quiet (agent-workspace-telegram-bot--so-already-p method answer))
+         (unless (or (agent-workspace-telegram-bot--quiet-p quiet answer)
+                     (agent-workspace-telegram-bot--so-already-p method answer))
            (message "Telegram bot: %s failed: %s" method
                     (agent-workspace-telegram-bot-redact (or (plist-get answer :description) "?"))))
          ;; A group it can't write to any more (removed, the group gone).

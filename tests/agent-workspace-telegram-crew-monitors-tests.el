@@ -762,6 +762,92 @@ deleted."
         (should-not (plist-get (agent-workspace-telegram-test-crew-monitors--kept "wait") :ending))
         (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 3))))))
 
+;; TOO OLD TO DELETE
+
+(defun agent-workspace-telegram-test-crew-monitors--remove (name)
+  "Monitor NAME removed from the stand-in crew, its change told."
+  (let ((status (seq-find (lambda (status) (equal (plist-get status :name) name)) agent-workspace-telegram-test-crew-monitors)))
+    (setq agent-workspace-telegram-test-crew-monitors (remq status agent-workspace-telegram-test-crew-monitors))
+    (run-hook-with-args 'agent-workspace-monitor-functions "/proj/"
+                        (plist-put (copy-sequence status) :status 'removed))))
+
+(defun agent-workspace-telegram-test-crew-monitors--refuse (method description)
+  "The stand-in Telegram answers METHOD with the error DESCRIPTION from now."
+  (push (cons method (lambda (_params) (list :ok nil :error_code 400 :description description)))
+        agent-workspace-telegram-test-bot-replies))
+
+(defmacro agent-workspace-telegram-test-crew-monitors--bot-errors (&rest body)
+  "The bot's errors said in Emacs while BODY runs, oldest first."
+  (declare (indent 0))
+  `(let (said)
+     (cl-letf (((symbol-function 'message)
+                (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
+       ,@body)
+     (seq-filter (lambda (line) (string-prefix-p "Telegram bot:" line)) (nreverse said))))
+
+(ert-deftest agent-workspace-telegram-crew-monitors/too-old-to-delete-says-it-s-gone ()
+  "A monitor removed, its message too old to delete: edited once to a line
+saying so, no buttons, nothing said in Emacs.  Back under its name: a
+new message, the old one left."
+  (agent-workspace-telegram-test-crew-monitors
+    (let ((id (agent-workspace-telegram-test-crew-monitors--id "standup")))
+      (agent-workspace-telegram-test-crew-monitors--refuse "deleteMessage" "Bad Request: message can't be deleted")
+      (should-not (agent-workspace-telegram-test-crew-monitors--bot-errors
+                    (agent-workspace-telegram-test-crew-monitors--remove "standup")
+                    (agent-workspace-telegram-test-wait
+                     (lambda () (agent-workspace-telegram-test-crew-monitors--edits "standup" id)) "said gone")
+                    (agent-workspace-telegram-test-settle 0.2)))
+      (let ((edits (agent-workspace-telegram-test-crew-monitors--edits "standup" id)))
+        (should (= (length edits) 1))
+        (should (equal (plist-get (car edits) :text) "standup: removed"))
+        (should-not (plist-member (car edits) :reply_markup)))
+      (should-not (agent-workspace-telegram-test-crew-monitors--kept "standup"))
+      (setq agent-workspace-telegram-test-crew-monitors
+            (append agent-workspace-telegram-test-crew-monitors
+                    (list (agent-workspace-telegram-test-crew-monitors--status "standup"))))
+      (agent-workspace-telegram-test-crew-monitors--set "standup")
+      (agent-workspace-telegram-test-crew-monitors--posted "standup")
+      (should-not (equal (agent-workspace-telegram-test-crew-monitors--id "standup") id))
+      (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "standup" id)) 1)))))
+
+(ert-deftest agent-workspace-telegram-crew-monitors/too-old-to-delete-its-edit-refused ()
+  "Too old to delete, its edit refused too: left, nothing said, neither
+tried again, as the bot starts again too."
+  (agent-workspace-telegram-test-crew-monitors
+    (let ((id (agent-workspace-telegram-test-crew-monitors--id "standup")))
+      (agent-workspace-telegram-test-crew-monitors--refuse "deleteMessage" "Bad Request: message can't be deleted")
+      (agent-workspace-telegram-test-crew-monitors--refuse "editMessageText" "Bad Request: message can't be edited")
+      (should-not (agent-workspace-telegram-test-crew-monitors--bot-errors
+                    (agent-workspace-telegram-test-crew-monitors--remove "standup")
+                    (agent-workspace-telegram-test-wait
+                     (lambda () (agent-workspace-telegram-test-crew-monitors--edits "standup" id)) "its edit asked")
+                    (agent-workspace-telegram-test-settle 0.2)))
+      (agent-workspace-telegram-crew-listing-prune 'monitors "/proj/")
+      (agent-workspace-telegram-test-settle 0.2)
+      (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "standup" id)) 1))
+      (should (= (length (agent-workspace-telegram-test-bot-calls-of "deleteMessage")) 1)))))
+
+(ert-deftest agent-workspace-telegram-crew-monitors/deleted-or-refused-otherwise-not-edited ()
+  "A monitor's message Telegram deletes: not edited.  One it refuses to
+delete for another reason: said in Emacs, not edited."
+  (agent-workspace-telegram-test-crew-monitors
+    (let ((standup (agent-workspace-telegram-test-crew-monitors--id "standup"))
+          (stuck (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue")))
+      (should-not (agent-workspace-telegram-test-crew-monitors--bot-errors
+                    (agent-workspace-telegram-test-crew-monitors--remove "standup")
+                    (agent-workspace-telegram-test-wait
+                     (lambda () (agent-workspace-telegram-test-crew-monitors--deleted-p standup)) "standup's deleted")
+                    (agent-workspace-telegram-test-settle 0.2)))
+      (agent-workspace-telegram-test-crew-monitors--refuse "deleteMessage" "Bad Request: CHAT_ADMIN_REQUIRED")
+      (should (equal (agent-workspace-telegram-test-crew-monitors--bot-errors
+                       (agent-workspace-telegram-test-crew-monitors--remove "stuck-on-issue")
+                       (agent-workspace-telegram-test-wait
+                        (lambda () (agent-workspace-telegram-test-crew-monitors--deleted-p stuck)) "stuck-on-issue's asked")
+                       (agent-workspace-telegram-test-settle 0.2))
+                     '("Telegram bot: deleteMessage failed: Bad Request: CHAT_ADMIN_REQUIRED")))
+      (should-not (agent-workspace-telegram-test-crew-monitors--edits "standup" standup))
+      (should-not (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue" stuck)))))
+
 (ert-deftest agent-workspace-telegram-crew-monitors/emacs-restarted-the-same-messages ()
   "Emacs started again (the links read from their file, nothing in
 memory): the same messages, a changed one edited, an unchanged one not,

@@ -27,7 +27,8 @@ demand, its thread closed, to General. The crew's room still says what was done,
 an agent's message has **💬 Chat** or **✕ Close chat** on top (see [on demand](groups.md#an-agents-thread-on-demand)).
 
 A raised hand links to the agent's topic. The messages aren't pinned, and come without a notification. An agent that
-joins the crew gets a message; one that leaves has its message deleted.
+joins the crew gets a message; one that leaves has its message deleted
+([over 48 hours old](#a-message-too-old-to-delete), it says so instead).
 
 While you're [away](the-bot.md#your-presence) (or quiet), each message is edited in place as its agent changes: its state, its
 issue, where it is, its loop. Telegram never notifies for an edit. When you're back at Emacs, each message is edited
@@ -135,7 +136,8 @@ no change since 08:53
 A paused monitor shows ⏸. One that doesn't run says why: 🔕 off (a file of its name turned it off, and that file is
 named), 🔒 not trusted yet, or ⛔ refused. A firing shows up once its outcome is known: whether the agent moved within
 the monitor's cooldown, or what its action did. The messages aren't pinned, and come without a notification. A monitor
-added to `.agent-workspace/monitors/` gets a message; one removed has its message deleted.
+added to `.agent-workspace/monitors/` gets a message; one removed has its message deleted
+([over 48 hours old](#a-message-too-old-to-delete), it says so instead).
 
 A monitor that isn't the project's own file says where it comes from, as the Monitors pane's From column does: one of
 Agent workspace's starters, or one a file of the project's or yours changed, replaced or turned off:
@@ -304,8 +306,9 @@ this message is deleted at 18:32
 ```
 
 Then it's deleted, with its questions' messages, even if Emacs restarted meanwhile: once that time has come, as its
-crew opens or the bot starts. A message you already deleted in Telegram is skipped. What still waits stays until it's
-answered. `(setq agent-workspace-telegram-crew-requests-answered-shown nil)` in your init file keeps answered requests.
+crew opens or the bot starts. A message you already deleted in Telegram is skipped, and one
+[over 48 hours old](#a-message-too-old-to-delete) by then says "An answered request: removed". What still waits
+stays until it's answered. `(setq agent-workspace-telegram-crew-requests-answered-shown nil)` in your init file keeps answered requests.
 
 The topic is made as the group is linked, and stays open when the crew closes (what still waits saying so): the same
 topic when it's back, after Emacs restarts too. Deleted in Telegram, it's made again with the next request, which goes
@@ -460,3 +463,15 @@ you delete is posted again, and a deleted topic is made again. What you write th
 see the pulse; `#ada`, `#builder` or `#all` work as in General.
 
 `(setq agent-workspace-telegram-crew-pulse nil)` in your init file: no Pulse topic.
+
+## A message too old to delete
+
+Telegram doesn't let a bot delete a message over 48 hours old, but lets it edit one. When an agent, a monitor or an
+answered request goes and its message is too old, the bot edits it to one line instead, its buttons gone:
+
+```text
+standup: removed
+```
+
+Nothing is said in Emacs, and the bot no longer touches that message: delete it yourself in Telegram if you like. A
+monitor or an agent that comes back under the same name gets a new message.

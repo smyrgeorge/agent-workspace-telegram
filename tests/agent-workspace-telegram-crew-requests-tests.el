@@ -578,4 +578,24 @@ time: its time come, nothing said, forgotten."
         (should-not (seq-some (lambda (line) (string-search "deleteMessage" line)) said))
         (should-not (agent-workspace-telegram-test-crew-requests--kept id))))))
 
+(ert-deftest agent-workspace-telegram-crew-requests/answered-too-old-to-delete ()
+  "An answered request's message too old to delete once its time is seen to
+\(Emacs not running for days): edited to say what it was, not its id."
+  (agent-workspace-telegram-test-crew-requests
+    (let ((agent-workspace-telegram-crew-requests-answered-shown 60))
+      (agent-workspace-telegram-test-crew-raise "ken" "req-2" "wants to run npm test")
+      (let ((id (plist-get (agent-workspace-telegram-test-crew-requests--request "ken") :message_id)))
+        (agent-workspace-telegram-test-crew-requests--lower "ken" 'working)
+        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-requests--kept id)) "kept")
+        (agent-workspace-telegram-test-crew-requests--past id)
+        (push (cons "deleteMessage" (lambda (_params) '(:ok nil :error_code 400 :description "Bad Request: message can't be deleted")))
+              agent-workspace-telegram-test-bot-replies)
+        (agent-workspace-telegram-crew-listing-prune 'requests "/proj/")
+        (agent-workspace-telegram-test-wait
+         (lambda () (seq-some (lambda (params) (and (equal (plist-get params :message_id) id)
+                                                    (equal (plist-get params :text) "An answered request: removed")))
+                              (agent-workspace-telegram-test-bot-calls-of "editMessageText")))
+         "said gone")
+        (should-not (agent-workspace-telegram-test-crew-requests--kept id))))))
+
 ;;; agent-workspace-telegram-crew-requests-tests.el ends here
