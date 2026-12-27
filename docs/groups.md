@@ -112,8 +112,9 @@ The whole command is in the file below.
 
 The agent's words say what it means to do, not what runs: read the command before you approve it. All of it is in
 `command.txt` (`request.txt` for anything else), a reply to the request that comes without a notification. An option cut
-there too is whole in that file. If Telegram refuses the file, a reply says so: read the command in Emacs. Once you
-answer, the file is deleted; in the Requests topic, together with its request. The same in an agent's topic, the
+there too is whole in that file. If Telegram refuses the file, a reply says so: read the command in Emacs. While
+Telegram is out of reach, the file is tried again, as the request is. Once you answer, the file is deleted; in the
+Requests topic, together with its request. The same in an agent's topic, the
 [Requests topic](topics.md#the-requests-topic) and General.
 
 A press shows a short popup on your phone: "Answered: Yes (y)", why it wasn't answered (the buttons stay while the agent

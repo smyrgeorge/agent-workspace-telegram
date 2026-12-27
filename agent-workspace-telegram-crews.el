@@ -271,35 +271,33 @@ the command and how much is left out; :listed its options too long for a button;
 (defun agent-workspace-telegram--hand-attach (agent entry long)
   "LONG's whole text attached to AGENT's hand ENTRY, once that one's sent.
 LONG: `agent-workspace-telegram--hand-long''s.  A file in a reply to it, where
-it went, without a notification; answered meanwhile, nothing.  Refused: said
-there, the same way, as you can't read all of it on your phone."
-  (let* ((handle (plist-get entry :handle))
-         (reply (lambda (text &rest args)
-                  (let ((sent (apply #'agent-workspace-telegram-bot-send text
-                                     :chat (agent-workspace-telegram-group (agent-workspace-agent-project agent))
-                                     :thread (agent-workspace-telegram-bot-handle-thread handle)
-                                     :reply-to (agent-workspace-telegram-bot-message-id handle)
-                                     :about (list :agent agent :hand (plist-get entry :key))
-                                     :silent t args)))
-                    (plist-put entry :attached (cons sent (plist-get entry :attached)))
-                    (when (plist-get entry :request)
-                      (agent-workspace-telegram-crew-request-add-messages handle (list sent))))))
-         (waits (lambda () (eq (gethash agent agent-workspace-telegram--hands) entry))))
+it went, without a notification: tried again while the hand waits, as the hand
+is; answered meanwhile, not sent.  Refused: said there, the same way, as you
+can't read all of it on your phone.  The hand itself refused, sent in short
+\(to answer in Emacs): nothing."
+  (let ((handle (plist-get entry :handle))
+        (waits (lambda () (eq (gethash agent agent-workspace-telegram--hands) entry))))
     (agent-workspace-telegram-bot--when-sent
      handle
      (lambda (_ids)
-       (when (funcall waits)
+       (when (and (funcall waits) (not (agent-workspace-telegram-bot-short-text handle)))
          ;; A folder of its own: the file's name is what your phone shows.
          (let* ((folder (make-temp-file "telegram-hand-" t))
                 (file (expand-file-name (plist-get long :file) folder))
                 (coding-system-for-write 'utf-8-unix))
            (write-region (plist-get long :whole) nil file nil 'silent)
-           (funcall reply "" :file file
-                    :sent (lambda (why)
-                            (delete-directory folder t)
-                            (when (and why (funcall waits))
-                              (funcall reply (format "The file wasn't sent (%s): read the whole of it in Emacs before you answer."
-                                                     why)))))))))))
+           (let ((attached (agent-workspace-telegram-bot-send
+                            "" :file file
+                            :chat (agent-workspace-telegram-group (agent-workspace-agent-project agent))
+                            :thread (agent-workspace-telegram-bot-handle-thread handle)
+                            :reply-to (agent-workspace-telegram-bot-message-id handle)
+                            :about (list :agent agent :hand (plist-get entry :key))
+                            :silent t :still waits
+                            :short "Telegram didn't take the file: read the whole of it in Emacs before you answer."
+                            :sent (lambda (_why) (delete-directory folder t)))))
+             (plist-put entry :attached (list attached))
+             (when (plist-get entry :request)
+               (agent-workspace-telegram-crew-request-add-messages handle (list attached))))))))))
 
 (defun agent-workspace-telegram--crew-state-h (agent old new)
   "AGENT's state changed from OLD to NEW:
@@ -418,7 +416,9 @@ message, else now."
     (unless (plist-get entry :request)
       (mapc #'agent-workspace-telegram-bot-delete (plist-get entry :attached))
       ;; What it says of how to answer it, and of the file, no longer so.
-      (when-let* ((body (plist-get entry :body)))
+      ;; Refused, sent in short: that stays, or its edit is refused too.
+      (when-let* ((body (plist-get entry :body))
+                  ((not (agent-workspace-telegram-bot-short-text handle))))
         (agent-workspace-telegram-bot-set-text handle body)))
     (if (plist-get entry :request)
         (agent-workspace-telegram-crew-request-settle handle

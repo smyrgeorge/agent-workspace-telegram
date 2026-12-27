@@ -1181,8 +1181,9 @@ asked meanwhile, those waiting for it told.  None: nothing."
 
 (defun agent-workspace-telegram-bot--send-short (key why)
   "KEY's message, refused for good (WHY) while it waits, sent in short.
-Its :short, plain, without buttons, in place of the parts Telegram has,
-deleted.  None, or refused too: a warning in Emacs."
+Its :short, plain, without buttons, a reply and silent as it was, in
+place of the parts Telegram has, deleted.  None, or refused too: a
+warning in Emacs."
   (when-let* ((entry (gethash key agent-workspace-telegram-bot--handles)))
     (let ((chat (plist-get entry :chat))
           (thread (plist-get entry :thread))
@@ -1208,7 +1209,10 @@ deleted.  None, or refused too: a warning in Emacs."
         (plist-put entry :shortened t)
         (agent-workspace-telegram-bot--enqueue
          "sendMessage"
-         (append (list :chat_id chat) (and thread (list :message_thread_id thread)) (list :text short))
+         (append (list :chat_id chat) (and thread (list :message_thread_id thread)) (list :text short)
+                 (and (plist-get entry :silent) (list :disable_notification t))
+                 (when-let* ((reply-to (plist-get entry :reply-to)))
+                   (list :reply_parameters (list :message_id reply-to :allow_sending_without_reply t))))
          (lambda (answer)
            (when (eq (plist-get entry :run) run)
              (cond ((plist-get answer :ok)

@@ -18,6 +18,8 @@
 
 (require 'agent-workspace-telegram-test-helper)
 
+(defvar agent-workspace-telegram-bot-retries)
+
 (defconst agent-workspace-telegram-test-crews--group (plist-get agent-workspace-telegram-test-group :id))
 
 (defmacro agent-workspace-telegram-test-crews (&rest body)
@@ -393,10 +395,12 @@ once it's answered.  Answered before its file goes: no file."
       (agent-workspace-telegram-test-crews--raise-long (agent-workspace-telegram-test-crews--command 5000))
       (let* ((request (agent-workspace-telegram-test-crews--hand "ada"))
              (said (agent-workspace-telegram-test-wait
-                    (lambda () (seq-find (lambda (params) (string-search "The file wasn't sent" (or (plist-get params :text) "")))
+                    (lambda () (seq-find (lambda (params) (string-search "Telegram didn't take the file" (or (plist-get params :text) "")))
                                          agent-workspace-telegram-test-bot-sent))
                     "said")))
-        (should (string-search "no files here): read the whole of it in Emacs" (plist-get said :text)))
+        (should (string-search "read the whole of it in Emacs before you answer" (plist-get said :text)))
+        (should (eq (plist-get said :disable_notification) t))
+        (should (equal (plist-get (plist-get said :reply_parameters) :message_id) (plist-get request :message_id)))
         (agent-workspace-telegram-test-crews--press request "Allow")
         (agent-workspace-telegram-test-wait
          (lambda () (agent-workspace-telegram-test-crews--gone-p (plist-get said :message_id))) "deleted"))))
@@ -408,6 +412,54 @@ once it's answered.  Answered before its file goes: no file."
     (agent-workspace-telegram-test-wait (lambda () (string-search "answered in Emacs" (or (agent-workspace-telegram-test-crews--edited) ""))) "said")
     (agent-workspace-telegram-test-settle 0.1)
     (should-not (agent-workspace-telegram-test-bot-calls-of "sendDocument"))))
+
+(ert-deftest agent-workspace-telegram-crews/a-long-command-s-file-out-of-reach ()
+  "No answer from Telegram to its file: sent once it answers, its folder
+kept till then.  Answered meanwhile: not sent, its folder gone."
+  (dolist (answered '(nil t))
+    (agent-workspace-telegram-test-crews
+      (let* ((agent-workspace-telegram-bot-retries '(0.05)) (reach nil) (files nil)
+             (command (agent-workspace-telegram-test-crews--command 5000))
+             (agent-workspace-telegram-test-bot-replies
+              (list (cons "sendDocument"
+                          (lambda (params)
+                            (push (cadr (plist-get params :document)) files)
+                            (should (file-exists-p (car files)))
+                            (if (not reach) 'network-error
+                              (let ((agent-workspace-telegram-test-bot-replies nil))
+                                (agent-workspace-telegram-test-bot--answer "sendDocument" params))))))))
+        (agent-workspace-telegram-test-crews--raise-long command)
+        (agent-workspace-telegram-test-wait (lambda () (cdr files)) "tried again")
+        (when answered
+          (agent-workspace-telegram-test-crews--press (agent-workspace-telegram-test-crews--hand "ada") "Allow"))
+        (setq reach t)
+        (agent-workspace-telegram-test-wait (lambda () (not (file-exists-p (file-name-directory (car files))))) "its folder gone")
+        (should (eq (and (seq-find (lambda (params) (plist-get params :document)) agent-workspace-telegram-test-bot-sent) t)
+                    (not answered)))))))
+
+(ert-deftest agent-workspace-telegram-crews/a-long-command-refused-in-short ()
+  "Its message refused for good: the short one, no file under it; answered
+in Emacs, that one says so, not the text Telegram refused."
+  (agent-workspace-telegram-test-crews
+    (let* ((short "ada (builder) asks something Telegram didn't take: answer in Emacs.")
+           (agent-workspace-telegram-test-bot-replies
+            (list (cons "sendMessage"
+                        (lambda (params)
+                          (if (string-search "wants to run" (plist-get params :text))
+                              '(:ok nil :error_code 400 :description "Bad Request: message is too long")
+                            (let ((agent-workspace-telegram-test-bot-replies nil))
+                              (agent-workspace-telegram-test-bot--answer "sendMessage" params))))))))
+      (agent-workspace-telegram-test-crews--raise-long (agent-workspace-telegram-test-crews--command 5000))
+      (agent-workspace-telegram-test-wait
+       (lambda () (seq-find (lambda (params) (equal (plist-get params :text) short)) agent-workspace-telegram-test-bot-sent))
+       "in short")
+      (agent-workspace-telegram-test-settle 0.1)
+      (should-not (agent-workspace-telegram-test-bot-calls-of "sendDocument"))
+      (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))
+        (plist-put ada :state 'working)
+        (run-hook-with-args 'agent-workspace-state-change-functions ada 'hand 'working))
+      (agent-workspace-telegram-test-wait
+       (lambda () (equal (agent-workspace-telegram-test-crews--edited) (concat short "\n\n— answered in Emacs"))) "said"))))
 
 (ert-deftest agent-workspace-telegram-crews/a-text-cut ()
   "Cut at a line's end, or within a long one, never within an emoji of
