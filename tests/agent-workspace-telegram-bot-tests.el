@@ -482,6 +482,28 @@ gives it some: nothing more."
         (should (equal (plist-get (car calls) :message_id) (agent-workspace-telegram-bot-message-id asked)))
         (should-not (plist-get (car calls) :reply_markup))))))
 
+(ert-deftest agent-workspace-telegram-bot/a-press-on-an-answered-message ()
+  "Its buttons left on the phone, an answered message is pressed: its
+callback isn't called, the popup says it's closed, its buttons are removed."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let* ((called nil)
+           (handle (agent-workspace-telegram-bot-send "Allow?" :buttons '(("Yes"))
+                                                      :callback (lambda (value _about) (push value called)))))
+      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-bot-message-id handle)) "its id")
+      (let* ((id (agent-workspace-telegram-bot-message-id handle))
+             (sent (agent-workspace-telegram-test-bot-last-sent))
+             (button (caar (plist-get (plist-get sent :reply_markup) :inline_keyboard))))
+        (agent-workspace-telegram-bot-settled handle "Yes")
+        (agent-workspace-telegram-test-bot-press (plist-get button :callback_data) id)
+        (agent-workspace-telegram-test-wait
+         (lambda () (agent-workspace-telegram-test-bot-calls-of "editMessageReplyMarkup")) "its buttons gone")
+        (should-not called)
+        (should (string-search "closed" (plist-get (car (last (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery")))
+                                                   :text)))
+        (should (equal (plist-get (car (agent-workspace-telegram-test-bot-calls-of "editMessageReplyMarkup")) :message_id)
+                       id))))))
+
 (ert-deftest agent-workspace-telegram-bot/sent-again-as-last-edited ()
   "Its buttons changed by an edit: sent again (/status) with those, a
 press on them as on the first."
