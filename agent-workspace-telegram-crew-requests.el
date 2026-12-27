@@ -45,7 +45,8 @@
 ;; its issue, then its kind's mark and what it asks, its options as buttons; a
 ;; reply to it in your own words answers it, as in the agent's topic.  Each kept
 ;; while it waits, by its message's handle
-;; (`agent-workspace-telegram-crew-requests--waiting').
+;; (`agent-workspace-telegram-crew-requests--waiting').  A question of the
+;; crew's coordinator, no agent's: agent-workspace-telegram-crew-coordinator.el.
 ;;
 ;; TELEGRAM OUT OF REACH: sent once it answers, if it still waits then.  Refused
 ;; for good: a short one that names its agent and says to answer in Emacs
@@ -86,17 +87,20 @@
 (declare-function agent-workspace-agent-issue-title "agent-workspace-core" (agent) t)
 
 (defvar agent-workspace-telegram-crew-request-kinds
-  '((hand :mark "✋"))
-  "The kinds of request an agent makes of you:
+  '((hand :mark "✋") (question :mark "❓"))
+  "The kinds of request made of you:
 \(KIND :mark MARK)..., MARK what starts what it asks in the Requests topic.
-`hand': its raised hand (a permission, a question, a decision:
-agent-workspace-telegram-crews.el).")
+`hand': an agent's raised hand (a permission, a question, a decision:
+agent-workspace-telegram-crews.el).  `question': the crew's coordinator's
+\(agent-workspace-telegram-crew-coordinator.el).")
 
 (defvar agent-workspace-telegram-crew-requests--waiting (make-hash-table)
   "The requests sent that still wait for you:
 their message's handle (the bot's) → (:kind KIND :project PROJECT :agent NAME
-:body TEXT :others HANDLES), TEXT their message above how to answer it, HANDLES
-their other messages' (`agent-workspace-telegram-crew-request-add-messages').")
+:body TEXT :topic TOPIC :others HANDLES), NAME nil for one that's no agent's,
+TEXT their message above how to answer it, TOPIC non-nil in the Requests topic,
+nil in General, HANDLES their other messages'
+\(`agent-workspace-telegram-crew-request-add-messages').")
 
 (agent-workspace-telegram-crew-listing-define
  'requests
@@ -117,9 +121,14 @@ their other messages' (`agent-workspace-telegram-crew-request-add-messages').")
 Its arguments, `agent-workspace-telegram-bot-send''s: its crew's Requests topic,
 \(:chat CHAT :thread THREAD :request t); the topic off or refused by Telegram,
 the group's General, labelled with AGENT.  Its crew not linked: nothing."
-  (let* ((project (agent-workspace-agent-project agent))
-         (general (lambda (chat)
-                    (funcall then (list :chat chat :thread nil :label (agent-workspace-telegram--agent-name agent))))))
+  (agent-workspace-telegram-crew-requests-where-of
+   (agent-workspace-agent-project agent) (agent-workspace-telegram--agent-name agent) then))
+
+(defun agent-workspace-telegram-crew-requests-where-of (project label then)
+  "Where a request of PROJECT's crew goes, to THEN: its Requests topic.
+As `agent-workspace-telegram-crew-requests-where' says; LABEL its label in
+General, or nil."
+  (let ((general (lambda (chat) (funcall then (list :chat chat :thread nil :label label)))))
     (cond ((not (agent-workspace-telegram-group project)))
           ((agent-workspace-telegram-crew-listing-on-p 'requests)
            (agent-workspace-telegram-crew-listing-topic 'requests project
@@ -133,30 +142,46 @@ the group's General, labelled with AGENT.  Its crew not linked: nothing."
   "A request of KIND from AGENT asking TEXT, as the Requests topic shows it.
 In Markdown: AGENT's colour, name and role, its issue and its title,
 then KIND's mark and TEXT."
-  (let ((issue (agent-workspace-agent-issue agent))
-        (title (agent-workspace-agent-issue-title agent))
-        (mark (plist-get (alist-get kind agent-workspace-telegram-crew-request-kinds) :mark)))
-    (concat (or (cdr (assoc (agent-workspace-agent-colour agent) agent-workspace-telegram-crew-board--colours)) "⚪")
-            (format " **%s** · %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent))
+  (agent-workspace-telegram-crew-request-body
+   kind
+   (format "%s **%s** · %s"
+           (or (cdr (assoc (agent-workspace-agent-colour agent) agent-workspace-telegram-crew-board--colours)) "⚪")
+           (agent-workspace-agent-name agent) (agent-workspace-agent-role agent))
+   (agent-workspace-agent-issue agent) (agent-workspace-agent-issue-title agent) text))
+
+(defun agent-workspace-telegram-crew-request-body (kind who issue title text)
+  "A request of KIND asking TEXT, in Markdown.
+WHO asks, its first line; ISSUE, the id of the one it's about, and its TITLE,
+each nil if none; then KIND's mark and TEXT."
+  (let ((mark (plist-get (alist-get kind agent-workspace-telegram-crew-request-kinds) :mark)))
+    (concat who
             (if issue
                 (format "\n📋 %s%s" issue (if (and title (not (string-empty-p title))) (concat " " title) ""))
               "")
             "\n\n" (if mark (concat mark " ") "") text)))
 
-(cl-defun agent-workspace-telegram-crew-request-send (kind agent text where &key hint buttons callback popup still short about)
+(defun agent-workspace-telegram-crew-request-send (kind agent text where &rest keys)
   "Ask you a request of KIND from AGENT, TEXT what it asks.
 WHERE its crew's Requests topic
 \(`agent-workspace-telegram-crew-requests-where''s): its message
-\(`agent-workspace-telegram-crew-request-text'), HINT under it (how to
-answer it), BUTTONS, CALLBACK, POPUP, STILL, SHORT and ABOUT as
+\(`agent-workspace-telegram-crew-request-text'), KEYS as
+`agent-workspace-telegram-crew-request-send-body' takes them.  Its handle."
+  (apply #'agent-workspace-telegram-crew-request-send-body
+         kind (agent-workspace-agent-project agent) (agent-workspace-agent-name agent)
+         (agent-workspace-telegram-crew-request-text kind agent text) where keys))
+
+(cl-defun agent-workspace-telegram-crew-request-send-body (kind project agent body where &key hint buttons callback popup still short about)
+  "Ask you a request of KIND of PROJECT's crew, its message BODY.
+AGENT the name of the agent asking, or nil.  WHERE it goes
+\(`agent-workspace-telegram-crew-requests-where-of''s).  HINT under it (how
+to answer it), BUTTONS, CALLBACK, POPUP, STILL, SHORT and ABOUT as
 `agent-workspace-telegram-bot-send' takes them.  Kept while it waits.  Its
 handle."
-  (let* ((body (agent-workspace-telegram-crew-request-text kind agent text))
-         (handle (agent-workspace-telegram-bot-send (concat body (or hint ""))
-                                        :buttons buttons :callback callback :popup popup :still still :short short :about about
-                                        :chat (plist-get where :chat) :thread (plist-get where :thread))))
-    (puthash handle (list :kind kind :project (agent-workspace-agent-project agent)
-                          :agent (agent-workspace-agent-name agent) :body body)
+  (let ((handle (agent-workspace-telegram-bot-send (concat body (or hint ""))
+                                       :buttons buttons :callback callback :popup popup :still still :short short :about about
+                                       :chat (plist-get where :chat) :thread (plist-get where :thread)
+                                       :label (plist-get where :label))))
+    (puthash handle (list :kind kind :project project :agent agent :body body :topic (plist-get where :request))
              agent-workspace-telegram-crew-requests--waiting)
     handle))
 
@@ -174,12 +199,12 @@ its message edited to the request and OUTCOME under it (what was chosen and by
 whom), without how to answer it, its buttons gone; answered WHERE (`telegram';
 nil, `emacs').  With `agent-workspace-telegram-crew-requests-answered-shown',
 ending with when it's deleted, then deleted with its other messages
-\(`agent-workspace-telegram-crew-request-add-messages').  Non-nil if it
-waited."
+\(`agent-workspace-telegram-crew-request-add-messages'); one in General is
+kept.  Non-nil if it waited."
   (when-let* ((request (gethash handle agent-workspace-telegram-crew-requests--waiting)))
     (remhash handle agent-workspace-telegram-crew-requests--waiting)
     (agent-workspace-telegram-bot-mark-answered handle (or where 'emacs))
-    (let ((ending (and agent-workspace-telegram-crew-requests-answered-shown
+    (let ((ending (and agent-workspace-telegram-crew-requests-answered-shown (plist-get request :topic)
                        (+ (float-time) agent-workspace-telegram-crew-requests-answered-shown))))
       (agent-workspace-telegram-bot-edit handle (concat (or (agent-workspace-telegram-bot-short-text handle)
                                                 (plist-get request :body))
