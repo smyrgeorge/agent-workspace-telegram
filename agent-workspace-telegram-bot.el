@@ -96,8 +96,9 @@ last part's, :ids each of its parts'.")
   "Each message sent's handle, by its chat and Telegram message id.
 Keyed (CHAT . ID): an id is its chat's own.")
 (defvar agent-workspace-telegram-bot--queue nil "Calls waiting for the rate:
-\(METHOD PARAMS DONE QUIET STILL TRIES), as `agent-workspace-telegram-bot--enqueue'
-takes them, TRIES how many times it got no answer.")
+\(METHOD PARAMS DONE QUIET STILL TRIES), as they're given to
+`agent-workspace-telegram-bot--enqueue', TRIES how many times it got no
+answer.")
 (defvar agent-workspace-telegram-bot--sent-times nil "When the last calls went, the latest first.")
 (defvar agent-workspace-telegram-bot--queue-timer nil "The queue's next turn, when waiting.")
 (defvar agent-workspace-telegram-bot--sending 0
@@ -992,11 +993,12 @@ STILL a function saying whether what it asks still waits (/status:
 agent-workspace-telegram-commands.el; while it does, sent again if Telegram is
 out of reach), SHORT a plain text sent instead if Telegram refuses it for good
 while it waits (who asks, and to answer in Emacs; nil: only a warning in
-Emacs), LABEL a line in bold on top \(who it's from), TAKES-TEXT non-nil if a reply's text answers it (in a topic,
-what you write there does, while it waits), SENT called once Telegram
-answered: with nil (it has it all), or why not, CHAT a group to send it to (its
-id; nil: your chat with the bot), THREAD its topic there \(nil: its General, or,
-while the bot answers you there, where you wrote), REPLY-TO the id of a message
+Emacs), LABEL a line in bold on top \(who it's from), TAKES-TEXT
+non-nil if a reply's text answers it (in a topic, what you write there
+does, while it waits), SENT called once Telegram answered: with nil (it
+has it all), or why not, CHAT a group to send it to (its id; nil: your
+chat with the bot), THREAD its topic there \(nil: its General, or, while
+the bot answers you there, where you wrote), REPLY-TO the id of a message
 there it replies to.  A handle (for `agent-workspace-telegram-bot-edit')."
   (unless (agent-workspace-telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x agent-workspace-telegram-bot-setup"))
@@ -1194,8 +1196,9 @@ Its :when-sent (`agent-workspace-telegram-bot--when-sent'), each called once."
   "FUNCTION called with the ids of HANDLE's message, once Telegram has it:
 now if it has, else once it has each of its parts.  The ids of its parts
 \(a long text cut in pieces, a file and its text), the oldest first:
-\(501 502).  A part refused or no longer to send: those of the others.  Never sent
-\(refused, answered before, the handle forgotten): never called."
+\(501 502).  A part refused or no longer to send: those of the
+others.  Never sent (refused, answered before, the handle forgotten): never
+called."
   (when-let* ((entry (gethash handle agent-workspace-telegram-bot--handles)))
     (if (plist-get entry :delivered)
         (funcall function (sort (copy-sequence (plist-get entry :ids)) #'<))
