@@ -19,6 +19,8 @@
 
 (require 'agent-workspace-telegram-test-helper)
 
+(defvar agent-workspace-telegram-bot-retries)
+
 (defconst agent-workspace-telegram-test-crew-requests--group (plist-get agent-workspace-telegram-test-group :id))
 
 (defvar agent-workspace-telegram-test-crew-requests-threads nil
@@ -599,5 +601,82 @@ time: its time come, nothing said, forgotten."
                               (agent-workspace-telegram-test-bot-calls-of "editMessageText")))
          "said gone")
         (should-not (agent-workspace-telegram-test-crew-requests--kept id))))))
+
+(ert-deftest agent-workspace-telegram-crew-requests/out-of-reach-asked-once-it-answers ()
+  "No answer from Telegram twice: ada's request there once it answers, once,
+a press answering it.  ken's, answered in Emacs meanwhile: never there."
+  (agent-workspace-telegram-test-crew-requests
+    (let ((agent-workspace-telegram-bot-retries '(0.05)) (reach nil))
+      (push (cons "sendMessage" (lambda (params)
+                                  (if reach (agent-workspace-telegram-test-bot--answer "sendMessage" params) 'network-error)))
+            agent-workspace-telegram-test-bot-replies)
+      (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+      (agent-workspace-telegram-test-crew-raise "ken" "req-2" "wants to run npm test")
+      (agent-workspace-telegram-test-wait
+       (lambda () (>= (length (seq-filter (lambda (params) (string-search "npm install" (plist-get params :text)))
+                                          (agent-workspace-telegram-test-bot-calls-of "sendMessage")))
+                      2))
+       "tried again")
+      (agent-workspace-telegram-test-crew-requests--lower "ken" 'working)
+      (setq reach t)
+      (let ((request (agent-workspace-telegram-test-crew-requests--request "ada")))
+        (agent-workspace-telegram-test-settle 0.2)
+        (should (= (length (seq-filter (lambda (params) (string-search "npm install" (plist-get params :text)))
+                                       agent-workspace-telegram-test-bot-sent))
+                   1))
+        (should-not (seq-some (lambda (params) (string-search "npm test" (plist-get params :text)))
+                              agent-workspace-telegram-test-bot-sent))
+        (agent-workspace-telegram-test-crew-requests--press request "Allow")
+        (should (member '(answer "ada" "Allow") agent-workspace-telegram-test-crew-done))))))
+
+(ert-deftest agent-workspace-telegram-crew-requests/refused-in-short ()
+  "ken's request refused for good: a short one names it and says to answer
+in Emacs; answered there, it says so, and is deleted."
+  (agent-workspace-telegram-test-crew-requests
+    (let ((agent-workspace-telegram-crew-requests-answered-shown 0.5)
+          (short "ken (reviewer) asks something Telegram didn't take: answer in Emacs."))
+      (push (cons "sendMessage" (lambda (params)
+                                  (if (string-search "npm test" (plist-get params :text))
+                                      '(:ok nil :error_code 400 :description "Bad Request: message is too long")
+                                    (agent-workspace-telegram-test-bot--answer "sendMessage" params))))
+            agent-workspace-telegram-test-bot-replies)
+      (agent-workspace-telegram-test-crew-raise "ken" "req-2" "wants to run npm test")
+      (let ((sent (agent-workspace-telegram-test-wait
+                   (lambda () (seq-find (lambda (params) (equal (plist-get params :text) short))
+                                        (agent-workspace-telegram-test-bot-sent-to
+                                         agent-workspace-telegram-test-crew-requests--group
+                                         (agent-workspace-telegram-test-crew-requests--thread))))
+                   "in short")))
+        (agent-workspace-telegram-test-settle)
+        (agent-workspace-telegram-test-crew-requests--lower "ken" 'working)
+        (agent-workspace-telegram-test-crew-requests--deleted-at sent (concat short "\n\n✓ answered in Emacs"))
+        (agent-workspace-telegram-test-wait
+         (lambda () (agent-workspace-telegram-test-crew-requests--deleted-p (plist-get sent :message_id)))
+         "deleted" 3)))))
+
+(ert-deftest agent-workspace-telegram-crew-requests/a-question-refused-in-short ()
+  "One of ada's two questions refused for good: a short one in its place;
+answered in Emacs, it says so."
+  (agent-workspace-telegram-test-crew-requests
+    (let ((short "Question 1 of 2 from ada (builder) wasn't taken by Telegram: answer them in Emacs."))
+      (push (cons "sendMessage" (lambda (params)
+                                  (if (string-search "Restore or rebuild" (plist-get params :text))
+                                      '(:ok nil :error_code 400 :description "Bad Request: message is too long")
+                                    (agent-workspace-telegram-test-bot--answer "sendMessage" params))))
+            agent-workspace-telegram-test-bot-replies)
+      (agent-workspace-telegram-test-crew-raise
+       "ada" "q-1" "asks: Two things" :kind 'question :options '("Go to it")
+       :questions (list (list :key "question_0" :title "Next" :question "Restore or rebuild?" :type 'single-select
+                              :options (list (list :label "Restore" :value "Restore")))
+                        (list :key "question_1" :title "Branch" :question "Which branch?" :type 'single-select
+                              :options (list (list :label "main" :value "main")))))
+      (let ((sent (agent-workspace-telegram-test-wait
+                   (lambda () (seq-find (lambda (params) (equal (plist-get params :text) short))
+                                        agent-workspace-telegram-test-bot-sent))
+                   "in short")))
+        (agent-workspace-telegram-test-settle)
+        (agent-workspace-telegram-test-crew-requests--lower "ada" 'working)
+        (should (equal (plist-get (agent-workspace-telegram-test-crew-requests--edit sent) :text)
+                       (agent-workspace-telegram-bot-html (concat short "\n\n— answered in Emacs"))))))))
 
 ;;; agent-workspace-telegram-crew-requests-tests.el ends here

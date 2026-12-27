@@ -64,6 +64,23 @@ presence itself: you tell it how, with two functions, and it's told of each chan
 Without them your presence isn't known: nothing is forwarded by itself, and `/away`, `/quiet` and `/here` say it isn't
 kept. What you write from Telegram is answered there all the same.
 
+## While Telegram is out of reach
+
+Emacs offline, or Telegram answering with a server error:
+
+- What waits for you (a raised hand, a question) is tried again after 5, 10, 30, then every 60 seconds
+  (`agent-workspace-telegram-bot-retries`), and Emacs says so once. It comes once Telegram answers, its buttons
+  working.
+- Answered in Emacs meanwhile, or its agent gone on without it: it isn't sent.
+- Anything else (an agent's answer, a message's update) is sent once and not tried again: read it in Emacs. An agent's
+  own `send` is told that it failed.
+- What you write meanwhile stays with Telegram, and comes to Emacs once it's back in reach.
+- If the connection breaks after Telegram took a request but before it said so, Emacs can't tell, and the request may
+  come twice. Answer the last one: the other's buttons don't work.
+
+A request Telegram refuses for good comes in short instead: "ada (builder) asks something Telegram didn't take: answer
+in Emacs." If that's refused too, Emacs shows a warning. Forgetting the bot stops the tries.
+
 ## The bot's commands
 
 From your phone, in the bot's chat (its menu lists them):

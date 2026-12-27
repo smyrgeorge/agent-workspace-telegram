@@ -47,6 +47,10 @@
 ;; while it waits, by its message's handle
 ;; (`agent-workspace-telegram-crew-requests--waiting').
 ;;
+;; TELEGRAM OUT OF REACH: sent once it answers, if it still waits then.  Refused
+;; for good: a short one that names its agent and says to answer in Emacs
+;; (agent-workspace-telegram-bot.el).
+;;
 ;; ANSWERED (here, in Emacs, or by the agent going on): its message edited to
 ;; say what was chosen and by whom, its buttons gone, so the topic shows what
 ;; still waits at a glance.  The crew closing: each still waiting says so, its
@@ -139,17 +143,17 @@ then KIND's mark and TEXT."
               "")
             "\n\n" (if mark (concat mark " ") "") text)))
 
-(cl-defun agent-workspace-telegram-crew-request-send (kind agent text where &key hint buttons callback popup still about)
+(cl-defun agent-workspace-telegram-crew-request-send (kind agent text where &key hint buttons callback popup still short about)
   "Ask you a request of KIND from AGENT, TEXT what it asks.
 WHERE its crew's Requests topic
 \(`agent-workspace-telegram-crew-requests-where''s): its message
 \(`agent-workspace-telegram-crew-request-text'), HINT under it (how to
-answer it), BUTTONS, CALLBACK, POPUP, STILL and ABOUT as
+answer it), BUTTONS, CALLBACK, POPUP, STILL, SHORT and ABOUT as
 `agent-workspace-telegram-bot-send' takes them.  Kept while it waits.  Its
 handle."
   (let* ((body (agent-workspace-telegram-crew-request-text kind agent text))
          (handle (agent-workspace-telegram-bot-send (concat body (or hint ""))
-                                        :buttons buttons :callback callback :popup popup :still still :about about
+                                        :buttons buttons :callback callback :popup popup :still still :short short :about about
                                         :chat (plist-get where :chat) :thread (plist-get where :thread))))
     (puthash handle (list :kind kind :project (agent-workspace-agent-project agent)
                           :agent (agent-workspace-agent-name agent) :body body)
@@ -177,7 +181,9 @@ waited."
     (agent-workspace-telegram-bot-mark-answered handle (or where 'emacs))
     (let ((ending (and agent-workspace-telegram-crew-requests-answered-shown
                        (+ (float-time) agent-workspace-telegram-crew-requests-answered-shown))))
-      (agent-workspace-telegram-bot-edit handle (concat (plist-get request :body) "\n\n" outcome
+      (agent-workspace-telegram-bot-edit handle (concat (or (agent-workspace-telegram-bot-short-text handle)
+                                                (plist-get request :body))
+                                            "\n\n" outcome
                                             (if ending
                                                 (format "\n\nthis message is deleted at %s"
                                                         (agent-workspace-telegram-crew-listing--time ending))

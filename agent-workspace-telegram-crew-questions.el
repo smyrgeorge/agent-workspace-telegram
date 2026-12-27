@@ -226,7 +226,9 @@ why)."
   (when-let* ((handle (plist-get entry :handle)))
     (agent-workspace-telegram-bot-mark-answered handle (if (memq how '(you declined)) 'telegram 'emacs))
     (agent-workspace-telegram-bot-edit handle
-                           (concat (agent-workspace-telegram--question-head entry) "\n\n"
+                           (concat (or (agent-workspace-telegram-bot-short-text handle)
+                                       (agent-workspace-telegram--question-head entry))
+                                   "\n\n"
                                    (pcase how
                                      ('you (format "✓ %s" (or (agent-workspace-telegram--question-shown entry) "answered")))
                                      ('declined "— declined")
@@ -258,6 +260,9 @@ STILL saying whether its hand still waits; their entries kept in ENTRY
                   :about (list :agent agent :hand key
                                :hand-question (plist-get (plist-get question :question) :key))
                   :still still
+                  :short (format "Question %d of %d from %s wasn't taken by Telegram: answer %s in Emacs."
+                                 (plist-get question :index) count (agent-workspace-telegram--agent-name agent)
+                                 (if (> count 1) "them" "it"))
                   :callback (lambda (value _about) (agent-workspace-telegram--question-press agent key question value))
                   :chat (plist-get where :chat) :thread (plist-get where :thread)
                   :label (plist-get where :label))))))

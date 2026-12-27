@@ -97,7 +97,8 @@ No secret is in it: the token is kept apart
 
 (defcustom agent-workspace-telegram-bot-retries '(5 10 30 60)
   "Seconds before each new try while Telegram is out of reach.
-The last one is waited again and again."
+The last one is waited again and again.  For the bot's updates, and for
+what waits for you, not sent yet."
   :type '(repeat natnum)
   :group 'agent-workspace-telegram)
 

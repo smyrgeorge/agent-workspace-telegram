@@ -15,7 +15,7 @@ Agent workspace Telegram's user options are in the `agent-workspace-telegram` cu
 | `agent-workspace-telegram-bot-file` | `"agent-workspace-telegram-bot.eld"` in `user-emacs-directory` | Who the bot talks to (you, paired) and its name. No secret |
 | `agent-workspace-telegram-bot-pairing-tries` | `5` | Wrong pairing codes before the code is dropped |
 | `agent-workspace-telegram-bot-poll-timeout` | `50` | Seconds a call for the bot's updates waits for one (long polling) |
-| `agent-workspace-telegram-bot-retries` | `(5 10 30 60)` | Seconds before each new try while Telegram is out of reach, the last again and again |
+| `agent-workspace-telegram-bot-retries` | `(5 10 30 60)` | Seconds before each new try while [Telegram is out of reach](the-bot.md#while-telegram-is-out-of-reach), the last again and again |
 | `agent-workspace-telegram-bot-rate` | `20` | Messages the bot sends at most in its window; more wait their turn |
 | `agent-workspace-telegram-bot-rate-window` | `60` | Seconds `agent-workspace-telegram-bot-rate` counts over |
 | `agent-workspace-telegram-bot-curl-program` | `"curl"` | The curl run for the bot's calls |

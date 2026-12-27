@@ -225,6 +225,8 @@ the agent gone on), said."
            (about (list :agent agent :hand key))
            (still (lambda () (and (eq (agent-workspace-agent-state agent) 'hand)
                                   (equal (agent-workspace-hand-key agent) key))))
+           (short (format "%s asks something Telegram didn't take: answer in Emacs."
+                          (agent-workspace-telegram--agent-name agent)))
            (sent (list :key key))
            ;; This hand's own: a press on it once closed isn't the next one's.
            (callback (lambda (label _about) (agent-workspace-telegram--hand-press agent sent label))))
@@ -244,11 +246,11 @@ the agent gone on), said."
                         (if request
                             (agent-workspace-telegram-crew-request-send
                              'hand agent asked where :hint (funcall hint nil)
-                             :buttons buttons :about about :still still :callback callback :popup t)
+                             :buttons buttons :about about :still still :short short :callback callback :popup t)
                           (apply #'agent-workspace-telegram-bot-send
                                  (concat (format "%s %s" (agent-workspace-telegram--agent-name agent) asked)
                                          (funcall hint (plist-get where :thread)))
-                                 :buttons buttons :about about :still still :callback callback :popup t
+                                 :buttons buttons :about about :still still :short short :callback callback :popup t
                                  where)))
              ;; Under it, each question its own message
              ;; (agent-workspace-telegram-crew-questions.el): a request's,

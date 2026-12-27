@@ -281,6 +281,9 @@ A button answers it. A question that takes your own words is answered by a reply
 questions come each as its own message under the request, answered as in an agent's topic, then **Submit**. What you
 write there without replying gets told how; `#ada`, `#builder` or `#all` work as in General.
 
+While Telegram is out of reach, a request is tried again as long as it waits, and one Telegram refuses comes in short
+([While Telegram is out of reach](the-bot.md#while-telegram-is-out-of-reach)).
+
 Once a request is answered, its message says what was chosen and by whom, its buttons gone, so what still waits shows
 at a glance:
 
