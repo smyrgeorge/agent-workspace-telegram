@@ -929,6 +929,55 @@ At a line's end where it can be."
         (setq text (string-trim-left (substring text cut) "\n"))))
     (nreverse (cons text chunks))))
 
+;; A text that fits one message. Telegram's limit is in UTF-16 units: a
+;; character outside the BMP (most emoji) is two.
+(defconst agent-workspace-telegram-bot-text-max 4096
+  "The longest text of a message, in Telegram's units.
+See `agent-workspace-telegram-bot-units'.")
+
+(defconst agent-workspace-telegram-bot--part-max 4000
+  "The characters of a message's text beyond which it's cut in parts.")
+
+(defun agent-workspace-telegram-bot-units (text)
+  "TEXT's length as Telegram counts it: in UTF-16 units, \"a🙂\" 3."
+  (+ (length text) (seq-count (lambda (char) (> char #xffff)) text)))
+
+(defun agent-workspace-telegram-bot-fits-p (text &optional label)
+  "Non-nil if TEXT (Markdown), LABEL on top if any, goes in one message."
+  (let ((text (agent-workspace-telegram-bot--layout text)))
+    (and (<= (length text) agent-workspace-telegram-bot--part-max)
+         (<= (+ (agent-workspace-telegram-bot-units text)
+                (if label (1+ (agent-workspace-telegram-bot-units label)) 0))
+             agent-workspace-telegram-bot-text-max))))
+
+(defun agent-workspace-telegram-bot-cut (text max)
+  "The start of TEXT in MAX units at most, and what's left out in words.
+\(START . LEFT), LEFT \"96 more lines\", or, cut within a line (a very long
+one), \"3120 more characters\"; nil if it's whole.  Units:
+`agent-workspace-telegram-bot-units'.  An emoji of several characters isn't
+cut in two."
+  (if (<= (agent-workspace-telegram-bot-units text) max)
+      (cons text nil)
+    (let ((end 0) (units 0))
+      (while (<= (cl-incf units (if (> (aref text end) #xffff) 2 1)) max)
+        (cl-incf end))
+      (if-let* ((line (cl-position ?\n text :end (1+ end) :from-end t))
+                ((>= line (/ end 2))))
+          (let ((lines (1+ (cl-count ?\n text :start (1+ line)))))
+            (cons (substring text 0 line) (format "%d more line%s" lines (if (= lines 1) "" "s"))))
+        (while (and (> end 1)
+                    (or (memq (aref text end) '(#x200d #xfe0f))
+                        (<= #x1f3fb (aref text end) #x1f3ff)
+                        (eq (aref text (1- end)) #x200d)))
+          (cl-decf end))
+        (let ((left (- (length text) end)))
+          (cons (substring text 0 end) (format "%d more character%s" left (if (= left 1) "" "s"))))))))
+
+(defun agent-workspace-telegram-bot-verbatim (text)
+  "TEXT shown as it is, as preformatted text, none of it taken as Markdown.
+Its own ``` too, as a code block's can't be."
+  (agent-workspace-telegram-bot--mark 'code text))
+
 ;; Buttons that fit a phone. Telegram gives each button of a row an equal share
 ;; of its width and cuts its label to one line, with "…".
 (defconst agent-workspace-telegram-bot-row-widths '((3 . 7) (2 . 14) (1 . 30))
@@ -982,7 +1031,7 @@ order (a link's none)."
                         buttons))
           (nreverse values))))
 
-(cl-defun agent-workspace-telegram-bot-send (text &key buttons file photo about callback popup still short label takes-text sent chat thread reply-to)
+(cl-defun agent-workspace-telegram-bot-send (text &key buttons file photo about callback popup still short label takes-text sent chat thread reply-to silent)
   "Send TEXT to you, its Markdown as `agent-workspace-telegram-bot-html' shows it:
 with BUTTONS (rows of LABEL, (LABEL . VALUE), or (LABEL :url URL): a
 link), a FILE or a PHOTO (a path; TEXT its caption), ABOUT what it's
@@ -999,7 +1048,8 @@ does, while it waits), SENT called once Telegram answered: with nil (it
 has it all), or why not, CHAT a group to send it to (its id; nil: your
 chat with the bot), THREAD its topic there \(nil: its General, or, while
 the bot answers you there, where you wrote), REPLY-TO the id of a message
-there it replies to.  A handle (for `agent-workspace-telegram-bot-edit')."
+there it replies to, SILENT non-nil for no notification.  A handle (for
+`agent-workspace-telegram-bot-edit')."
   (unless (agent-workspace-telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x agent-workspace-telegram-bot-setup"))
   (let* ((key (cl-incf agent-workspace-telegram-bot--next))
@@ -1009,7 +1059,7 @@ there it replies to.  A handle (for `agent-workspace-telegram-bot-edit')."
     (puthash key (list :about about :callback callback :popup popup :values (cdr keyboard) :text text
                        :label label :time (float-time) :answered nil :buttons buttons :still still :short short
                        :takes-text takes-text :sent sent :chat (or chat (agent-workspace-telegram-bot-chat))
-                       :reply-to reply-to)
+                       :reply-to reply-to :silent silent)
              agent-workspace-telegram-bot--handles)
     (funcall deliver (or thread (and (equal chat agent-workspace-telegram-bot--reply-chat) agent-workspace-telegram-bot--reply-thread)))
     key))
@@ -1038,9 +1088,10 @@ the chat itself."
     (let* ((label (agent-workspace-telegram-bot--shown-label entry))
            (chat (plist-get entry :chat))
            (where (append (list :chat_id chat)
-                          (and thread (list :message_thread_id thread))))
+                          (and thread (list :message_thread_id thread))
+                          (and (plist-get entry :silent) (list :disable_notification t))))
            ;; Laid out before it's cut: a table cut in two keeps its columns.
-           (chunks (agent-workspace-telegram-bot--chunks (agent-workspace-telegram-bot--layout text) (if attachment 1000 4000)))
+           (chunks (agent-workspace-telegram-bot--chunks (agent-workspace-telegram-bot--layout text) (if attachment 1000 agent-workspace-telegram-bot--part-max)))
            (calls (append
                    (when attachment
                      (list (list (if photo "sendPhoto" "sendDocument")
@@ -1204,6 +1255,16 @@ called."
         (funcall function (sort (copy-sequence (plist-get entry :ids)) #'<))
       (plist-put entry :when-sent (append (plist-get entry :when-sent) (list function))))))
 
+(defun agent-workspace-telegram-bot-delete (handle)
+  "HANDLE's message deleted in Telegram, each of its parts, once it's sent.
+One Telegram won't delete (over 48 hours old): left there, not said."
+  (when-let* ((chat (plist-get (gethash handle agent-workspace-telegram-bot--handles) :chat)))
+    (agent-workspace-telegram-bot--when-sent
+     handle (lambda (ids)
+              (dolist (id ids)
+                (agent-workspace-telegram-bot--enqueue "deleteMessage" (list :chat_id chat :message_id id)
+                                           #'ignore agent-workspace-telegram-bot--undeletable))))))
+
 (defun agent-workspace-telegram-bot-react (message emoji)
   "EMOJI (one of Telegram's reactions) on your MESSAGE."
   (agent-workspace-telegram-bot--enqueue "setMessageReaction"
@@ -1365,6 +1426,12 @@ first."
   "The text HANDLE's message was sent (or last edited)
 with (its label not in it: kept by edits)."
   (plist-get (gethash handle agent-workspace-telegram-bot--handles) :text))
+
+(defun agent-workspace-telegram-bot-set-text (handle text)
+  "HANDLE's message's text TEXT from its next edit on, nothing sent.
+What `agent-workspace-telegram-bot-answered' says how it was answered under."
+  (when-let* ((entry (gethash handle agent-workspace-telegram-bot--handles)))
+    (plist-put entry :text text)))
 
 (defun agent-workspace-telegram-bot-answered (handle how)
   "HANDLE's message answered in Emacs (HOW: \"answered in Emacs\"):
