@@ -92,6 +92,10 @@ ada (builder) wants to run git log
 Its button answers with the whole option. Two options cut alike are numbered first (`2. Yes, and always allow acce…`).
 The same in the [Requests topic](topics.md#the-requests-topic) and in General.
 
+A press shows a short popup on your phone: "Answered: Yes (y)", why it wasn't answered (the buttons stay while the agent
+still asks: press again), or that the request is closed. A button of an old request never answers what the agent asks
+now.
+
 While an agent asks you something in its session (Claude Code's questions, Qwen Code's), what you write in its topic is
 its answer, in your own words, not a new message queued behind it. Its question comes with its options as buttons, and
 says when your own words answer it. A 👀 on your message says it went, its question's message shows what you answered,

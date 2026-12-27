@@ -167,6 +167,8 @@ gone; no longer waiting."
                             (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-requests--group (agent-workspace-telegram-test-crew-thread "ada"))))
       (should (equal (agent-workspace-telegram-crew-requests-waiting "/proj/") (agent-workspace-telegram-bot-waiting)))
       (agent-workspace-telegram-test-crew-requests--press request "Rebuild")
+      (should (equal (plist-get (car (last (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery"))) :text)
+                     "Answered: Rebuild"))
       (should (member '(answer "ada" "Rebuild") agent-workspace-telegram-test-crew-done))
       (let ((edit (agent-workspace-telegram-test-crew-requests--edit request)))
         (should (equal (plist-get edit :text)

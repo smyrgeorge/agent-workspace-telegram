@@ -139,17 +139,17 @@ then KIND's mark and TEXT."
               "")
             "\n\n" (if mark (concat mark " ") "") text)))
 
-(cl-defun agent-workspace-telegram-crew-request-send (kind agent text where &key hint buttons callback still about)
+(cl-defun agent-workspace-telegram-crew-request-send (kind agent text where &key hint buttons callback popup still about)
   "Ask you a request of KIND from AGENT, TEXT what it asks.
 WHERE its crew's Requests topic
 \(`agent-workspace-telegram-crew-requests-where''s): its message
 \(`agent-workspace-telegram-crew-request-text'), HINT under it (how to
-answer it), BUTTONS, CALLBACK, STILL and ABOUT as
+answer it), BUTTONS, CALLBACK, POPUP, STILL and ABOUT as
 `agent-workspace-telegram-bot-send' takes them.  Kept while it waits.  Its
 handle."
   (let* ((body (agent-workspace-telegram-crew-request-text kind agent text))
          (handle (agent-workspace-telegram-bot-send (concat body (or hint ""))
-                                        :buttons buttons :callback callback :still still :about about
+                                        :buttons buttons :callback callback :popup popup :still still :about about
                                         :chat (plist-get where :chat) :thread (plist-get where :thread))))
     (puthash handle (list :kind kind :project (agent-workspace-agent-project agent)
                           :agent (agent-workspace-agent-name agent) :body body)

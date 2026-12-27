@@ -86,8 +86,8 @@ first.")
 (defvar agent-workspace-telegram-bot--next 0 "The last handle given.")
 (defvar agent-workspace-telegram-bot--handles (make-hash-table)
   "Each message sent, by handle:
-\(:about :callback :values :chat :message-id :ids :text), :message-id its last
-part's, :ids each of its parts'.")
+\(:about :callback :popup :values :chat :message-id :ids :text), :message-id its
+last part's, :ids each of its parts'.")
 (defvar agent-workspace-telegram-bot--by-message (make-hash-table :test #'equal)
   "Each message sent's handle, by its chat and Telegram message id.
 Keyed (CHAT . ID): an id is its chat's own.")
@@ -655,7 +655,9 @@ nil if none did."
   "A button pressed (QUERY), by you, on a message the bot sent:
 acknowledged at once (its spinner stopped); its message's callback called with
 the button's value and what the message is about, what the bot says meanwhile
-going where the message is.  Its data not a handle's: to
+going where the message is, or in the press's popup, if it was sent with POPUP
+\(`agent-workspace-telegram-bot-send'): acknowledged with it then, once the
+callback returned.  Its data not a handle's: to
 `agent-workspace-telegram-bot-button-functions', acknowledged with the popup the
 one that took it returned, if any.  A message from before Emacs started: said,
 its buttons gone.  Anyone else's press: nothing."
@@ -680,11 +682,17 @@ its buttons gone.  Anyone else's press: nothing."
                                      :text "From before Emacs started: answer it in Emacs."))
         (agent-workspace-telegram-bot-call "editMessageReplyMarkup" (list :chat_id chat :message_id message-id)))
        (t
-        (agent-workspace-telegram-bot-call "answerCallbackQuery" (list :callback_query_id (plist-get query :id)))
-        (when-let* ((callback (plist-get entry :callback)))
-          (let ((agent-workspace-telegram-bot--reply-chat (unless (equal chat (agent-workspace-telegram-bot-chat)) chat))
-                (agent-workspace-telegram-bot--reply-thread (plist-get entry :thread)))
-            (funcall callback (nth index (plist-get entry :values)) (plist-get entry :about)))))))))
+        (let* ((agent-workspace-telegram-bot--reply-chat (unless (equal chat (agent-workspace-telegram-bot-chat)) chat))
+               (agent-workspace-telegram-bot--reply-thread (plist-get entry :thread))
+               (call (lambda ()
+                       (when-let* ((callback (plist-get entry :callback)))
+                         (funcall callback (nth index (plist-get entry :values)) (plist-get entry :about)))))
+               (said (and (plist-get entry :popup) (agent-workspace-telegram-bot-popup call))))
+          (agent-workspace-telegram-bot-call "answerCallbackQuery"
+                                 (append (list :callback_query_id (plist-get query :id))
+                                         (and (stringp said) (list :text (agent-workspace-telegram-bot--popup-text said)))))
+          (unless said
+            (funcall call))))))))
 
 (defun agent-workspace-telegram-bot--membership (change)
   "The bot added to a chat or removed from it, CHANGE Telegram's word of it.
@@ -951,15 +959,17 @@ order (a link's none)."
                         buttons))
           (nreverse values))))
 
-(cl-defun agent-workspace-telegram-bot-send (text &key buttons file photo about callback still label takes-text sent chat thread reply-to)
+(cl-defun agent-workspace-telegram-bot-send (text &key buttons file photo about callback popup still label takes-text sent chat thread reply-to)
   "Send TEXT to you, its Markdown as `agent-workspace-telegram-bot-html' shows it:
 with BUTTONS (rows of LABEL, (LABEL . VALUE), or (LABEL :url URL): a
 link), a FILE or a PHOTO (a path; TEXT its caption), ABOUT what it's
 about (a reply to it gets it), CALLBACK called with (VALUE ABOUT) when a
-button is pressed, STILL a function saying whether what it asks still
-waits (/status: agent-workspace-telegram-commands.el), LABEL a line in bold on
-top \(who it's from), TAKES-TEXT non-nil if a reply's text answers it (in a
-topic, what you write there does, while it waits), SENT called once Telegram
+button is pressed, POPUP non-nil to show what the bot says meanwhile as the
+press's popup (`agent-workspace-telegram-bot-popup'), not as a message,
+STILL a function saying whether what it asks still waits (/status:
+agent-workspace-telegram-commands.el), LABEL a line in bold on top \(who
+it's from), TAKES-TEXT non-nil if a reply's text answers it (in a topic,
+what you write there does, while it waits), SENT called once Telegram
 answered: with nil (it has it all), or why not, CHAT a group to send it to (its
 id; nil: your chat with the bot), THREAD its topic there \(nil: its General, or,
 while the bot answers you there, where you wrote), REPLY-TO the id of a message
@@ -970,7 +980,7 @@ there it replies to.  A handle (for `agent-workspace-telegram-bot-edit')."
          (keyboard (and buttons (agent-workspace-telegram-bot--keyboard key buttons)))
          (deliver (lambda (thread)
                     (agent-workspace-telegram-bot--deliver key thread (or text "") (or file photo) (and photo t) keyboard))))
-    (puthash key (list :about about :callback callback :values (cdr keyboard) :text text
+    (puthash key (list :about about :callback callback :popup popup :values (cdr keyboard) :text text
                        :label label :time (float-time) :answered nil :buttons buttons :still still
                        :takes-text takes-text :sent sent :chat (or chat (agent-workspace-telegram-bot-chat))
                        :reply-to reply-to)
@@ -1134,12 +1144,20 @@ Not sent yet (no id from Telegram): changed once it is."
   "HANDLE's message's buttons gone, its text as it is.
 A press on one then calls nothing."
   (when-let* ((entry (gethash handle agent-workspace-telegram-bot--handles))
-              (id (plist-get entry :message-id)))
+              ((plist-get entry :message-id)))
     (plist-put entry :values nil)
     (plist-put entry :buttons nil)
     (plist-put entry :callback nil)
+    (agent-workspace-telegram-bot-clear-buttons handle)))
+
+(defun agent-workspace-telegram-bot-clear-buttons (handle)
+  "Telegram asked to remove the buttons HANDLE's message shows, no more:
+for one closed whose buttons stayed (the edit removing them refused).  A press
+on one still calls its callback.  Gone already: not said in Emacs."
+  (when-let* ((entry (gethash handle agent-workspace-telegram-bot--handles))
+              (id (plist-get entry :message-id)))
     (agent-workspace-telegram-bot--enqueue "editMessageReplyMarkup" (list :chat_id (plist-get entry :chat) :message_id id)
-                               #'ignore)))
+                               #'ignore "message is not modified")))
 
 (defun agent-workspace-telegram-bot-message-id (handle)
   "The Telegram id of HANDLE's message once sent, else nil.

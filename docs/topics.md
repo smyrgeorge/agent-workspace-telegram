@@ -295,6 +295,10 @@ at a glance:
 | A button pressed after its hand changed | — not answered: ada no longer asks that |
 | The crew closed in Emacs | — no longer asked: its crew closed in Emacs |
 
+A button's popup says what happened too: "Answered: Rebuild", or why not. When the answer fails while the agent still
+asks, the request keeps its buttons: press again. A button that stayed on a closed request answers nothing: its popup
+says it's closed, and the bot removes the buttons again.
+
 Then it says when it's deleted, and stays for half an hour (`agent-workspace-telegram-crew-requests-answered-shown`, in
 seconds) so you can see how it was answered:
 

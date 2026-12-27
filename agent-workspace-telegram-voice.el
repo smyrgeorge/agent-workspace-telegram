@@ -154,6 +154,13 @@ for it, kept until you Submit them (agent-workspace-telegram-crew-questions.el).
                      (format "Sent to %s" (agent-workspace-agent-name (car entry)))))
                  how "; ")))))
 
+(defun agent-workspace-telegram-voice--press (entry option)
+  "OPTION of the message ENTRY (its handle's) answered, as its button would.
+What it did, as the button's popup says it; without one, OPTION."
+  (let* ((call (lambda () (funcall (plist-get entry :callback) option (plist-get entry :about))))
+         (said (if (plist-get entry :popup) (agent-workspace-telegram-bot-popup call) (funcall call))))
+    (if (and (plist-get entry :popup) (stringp said)) said option)))
+
 (defun agent-workspace-telegram-voice--heard (message project chat thread handle about text)
   "TEXT heard in your voice MESSAGE in PROJECT's group CHAT (topic THREAD)
 replying to the bot's HANDLE if any, ABOUT what: what to do with it offered (see
@@ -175,8 +182,7 @@ above), or why nothing can be said there."
       (agent-workspace-telegram-voice--offer
        message chat thread text
        (append (list (cons option (lambda ()
-                                    (funcall (plist-get entry :callback) option (plist-get entry :about))
-                                    option)))
+                                    (agent-workspace-telegram-voice--press entry option))))
                (and agent (list (cons "Send as text" (lambda () (agent-workspace-telegram-voice--to message project (list agent) text about))))))))
      (ask
       (agent-workspace-telegram-voice--offer message chat thread text (list (cons "Send" (lambda () (funcall ask text) "Answered")))))

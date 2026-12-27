@@ -36,7 +36,10 @@
 ;; too long for a button cut there, whole in the message above them
 ;; (agent-workspace-telegram-bot.el's rule); a press answers it as its app would
 ;; (`agent-workspace-hand-answer', with the hand's key: changed meanwhile,
-;; nothing answered).  One whose only option is "Go to it": in Emacs.  Answered
+;; nothing answered), the press's popup saying what happened: answered, why not
+;; (its agent still asking: its message kept as it is, to press again), or
+;; closed (an old message whose buttons stayed: removed again, the hand raised
+;; since left alone).  One whose only option is "Go to it": in Emacs.  Answered
 ;; in Emacs first: said there.  A crew not linked: nothing reaches Telegram.
 ;;
 ;; RAISED BEFORE YOU WENT AWAY (while you were at Emacs, or quiet): sent, the
@@ -75,6 +78,7 @@
 (declare-function agent-workspace-telegram--hand-questions "agent-workspace-telegram-crew-questions")
 (declare-function agent-workspace-telegram--question-settle "agent-workspace-telegram-crew-questions")
 (declare-function agent-workspace-telegram--questions-hint "agent-workspace-telegram-crew-questions")
+(declare-function agent-workspace-telegram--questions-still-p "agent-workspace-telegram-crew-questions")
 (declare-function agent-workspace-telegram--questions-send "agent-workspace-telegram-crew-questions")
 (declare-function agent-workspace-telegram-group "agent-workspace-telegram-groups")
 (declare-function agent-workspace-telegram-crew-thread-open-p "agent-workspace-telegram-crew-topics")
@@ -221,9 +225,11 @@ the agent gone on), said."
            (about (list :agent agent :hand key))
            (still (lambda () (and (eq (agent-workspace-agent-state agent) 'hand)
                                   (equal (agent-workspace-hand-key agent) key))))
-           (callback (lambda (label _about) (agent-workspace-telegram--hand-press agent label))))
+           (sent (list :key key))
+           ;; This hand's own: a press on it once closed isn't the next one's.
+           (callback (lambda (label _about) (agent-workspace-telegram--hand-press agent sent label))))
       ;; Kept at once (its handle once sent): lowered meanwhile, not sent.
-      (puthash agent (list :key key) agent-workspace-telegram--hands)
+      (puthash agent sent agent-workspace-telegram--hands)
       (agent-workspace-telegram--crew-asks-where
        agent
        (lambda (where)
@@ -238,11 +244,11 @@ the agent gone on), said."
                         (if request
                             (agent-workspace-telegram-crew-request-send
                              'hand agent asked where :hint (funcall hint nil)
-                             :buttons buttons :about about :still still :callback callback)
+                             :buttons buttons :about about :still still :callback callback :popup t)
                           (apply #'agent-workspace-telegram-bot-send
                                  (concat (format "%s %s" (agent-workspace-telegram--agent-name agent) asked)
                                          (funcall hint (plist-get where :thread)))
-                                 :buttons buttons :about about :still still :callback callback
+                                 :buttons buttons :about about :still still :callback callback :popup t
                                  where)))
              ;; Under it, each question its own message
              ;; (agent-workspace-telegram-crew-questions.el): a request's,
@@ -334,16 +340,34 @@ there."
     (agent-workspace-telegram--crew-state-h agent nil 'hand)
     t))
 
-(defun agent-workspace-telegram--hand-press (agent label)
-  "LABEL pressed for AGENT's hand: answered, if it's still that hand."
-  (when-let* ((entry (gethash agent agent-workspace-telegram--hands))
-              ((plist-get entry :handle)))
-    (remhash agent agent-workspace-telegram--hands)
-    (condition-case err
-        (progn (agent-workspace-hand-answer agent label (plist-get entry :key))
-               (agent-workspace-telegram--hand-settle entry 'you label))
-      (user-error
-       (agent-workspace-telegram--hand-settle entry 'not (error-message-string err))))))
+(defun agent-workspace-telegram--hand-press (agent sent label)
+  "LABEL pressed on the message of AGENT's hand SENT, what happened said.
+SENT: its entry in `agent-workspace-telegram--hands' as it was sent.  Still
+that hand: answered.  Failed: its agent still asking it, kept, to press again;
+else its message says why.  Closed (another hand since, or none, or LABEL nil:
+its message edited, its buttons left on your phone): nothing answered, its
+buttons removed again, the hand raised now left alone."
+  (let ((entry (gethash agent agent-workspace-telegram--hands))
+        (key (plist-get sent :key)))
+    (if (not (and label entry (equal (plist-get entry :key) key)))
+        (progn
+          (agent-workspace-telegram-bot-say
+           (format "It's closed: %s no longer asks that" (agent-workspace-agent-name agent)))
+          (agent-workspace-telegram-bot-clear-buttons (plist-get sent :handle)))
+      ;; Forgotten first: its hand lowered within the answer isn't "answered in
+      ;; Emacs".
+      (remhash agent agent-workspace-telegram--hands)
+      (condition-case err
+          (agent-workspace-hand-answer agent label key)
+        (:success
+         (agent-workspace-telegram-bot-say (format "Answered: %s" label))
+         (agent-workspace-telegram--hand-settle entry 'you label))
+        (error
+         (let ((why (error-message-string err)))
+           (agent-workspace-telegram-bot-say (format "Not answered: %s" why))
+           (if (agent-workspace-telegram--questions-still-p agent key)
+               (puthash agent entry agent-workspace-telegram--hands)
+             (agent-workspace-telegram--hand-settle entry 'not why))))))))
 
 (defun agent-workspace-telegram--hand-answer-text (agent text &optional key)
   "Answer AGENT's question in its session with TEXT, your own words.

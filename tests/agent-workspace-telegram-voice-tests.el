@@ -140,6 +140,32 @@ as text); pressed, the hand answered."
           (should-not (agent-workspace-telegram-test-voice--sent)))
       (agent-workspace-telegram-test-presence-set 'here))))
 
+(ert-deftest agent-workspace-telegram-voice/an-option-that-fails ()
+  "A hand's option said, then pressed, its answer failing: the voice
+note's message says why, nothing sent beside it; the hand still waits."
+  (agent-workspace-telegram-test-voice
+    (agent-workspace-telegram-test-presence-set 'away)
+    (unwind-protect
+        (progn
+          (agent-workspace-telegram-test-crew-raise "ken" "req-1" "wants to run npm test")
+          (agent-workspace-telegram-test-voice--said "ken (reviewer) wants to run npm test")
+          (let* ((thread (agent-workspace-telegram-test-crew-thread "ken"))
+                 (hand (seq-find (lambda (params) (plist-get params :reply_markup))
+                                 (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-voice--group thread)))
+                 (agent-workspace-telegram-test-voice--heard "yes, allow it"))
+            (agent-workspace-telegram-test-voice--note :thread thread :reply-to (plist-get hand :message_id))
+            (let ((heard (agent-workspace-telegram-test-voice--heard-params))
+                  (sent (length agent-workspace-telegram-test-bot-sent)))
+              (cl-letf (((symbol-function 'agent-workspace-hand-answer) (lambda (&rest _) (error "Its session is gone"))))
+                (agent-workspace-telegram-test-voice--press heard "Allow")
+                (agent-workspace-telegram-test-wait
+                 (lambda () (seq-find (lambda (edit) (string-search "Not answered: Its session is gone" (plist-get edit :text)))
+                                      (agent-workspace-telegram-test-bot-calls-of "editMessageText")))
+                 "said why"))
+              (should (= (length agent-workspace-telegram-test-bot-sent) sent))
+              (should (gethash (agent-workspace-telegram-test-crew-agent "ken") agent-workspace-telegram--hands)))))
+      (agent-workspace-telegram-test-presence-set 'here))))
+
 (ert-deftest agent-workspace-telegram-voice/while-it-asks-its-answer ()
   "ada asking in its session: Send answers it with what you said, not a
 prompt."

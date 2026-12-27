@@ -96,8 +96,76 @@ the message above them. A press on it answers it with its whole label."
       (plist-put (plist-get (agent-workspace-telegram-test-crew-agent "ada") :ask) :key "req-2")
       (agent-workspace-telegram-test-crews--press hand "Allow"))
     (should-not (assq 'answer agent-workspace-telegram-test-crew-done))
+    (should (equal (agent-workspace-telegram-test-crews--popup) "Not answered: ada no longer asks that: nothing answered"))
     (agent-workspace-telegram-test-wait (lambda () (string-search "not answered: ada no longer asks that" (or (agent-workspace-telegram-test-crews--edited) "")))
                          "said")))
+
+(defun agent-workspace-telegram-test-crews--popup ()
+  "The text of the last press's popup."
+  (plist-get (car (last (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery"))) :text))
+
+(ert-deftest agent-workspace-telegram-crews/a-press-says-it-answered ()
+  "A press that answers: its popup says so, no message sent for it."
+  (agent-workspace-telegram-test-crews
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (let ((hand (agent-workspace-telegram-test-crews--hand "ada"))
+          (sent (length agent-workspace-telegram-test-bot-sent)))
+      (agent-workspace-telegram-test-crews--press hand "Allow")
+      (should (equal (agent-workspace-telegram-test-crews--popup) "Answered: Allow"))
+      (should (= (length agent-workspace-telegram-test-bot-sent) sent)))))
+
+(ert-deftest agent-workspace-telegram-crews/an-old-hand-s-button ()
+  "A closed hand's button left on the phone, another hand raised since:
+pressed, its popup says it's closed, each time, its buttons removed again,
+nothing answered; the new one waits still, its button answering it."
+  (agent-workspace-telegram-test-crews
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (let ((old (agent-workspace-telegram-test-crews--hand "ada"))
+          (ada (agent-workspace-telegram-test-crew-agent "ada")))
+      (plist-put ada :state 'working)
+      (run-hook-with-args 'agent-workspace-state-change-functions ada 'hand 'working)
+      (agent-workspace-telegram-test-wait #'agent-workspace-telegram-test-crews--edited "the old one settled")
+      (agent-workspace-telegram-test-crew-raise "ada" "req-2" "wants to run npm test")
+      (let ((new (agent-workspace-telegram-test-wait
+                  (lambda ()
+                    (seq-find (lambda (params) (string-search "npm test" (plist-get params :text)))
+                              (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crews--group (agent-workspace-telegram-test-crew-thread "ada"))))
+                  "the new one"))
+            (edits (length (agent-workspace-telegram-test-bot-calls-of "editMessageText"))))
+        (agent-workspace-telegram-test-settle 0.1)
+        (dotimes (n 2)
+          (agent-workspace-telegram-test-crews--press old "Allow")
+          (should (string-search "closed" (agent-workspace-telegram-test-crews--popup)))
+          (let ((cleared (agent-workspace-telegram-test-bot-calls-of "editMessageReplyMarkup")))
+            (should (= (length cleared) (1+ n)))
+            (should (equal (plist-get (car (last cleared)) :message_id) (plist-get old :message_id)))
+            (should-not (plist-get (car (last cleared)) :reply_markup))))
+        (should-not (assq 'answer agent-workspace-telegram-test-crew-done))
+        (should (= (length (agent-workspace-telegram-test-bot-calls-of "editMessageText")) edits))
+        (agent-workspace-telegram-test-crews--press new "Reject")
+        (should (member '(answer "ada" "Reject") agent-workspace-telegram-test-crew-done))
+        (should (equal (agent-workspace-telegram-test-crews--popup) "Answered: Reject"))
+        ;; None raised now: closed all the same.
+        (agent-workspace-telegram-test-crews--press old "Allow")
+        (should (string-search "closed" (agent-workspace-telegram-test-crews--popup)))))))
+
+(ert-deftest agent-workspace-telegram-crews/an-answer-that-fails-tried-again ()
+  "An answer signalling an error, a user's or any other, the hand still
+raised for the same: its popup says why, its message as it was; pressed
+again, answered."
+  (agent-workspace-telegram-test-crews
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (let ((hand (agent-workspace-telegram-test-crews--hand "ada")))
+      (dolist (failure '((user-error "Its session isn't ready") (error "Its session isn't ready")))
+        (cl-letf (((symbol-function 'agent-workspace-hand-answer)
+                   (lambda (&rest _) (signal (car failure) (cdr failure)))))
+          (agent-workspace-telegram-test-crews--press hand "Allow"))
+        (should (equal (agent-workspace-telegram-test-crews--popup) "Not answered: Its session isn't ready"))
+        (should-not (agent-workspace-telegram-test-bot-calls-of "editMessageText"))
+        (should-not (agent-workspace-telegram-test-bot-calls-of "editMessageReplyMarkup")))
+      (agent-workspace-telegram-test-crews--press hand "Allow")
+      (should (member '(answer "ada" "Allow") agent-workspace-telegram-test-crew-done))
+      (agent-workspace-telegram-test-wait (lambda () (string-search "✓ Allow" (or (agent-workspace-telegram-test-crews--edited) ""))) "settled"))))
 
 (ert-deftest agent-workspace-telegram-crews/a-question-s-options-as-buttons ()
   "A question in its session (Claude Code's AskUserQuestion): its options
