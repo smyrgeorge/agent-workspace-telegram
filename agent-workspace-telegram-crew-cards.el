@@ -33,13 +33,15 @@
 ;; each /status a message of its own.  Its state and for how long (a raised
 ;; hand: what it asks; waiting: on what); its issue, id and full title; its
 ;; branch; where it is in its turn (its file and line); its changed files, a few
-;; by name; its loop on or off; its events waiting.  Under it, when it was made.
+;; by name; its loop on or off; the mode its session is in; its events waiting.
+;; Under it, when it was made.
 ;; Its buttons, for it alone (agent-workspace-telegram-crew-commands.el does
-;; what they say): Sleep or Wake, Loop on or Loop off, Reset, and Stop while it
-;; works; its crew on demand, above them, 💬 Chat (its thread closed) or Close
-;; chat (open: agent-workspace-telegram-crew-threads.el).  Their data name the
-;; agent (card:ACTION:NAME), not a message's handle: they work on any card sent,
-;; after Emacs restarts too.
+;; what they say): Sleep or Wake, Loop on or Loop off, Reset, Stop while it
+;; works, and Mode (agent-workspace-telegram-crew-modes.el: the one that edits its
+;; card); its crew on demand, above them, 💬 Chat (its thread closed) or Close chat
+;; (open: agent-workspace-telegram-crew-threads.el).  Their data name the agent
+;; (card:ACTION:NAME), not a message's handle: they work on any card sent, after
+;; Emacs restarts too.
 
 ;;; Code:
 
@@ -60,6 +62,7 @@
 (declare-function agent-workspace-activity "agent-workspace-activity")
 (declare-function agent-workspace-activity-where "agent-workspace-activity")
 (declare-function agent-workspace-inbox-count "agent-workspace-inbox")
+(declare-function agent-workspace-session-modes "agent-workspace-inbox")
 
 (defconst agent-workspace-telegram-crew-cards--most-files 3
   "The changed files a card names at most (the rest counted).")
@@ -71,6 +74,13 @@
         (most agent-workspace-telegram-crew-cards--most-files))
     (concat (string-join (seq-take names most) ", ")
             (if (> (length names) most) (format " and %d more" (- (length names) most)) ""))))
+
+(defun agent-workspace-telegram-crew-cards--mode (agent)
+  "The mode AGENT's session is in, by its name, or nil (none known).
+Only for the turn an event started: said."
+  (when-let* (((fboundp 'agent-workspace-session-modes))
+              (mode (seq-find (lambda (mode) (plist-get mode :current)) (agent-workspace-session-modes agent))))
+    (concat (plist-get mode :name) (if (plist-get mode :event) " (for this event)" ""))))
 
 (defun agent-workspace-telegram-crew-cards--body (agent &optional chat)
   "AGENT's card above its last line (Telegram's HTML).  CHAT, its group:
@@ -85,6 +95,7 @@ agent-workspace-telegram-crew-agents.el); nil, not (a card is in its topic)."
          (where (and (eq state 'working) (fboundp 'agent-workspace-activity-where)
                      (agent-workspace-activity-where agent)))
          (changed (plist-get activity :changed))
+         (mode (agent-workspace-telegram-crew-cards--mode agent))
          (events (or (and (fboundp 'agent-workspace-inbox-count) (agent-workspace-inbox-count agent))
                      0)))
     (string-join
@@ -97,6 +108,7 @@ agent-workspace-telegram-crew-agents.el); nil, not (a card is in its topic)."
             (and where (agent-workspace-telegram-crew-board--place where))
             (and changed (format "📝 %s" (funcall escape (agent-workspace-telegram-crew-cards--files changed))))
             (if (agent-workspace-agent-loop agent) "🔁 loop on" "loop off")
+            (and mode (format "🔐 mode: %s" (funcall escape mode)))
             (and (> events 0) (format "✉ %d event%s waiting" events (if (= events 1) "" "s")))))
      "\n")))
 
@@ -109,11 +121,13 @@ on demand, its thread's first (agent-workspace-telegram-crew-threads.el)."
             (list (list (if (memq state '(asleep home)) '("🌅 Wake" . "wake") '("💤 Sleep" . "sleep"))
                         (if (agent-workspace-agent-loop agent) '("⏸ Loop off" . "loop-off") '("🔁 Loop on" . "loop-on")))
                   (cons '("↺ Reset" . "reset")
-                        (and (memq state '(working hand)) (list '("⏹ Stop" . "stop"))))))))
+                        (and (memq state '(working hand)) (list '("⏹ Stop" . "stop")))))
+            (and (fboundp 'agent-workspace-session-modes) '((("🔐 Mode" . "mode")))))))
 
 (defun agent-workspace-telegram-crew-cards--keyboard (agent &optional rows)
   "AGENT's card's buttons, or ROWS of (LABEL . ACTION), as an inline keyboard.
-ROWS: its live message's (agent-workspace-telegram-crew-live.el).  Each
+ROWS: its live message's (agent-workspace-telegram-crew-live.el), its modes
+\(agent-workspace-telegram-crew-modes.el).  Each
 one's data card:ACTION:NAME (agent-workspace-telegram-crew-commands.el)."
   (let ((name (agent-workspace-agent-name agent)))
     (list :inline_keyboard

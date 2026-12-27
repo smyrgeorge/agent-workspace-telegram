@@ -57,6 +57,7 @@
   (require 'agent-workspace-telegram-crew-issues)
   (require 'agent-workspace-telegram-crew-pulse)
   (require 'agent-workspace-telegram-crew-commands)
+  (require 'agent-workspace-telegram-crew-modes)
   (require 'agent-workspace-telegram-crew-threads)
   (require 'agent-workspace-telegram-commands)
   (require 'agent-workspace-telegram-agent))

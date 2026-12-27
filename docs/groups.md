@@ -195,6 +195,7 @@ loop off
 [✕ Close chat]
 [💤 Sleep] [🔁 Loop on]
 [↺ Reset]
+[🔐 Mode]
 ```
 
 Until then, its answers go on its message in Agents and its questions to [Requests](topics.md#the-requests-topic). A turn you
@@ -276,17 +277,19 @@ agent is doing now, with its buttons.
 📍 src/lexer.rs:120
 📝 lexer.rs, lexer_test.rs and 2 more
 🔁 loop on
+🔐 mode: Auto
 ✉ 1 event waiting
 
 updated 14:32
 
 [💤 Sleep] [⏸ Loop off]
 [↺ Reset] [⏹ Stop]
+[🔐 Mode]
 ```
 
 It shows the agent's state and for how long, what it asks when its hand is raised, or what it waits on. Then come
-its issue with its full title, its branch, the file and line it's in, the files it changed, its loop, and the events
-waiting for it.
+its issue with its full title, its branch, the file and line it's in, the files it changed, its loop, the mode its
+session is in, and the events waiting for it.
 
 | Button | What |
 |---|---|
@@ -294,15 +297,40 @@ waiting for it.
 | **Loop on** / **Loop off** | Turn its loop on or off |
 | **Reset** | Start it fresh |
 | **Stop** | Stop its turn (only while it works) |
+| **Mode** | Change [its mode](#an-agents-mode) |
 
-They do what the commands do. An agent at rest (at the desk, done, napping) sleeps or resets at once. One working,
-waiting on its background work or asking you gets a question first (**Sleep** / **Cancel**, **Reset** / **Cancel**),
-and its turn is cut only then. Each action is said in its topic and in the crew's room, as yours from Telegram. The
-buttons work on any card, after Emacs restarts too. Like the board, a card isn't pinned or updated after: send
-`/status` again for the latest.
+But for **Mode**, they do what the commands do. An agent at rest (at the desk, done, napping) sleeps or resets at
+once. One working, waiting on its background work or asking you gets a question first (**Sleep** / **Cancel**,
+**Reset** / **Cancel**), and its turn is cut only then. Each action is said in its topic and in the crew's room, as
+yours from Telegram. The buttons work on any card, after Emacs restarts too. Like the board, a card isn't pinned or
+updated after, but by **Mode**: send `/status` again for the latest.
 
 In a group linked when the board and the cards were pinned and kept up to date, the bot deletes them once as it
 starts. One Telegram won't let it delete is unpinned and left saying it's no longer updated.
+
+### An agent's mode
+
+An agent's mode says what it does without asking you. When its mode keeps it from something while you're away, press
+**🔐 Mode** on its card, or on its message in the [Agents topic](topics.md#the-agents-topic). The card's buttons become the
+modes its session offers, the one it's in marked:
+
+```text
+[Default]
+[Accept Edits]
+[Plan Mode]
+[✓ Auto]
+[Cancel]
+```
+
+Press one, then confirm it: **Set ada to Default**. Every change is confirmed, since an agent doesn't say which of its
+modes asks you for less. The card shows the new mode once the session has accepted it. A short popup on your phone
+says what was done, or why the agent kept its mode, and the crew's room says the change, as yours from Telegram. An
+agent asleep or gone home, or one that offers no modes, says so in the popup, and nothing changes.
+
+- The mode lasts for the session. Once the agent sleeps, is reset or starts again, its new session starts in its role's
+  mode.
+- A mode you choose during the turn an event started stays after that turn.
+- Only you change it, by these buttons: there's no command for it, for you or for an agent.
 
 ## An agent at work
 

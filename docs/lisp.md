@@ -34,7 +34,7 @@ here are its interface, their names and arguments kept: your own code may call t
 | `agent-workspace-telegram-bot-paired-functions` | nothing | You're paired |
 | `agent-workspace-telegram-bot-forgotten-functions` | nothing | The bot is forgotten |
 | `agent-workspace-telegram-bot-message-functions` | `MESSAGE ABOUT` | A message of yours to the bot: the first returning non-nil took it |
-| `agent-workspace-telegram-bot-button-functions` | `DATA CHAT MESSAGE-ID` | A button pressed whose data isn't a sent message's: the first returning non-nil took it |
+| `agent-workspace-telegram-bot-button-functions` | `DATA CHAT MESSAGE-ID` | A button pressed whose data isn't a sent message's: the first returning non-nil took it. A string: the press's popup. What `agent-workspace-telegram-bot-popup-later` returns: a popup whose text comes later |
 | `agent-workspace-telegram-group-linked-functions` | `PROJECT CHAT` | PROJECT's crew linked to group CHAT |
 | `agent-workspace-telegram-group-unlinked-functions` | `PROJECT CHAT` | PROJECT's crew no longer linked to group CHAT |
 | `agent-workspace-telegram-crew-topic-made-functions` | `AGENT CHAT THREAD` | An agent's topic made in its crew's group |

@@ -330,10 +330,11 @@ Counted from a line going to its Activity topic."
 ;; where it is in its turn, its changed files, its loop; a raised hand,
 ;; stuck) and the ready issues for the crew's roles.  In an agent's topic:
 ;; its card, a new message: its state and for how long, its issue and
-;; branch, where it is, its changed files, its loop, its events waiting,
-;; what it asks; and its buttons: Sleep or Wake, Loop on or off, Reset,
-;; Stop while it works.  Neither pinned nor edited after: /status again
-;; for the latest.
+;; branch, where it is, its changed files, its loop, its mode, its events
+;; waiting, what it asks; and its buttons: Sleep or Wake, Loop on or off,
+;; Reset, Stop while it works, Mode (agent-workspace-telegram-crew-modes.el:
+;; its session's modes, one chosen, confirmed on the card).  Neither pinned
+;; nor edited after, but by Mode: /status again for the latest.
 
 ;; THE AGENTS TOPIC (agent-workspace-telegram-crew-agents.el)
 ;; A linked crew's group has a topic named Agents: a message per agent of

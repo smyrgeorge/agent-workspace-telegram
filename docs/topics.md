@@ -15,16 +15,20 @@ at a glance on your phone. Each message is the agent's [card](groups.md#an-agent
 ⑂ feat/shop-7-parser
 📍 src/lexer.rs:120
 🔁 loop on
+🔐 mode: Auto
 
 [💤 Sleep] [⏸ Loop off]
 [↺ Reset] [⏹ Stop]
+[🔐 Mode]
 ```
 
 The buttons work as on a card, but the topic holds only the agents' messages: what a button did shows as a short popup
 on your phone ("ken is asleep now."), and so does an error. A question asked first (**Reset** or **Sleep** while the
 agent works) goes to the agent's own topic, with its buttons, and the popup says so ("Asked in ada's topic."); on
-demand, its thread closed, to General. The crew's room still says what was done, as yours from Telegram. On demand,
-an agent's message has **💬 Chat** or **✕ Close chat** on top (see [on demand](groups.md#an-agents-thread-on-demand)).
+demand, its thread closed, to General. **Mode** shows its buttons on the message itself
+([an agent's mode](groups.md#an-agents-mode)). The crew's room still says what was done, as yours from Telegram. On
+demand, an agent's message has **💬 Chat** or **✕ Close chat** on top (see
+[on demand](groups.md#an-agents-thread-on-demand)).
 
 A raised hand links to the agent's topic. The messages aren't pinned, and come without a notification. An agent that
 joins the crew gets a message; one that leaves has its message deleted

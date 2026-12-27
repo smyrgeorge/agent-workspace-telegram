@@ -125,7 +125,9 @@ for a button of yours pressed whose data isn't a sent message's handle
 agent's card's, agent-workspace-telegram-crew-cards.el; a monitor's message's,
 agent-workspace-telegram-crew-monitors.el).  The first returning non-nil took
 it; what the bot says meanwhile goes where the message is.  A string returned:
-the press's popup, on your phone (`agent-workspace-telegram-bot-popup').")
+the press's popup, on your phone (`agent-workspace-telegram-bot-popup');
+what `agent-workspace-telegram-bot-popup-later' returned, its popup once its
+text is known.")
 
 (defvar agent-workspace-telegram-bot--popup nil
   "Non-nil while a button's press is answered with a popup.
@@ -598,6 +600,29 @@ nothing was said."
         (string-join (reverse (cdr agent-workspace-telegram-bot--popup)) " ")
       t)))
 
+(defvar agent-workspace-telegram-bot--popup-wait 10
+  "Seconds a press's popup waits at most for what it says.
+Telegram forgets a press not answered soon.")
+
+(defun agent-workspace-telegram-bot-popup-later (function waiting)
+  "What a button's function returns when its popup's text isn't known yet.
+In a function of `agent-workspace-telegram-bot-button-functions': FUNCTION
+is called with SAY, a function of the popup's text, to call once it's
+known; not called after `agent-workspace-telegram-bot--popup-wait'
+seconds, the popup says WAITING, and what SAY is told later is sent as a
+message where the button is."
+  (let ((chat agent-workspace-telegram-bot--reply-chat)
+        (thread agent-workspace-telegram-bot--reply-thread))
+    (lambda (answer)
+      (let* ((late nil)
+             (timer (run-at-time agent-workspace-telegram-bot--popup-wait nil
+                                 (lambda () (setq late t) (funcall answer waiting)))))
+        (funcall function (lambda (text)
+                            (cancel-timer timer)
+                            (if late
+                                (agent-workspace-telegram-bot-send text :chat chat :thread thread)
+                              (funcall answer text))))))))
+
 (defun agent-workspace-telegram-bot-popup-p ()
   "Non-nil while what the bot says goes to a press's popup.
 See `agent-workspace-telegram-bot-popup'."
@@ -615,7 +640,8 @@ it if cut."
   "QUERY's button, its data not a handle's (KEY:INDEX):
 taken by `agent-workspace-telegram-bot-button-functions', what the bot says
 meanwhile going where its message is; what the one that took it returned (a
-string: its popup), nil if none did."
+string: its popup; a function: `agent-workspace-telegram-bot-popup-later''s),
+nil if none did."
   (let* ((data (or (plist-get query :data) ""))
          (message (plist-get query :message))
          (chat (plist-get (plist-get message :chat) :id)))
@@ -638,12 +664,15 @@ its buttons gone.  Anyone else's press: nothing."
                  (entry (gethash key agent-workspace-telegram-bot--handles))
                  (message-id (plist-get (plist-get query :message) :message_id))
                  (chat (plist-get (plist-get (plist-get query :message) :chat) :id))
-                 (took (agent-workspace-telegram-bot--press-own query)))
+                 (took (agent-workspace-telegram-bot--press-own query))
+                 (answer (lambda (text)
+                           (agent-workspace-telegram-bot-call
+                            "answerCallbackQuery"
+                            (append (list :callback_query_id (plist-get query :id))
+                                    (and (stringp text) (list :text (agent-workspace-telegram-bot--popup-text text))))))))
       (cond
-       (took
-        (agent-workspace-telegram-bot-call "answerCallbackQuery"
-                               (append (list :callback_query_id (plist-get query :id))
-                                       (and (stringp took) (list :text (agent-workspace-telegram-bot--popup-text took))))))
+       ((functionp took) (funcall took answer))
+       (took (funcall answer took))
        ((not (and entry (equal (plist-get entry :message-id) message-id)
                   (equal (plist-get entry :chat) chat)))
         (agent-workspace-telegram-bot-call "answerCallbackQuery"

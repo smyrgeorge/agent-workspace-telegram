@@ -75,6 +75,7 @@
 
 ;; Defined by later parts, loaded after this one.
 (declare-function agent-workspace-telegram-crew-threads-card-line "agent-workspace-telegram-crew-threads")
+(declare-function agent-workspace-telegram-crew-modes-rows "agent-workspace-telegram-crew-modes")
 
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
@@ -159,10 +160,12 @@ Its crew only if it has a message of its own."
     (agent-workspace-telegram-crew-agents--text handle chat)))
 
 (defun agent-workspace-telegram-crew-agents--keyboard (handle)
-  "The buttons of HANDLE's message, an agent's or a crew's."
+  "The buttons of HANDLE's message, an agent's or a crew's.
+An agent's modes in place of its card's while you choose one."
   (if-let* ((project (agent-workspace-telegram-crew-pause-project handle)))
       (agent-workspace-telegram-crew-pause-keyboard project)
-    (agent-workspace-telegram-crew-cards--keyboard handle)))
+    (agent-workspace-telegram-crew-cards--keyboard
+     handle (and (fboundp 'agent-workspace-telegram-crew-modes-rows) (agent-workspace-telegram-crew-modes-rows handle)))))
 
 (agent-workspace-telegram-crew-listing-define
  'agents

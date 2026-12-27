@@ -48,7 +48,7 @@
 ;; so; on demand, its thread closed, General): nothing posted there but the
 ;; agents' messages.  Chat and Close chat (an agent's thread, on demand:
 ;; agent-workspace-telegram-crew-threads.el, /chat and /close too): said in the
-;; popup wherever they're pressed.
+;; popup wherever they're pressed.  Mode: agent-workspace-telegram-crew-modes.el.
 
 ;;; Code:
 
@@ -60,6 +60,7 @@
 ;; Defined by later parts, loaded after this one.
 (declare-function agent-workspace-telegram-crew-chat "agent-workspace-telegram-crew-threads")
 (declare-function agent-workspace-telegram-crew-close "agent-workspace-telegram-crew-threads")
+(declare-function agent-workspace-telegram-crew-modes-press "agent-workspace-telegram-crew-modes")
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
@@ -317,22 +318,29 @@ its crew not open, or it gone: said."
         (agent-workspace-telegram-crew-act agent action)
       (agent-workspace-telegram-crew-commands--say "%s is no longer in %s" name (agent-workspace-telegram-crew-name project)))))
 
-(defun agent-workspace-telegram-crew-commands--button-h (data chat _message)
-  "A card's button pressed (DATA card:ACTION:NAME, in group CHAT;
+(defun agent-workspace-telegram-crew-commands--button-h (data chat message)
+  "A card's button pressed (DATA card:ACTION:NAME, on MESSAGE in group CHAT;
 `agent-workspace-telegram-bot-button-functions'): ACTION done to agent NAME,
 said where the card is.  In the Agents topic
 \(agent-workspace-telegram-crew-agents.el), said in the press's popup instead, a
 question asked first going to the agent's topic: the topic holds the agents'
 messages alone.  The group no longer linked: said in the popup (which topic the
-press was in isn't known any more).  Non-nil if it was a card's (the popup's
-text, if any)."
-  (when (string-match "\\`card:\\([a-z-]+\\):\\(.+\\)\\'" data)
+press was in isn't known any more).  Mode, and the buttons it shows: on the card
+itself (agent-workspace-telegram-crew-modes.el).  Non-nil if it was a card's
+\(the popup's text, if any)."
+  (when (string-match "\\`card:\\([a-z0-9-]+\\):\\(.+\\)\\'" data)
     (let ((action (match-string 1 data))
           (name (match-string 2 data))
           (project (agent-workspace-telegram-group-crew chat)))
       (cond ((not project)
              (agent-workspace-telegram-bot-popup
               (lambda () (agent-workspace-telegram-crew-commands--say "This group isn't linked to a crew any more"))))
+            ((string-prefix-p "mode" action)
+             (if-let* (((agent-workspace-telegram-crew-commands--open-p project))
+                       (agent (agent-workspace-agent name project)))
+                 (agent-workspace-telegram-crew-modes-press agent action chat message)
+               (agent-workspace-telegram-bot-popup
+                (lambda () (agent-workspace-telegram-crew-commands--press action name project)))))
             ;; Chat and Close chat: said in the popup too (the thread going, or
             ;; the topic to go to).
             ((or (member action '("chat" "close"))
