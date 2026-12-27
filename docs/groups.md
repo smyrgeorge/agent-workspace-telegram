@@ -37,7 +37,7 @@ open when the crew closes: [Agents](topics.md#the-agents-topic), [Monitors](topi
 | Agents | A message per agent: the whole crew at a glance, and the last answer of one without a topic. The crew's own, to [pause and resume it](topics.md#the-crews-own-message) |
 | Monitors | A message per monitor, if the crew has any |
 | Activity | The crew's feed while you're away: what its agents did, a line each |
-| Requests | What an agent without a topic asks you, a request each, answered there |
+| Requests | What an agent without a topic asks you, a request each, answered there, and [the coordinator's questions](topics.md#the-coordinators-questions) |
 | Issues | The work in progress and next up, if the crew's project tracks its issues with Beads |
 | Pulse | How the crew is doing as a whole: what it closed, what it costs, where work waits, who has stalled |
 

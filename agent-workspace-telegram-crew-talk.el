@@ -259,6 +259,9 @@ command's question or the like left to theirs."
             (cond ((not agents) (agent-workspace-telegram-bot-say (format "%s." rest)))
                   ((string-empty-p (string-trim rest)) (agent-workspace-telegram-bot-say "Say what, after the name."))
                   (t (agent-workspace-telegram-crew-talk--to message project agents rest)))))
+         ;; A reply to the coordinator's question.
+         ((plist-get about :coordinator)
+          (agent-workspace-telegram-bot-say "Not sent: the coordinator's question is answered with its buttons."))
          ((agent-workspace-telegram-crew-listing-topic-p chat thread 'requests)
           (agent-workspace-telegram-bot-say "To answer a request, reply to it. To reach an agent, start with #name, #role or #all."))
          ((agent-workspace-telegram-crew-listing-topic-p chat thread 'issues)

@@ -50,7 +50,8 @@ Answered, only the parts that change are edited.
 
 Whether you're at Emacs or away decides what reaches you: while you're away, each agent's answers and raised hands come
 to Telegram by themselves; while you're here, or quiet, only answers to what you wrote from Telegram do. A hand raised
-meanwhile that still waits when you go away, or when quiet ends in away, comes then, once. The package doesn't keep your
+meanwhile that still waits when you go away, or when quiet ends in away, comes then, once.
+[The coordinator's questions](topics.md#the-coordinators-questions) follow the same rule. The package doesn't keep your
 presence itself: you tell it how, with two functions, and it's told of each change.
 
 ```elisp

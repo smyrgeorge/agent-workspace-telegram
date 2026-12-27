@@ -54,6 +54,7 @@
   (require 'agent-workspace-telegram-crew-monitors)
   (require 'agent-workspace-telegram-crew-room)
   (require 'agent-workspace-telegram-crew-requests)
+  (require 'agent-workspace-telegram-crew-coordinator)
   (require 'agent-workspace-telegram-crew-issues)
   (require 'agent-workspace-telegram-crew-pulse)
   (require 'agent-workspace-telegram-crew-commands)

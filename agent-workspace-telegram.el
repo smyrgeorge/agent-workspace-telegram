@@ -424,9 +424,12 @@ In the Monitors topic, saying why it ended."
 ;; so, deleted as an answered one); the same topic after Emacs restarts
 ;; (kept with the link).  There, #name to that agent, as
 ;; in General.  nil: no Requests topic, those requests in General.
+;; While you're away, the coordinator's questions come there too
+;; (agent-workspace-telegram-crew-coordinator.el): the crew's own, about
+;; an issue or an agent, a button for each answer.
 (defcustom agent-workspace-telegram-crew-requests t
   "Non-nil: a linked crew's group has a Requests topic.
-What an agent without a thread asks of you."
+What an agent without a thread asks of you, and the crew's coordinator."
   :type 'boolean
   :group 'agent-workspace-telegram)
 
@@ -643,6 +646,9 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-closing-functions agent-workspace-telegram-crew-room--closing-h)
     (agent-workspace-change-functions agent-workspace-telegram-crew-requests--change-h)
     (agent-workspace-closing-functions agent-workspace-telegram-crew-requests--closing-h)
+    ;; An Agent workspace without questions of its own never calls it.
+    (agent-workspace-question-functions agent-workspace-telegram-crew-coordinator--question-h)
+    (agent-workspace-closing-functions agent-workspace-telegram-crew-coordinator--closing-h)
     (agent-workspace-issues-fetched-functions agent-workspace-telegram-crew-issues--fetched-h)
     (agent-workspace-change-functions agent-workspace-telegram-crew-issues--change-h)
     (agent-workspace-renamed-functions agent-workspace-telegram-crew-issues--renamed-h)
@@ -682,6 +688,7 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-telegram-bot-started-functions agent-workspace-telegram-files--started-h 90)
     (agent-workspace-telegram-presence-change-functions agent-workspace-telegram-crew-live--presence-h)
     (agent-workspace-telegram-presence-change-functions agent-workspace-telegram--crew-hands-presence-h)
+    (agent-workspace-telegram-presence-change-functions agent-workspace-telegram-crew-coordinator--presence-h)
     (agent-workspace-telegram-group-unlinked-functions agent-workspace-telegram-crew-live--unlinked-h)
     (agent-workspace-telegram-bot-forgotten-functions agent-workspace-telegram-crew-live--forget)
     (agent-workspace-telegram-presence-change-functions agent-workspace-telegram-crew-listing--presence-h)
@@ -699,6 +706,7 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-telegram-bot-group-thread-failed-functions agent-workspace-telegram-crew-requests--failed-h)
     (agent-workspace-telegram-bot-started-functions agent-workspace-telegram-crew-requests--started-h 90)
     (agent-workspace-telegram-bot-forgotten-functions agent-workspace-telegram-crew-requests--forget)
+    (agent-workspace-telegram-bot-forgotten-functions agent-workspace-telegram-crew-coordinator--forget)
     (agent-workspace-telegram-bot-button-functions agent-workspace-telegram-crew-issues--button-h)
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram-crew-issues--command-h -55)
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram-crew-pulse--command-h -55)

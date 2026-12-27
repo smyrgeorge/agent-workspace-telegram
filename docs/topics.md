@@ -331,12 +331,51 @@ crew opens or the bot starts. A message you already deleted in Telegram is skipp
 [over 48 hours old](#a-message-too-old-to-delete) by then says "An answered request: removed". What still waits
 stays until it's answered. `(setq agent-workspace-telegram-crew-requests-answered-shown nil)` in your init file keeps answered requests.
 
+### The coordinator's questions
+
+The crew itself may ask you something: its coordinator, when an agent ends its turn with its issue in progress and no
+outcome reported, say. While you're [away](the-bot.md#your-presence), such a question comes to Requests too, whether or
+not its agent has a topic. One already open when you go away comes then. While you're here, or quiet, it waits in the
+Activity panel.
+
+```text
+🧭 The coordinator · about 🔵 ada
+📋 shop-7 Fix the parser's last token
+
+❓ ada (builder) holds shop-7 (Fix the parser's last token), at build, for 2h 5m, with no outcome reported: it was
+reminded, and its turn ended so again. What now?
+
+• done: on to review, for the r…: done: on to review, for the reviewers (shop-7, as if ada had reported done)
+• Give it back: shop-7 in its step's queue again, open and nobody's
+• Leave it: Nothing more said of it while ada holds it at this step
+
+[done: on to review, for the r…]
+[Give it back]
+[Leave it]
+```
+
+Only its buttons answer it, once. An answer that takes a moment says "Being done" in its popup, and its message changes
+once it's done. If it fails, a reply says why, and the buttons stay: press again. Closed, its message ends with how, and
+is deleted later as any request's:
+
+| How | Its message ends |
+|---|---|
+| A button, from Telegram | ✓ Give it back · you, from Telegram |
+| In Emacs | ✓ Give it back · you, in Emacs |
+| Its issue moved on without your answer | — no longer asked: shop-7 moved on |
+| Its agent left the crew | — no longer asked: ada left the crew |
+| The crew closed in Emacs | — no longer asked: its crew closed in Emacs |
+
+A button pressed after that changes nothing: its popup says the question is closed.
+
+### The topic itself
+
 The topic is made as the group is linked, and stays open when the crew closes (what still waits saying so): the same
 topic when it's back, after Emacs restarts too. Deleted in Telegram, it's made again with the next request, which goes
 to General meanwhile.
 
 `(setq agent-workspace-telegram-crew-requests nil)` in your init file: no Requests topic. An agent without a topic then asks in
-General, its name on top.
+General, its name on top, and so does the coordinator. Their messages there are kept once answered.
 
 ## The Issues topic
 
