@@ -116,6 +116,124 @@ the message above them. A press on it answers it with its whole label."
       (should (equal (agent-workspace-telegram-test-crews--popup) "Answered: Allow"))
       (should (= (length agent-workspace-telegram-test-bot-sent) sent)))))
 
+(defun agent-workspace-telegram-test-crews--asking (name text)
+  "The message in agent NAME's topic saying TEXT: its params, waited for."
+  (agent-workspace-telegram-test-wait
+   (lambda ()
+     (seq-find (lambda (params) (string-search text (plist-get params :text)))
+               (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crews--group
+                                                          (agent-workspace-telegram-test-crew-thread name))))
+   text))
+
+(defun agent-workspace-telegram-test-crews--last-edit (params)
+  "The text the message PARAMS sent was last edited to, or nil."
+  (plist-get (car (last (seq-filter (lambda (edit) (equal (plist-get edit :message_id) (plist-get params :message_id)))
+                                    (agent-workspace-telegram-test-bot-calls-of "editMessageText"))))
+             :text))
+
+(ert-deftest agent-workspace-telegram-crews/two-permissions-each-its-own ()
+  "ada asks for a second permission while the first waits: a message each,
+with its buttons.  A press answers its own, in either order, the other left
+waiting as it was; then that one."
+  (dolist (order '((0 1) (1 0)))
+    (agent-workspace-telegram-test-crews
+      (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+      (agent-workspace-telegram-test-crew-raise "ada" "req-2" "wants to run npm test")
+      (let* ((keys '("req-1" "req-2"))
+             (hands (list (agent-workspace-telegram-test-crews--asking "ada" "npm install")
+                          (agent-workspace-telegram-test-crews--asking "ada" "npm test")))
+             (first (nth (car order) hands))
+             (second (nth (cadr order) hands)))
+        (dolist (hand hands)
+          (should (equal (agent-workspace-telegram-test-crews--buttons hand) '("Allow" "Reject"))))
+        (agent-workspace-telegram-test-crews--press first "Allow")
+        (should (equal (agent-workspace-telegram-test-crews--popup) "Answered: Allow"))
+        (should (member (list 'answered (nth (car order) keys) "Allow") agent-workspace-telegram-test-crew-done))
+        (agent-workspace-telegram-test-wait
+         (lambda () (string-search "✓ Allow" (or (agent-workspace-telegram-test-crews--last-edit first) ""))) "settled")
+        (should-not (agent-workspace-telegram-test-crews--last-edit second))
+        (setq agent-workspace-telegram-test-crew-done nil)
+        (agent-workspace-telegram-test-crews--press second "Allow")
+        (should (member '(answer "ada" "Allow") agent-workspace-telegram-test-crew-done))
+        (agent-workspace-telegram-test-wait
+         (lambda () (string-search "✓ Allow" (or (agent-workspace-telegram-test-crews--last-edit second) ""))) "settled")))))
+
+(ert-deftest agent-workspace-telegram-crews/two-permissions-one-answered-in-emacs ()
+  "One of two permissions answered in Emacs: its message alone says so, the
+other's buttons answering it still."
+  (dolist (over '("req-1" "req-2"))
+    (agent-workspace-telegram-test-crews
+      (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+      (agent-workspace-telegram-test-crew-raise "ada" "req-2" "wants to run npm test")
+      (let* ((one (agent-workspace-telegram-test-crews--asking "ada" "npm install"))
+             (two (agent-workspace-telegram-test-crews--asking "ada" "npm test"))
+             (gone (if (equal over "req-1") one two))
+             (left (if (equal over "req-1") two one)))
+        (agent-workspace-telegram-test-crew-over "ada" over)
+        (agent-workspace-telegram-test-wait
+         (lambda () (string-search "answered in Emacs" (or (agent-workspace-telegram-test-crews--last-edit gone) ""))) "said")
+        (agent-workspace-telegram-test-settle 0.1)
+        (should-not (agent-workspace-telegram-test-crews--last-edit left))
+        (agent-workspace-telegram-test-crews--press gone "Allow")
+        (should (string-search "closed" (agent-workspace-telegram-test-crews--popup)))
+        (should-not (assq 'answer agent-workspace-telegram-test-crew-done))
+        (agent-workspace-telegram-test-crews--press left "Allow")
+        (should (equal (agent-workspace-telegram-test-crews--popup) "Answered: Allow"))))))
+
+(ert-deftest agent-workspace-telegram-crews/two-permissions-one-rejected ()
+  "One of two permissions rejected from Telegram, the other cancelled with
+it: its message says why, not that it was answered in Emacs."
+  (agent-workspace-telegram-test-crews
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (agent-workspace-telegram-test-crew-raise "ada" "req-2" "wants to run npm test")
+    (let ((one (agent-workspace-telegram-test-crews--asking "ada" "npm install"))
+          (two (agent-workspace-telegram-test-crews--asking "ada" "npm test")))
+      (agent-workspace-telegram-test-crews--press one "Reject")
+      (agent-workspace-telegram-test-wait
+       (lambda () (string-search "✓ Reject" (or (agent-workspace-telegram-test-crews--last-edit one) ""))) "settled")
+      (agent-workspace-telegram-test-wait
+       (lambda () (string-search "not answered: your other answer stopped ada"
+                                 (or (agent-workspace-telegram-test-crews--last-edit two) "")))
+       "said"))))
+
+(ert-deftest agent-workspace-telegram-crews/two-raised-before-you-went-away ()
+  "Two permissions asked while you're at Emacs: both sent as you go away,
+once each."
+  (agent-workspace-telegram-test-crews
+    (agent-workspace-telegram-test-presence-set 'here)
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
+    (agent-workspace-telegram-test-crew-raise "ada" "req-2" "wants to run npm test")
+    (agent-workspace-telegram-test-settle 0.1)
+    (should-not (gethash (agent-workspace-telegram-test-crew-agent "ada") agent-workspace-telegram--hands))
+    (agent-workspace-telegram-test-presence-set 'away)
+    (dotimes (_ 2)
+      (agent-workspace-telegram--crew-hands-presence-h 'here 'away))
+    (agent-workspace-telegram-test-crews--asking "ada" "npm install")
+    (agent-workspace-telegram-test-crews--asking "ada" "npm test")
+    (agent-workspace-telegram-test-settle 0.1)
+    (should (= (seq-count (lambda (params) (string-search "wants to run" (plist-get params :text)))
+                          (agent-workspace-telegram-test-bot-sent-to
+                           agent-workspace-telegram-test-crews--group (agent-workspace-telegram-test-crew-thread "ada")))
+               2))))
+
+(ert-deftest agent-workspace-telegram-crews/words-for-a-question-under-a-permission ()
+  "ada asks a question, then a permission: your words answer the question,
+the permission left waiting; the question gone, a reply to it says so."
+  (agent-workspace-telegram-test-crews
+    (agent-workspace-telegram-test-crew-raise "ada" "q-1" "asks: Which branch?" :kind 'question :options '("Go to it") :takes-text t)
+    (agent-workspace-telegram-test-crew-raise "ada" "req-2" "wants to run npm test" :kind 'permission)
+    (let* ((ada (agent-workspace-telegram-test-crew-agent "ada"))
+           (two (agent-workspace-telegram-test-crews--asking "ada" "npm test")))
+      (should (equal (agent-workspace-telegram--hand-question-key ada) "q-1"))
+      (should (equal (agent-workspace-telegram--hand-question-key ada "q-1") "q-1"))
+      (should-not (agent-workspace-telegram--hand-question-key ada "req-2"))
+      (agent-workspace-telegram--hand-answer-text ada "main" "q-1")
+      (should (member '(answer-text "ada" "main") agent-workspace-telegram-test-crew-done))
+      (should-not (agent-workspace-telegram--hand-question-key ada))
+      (should (equal (agent-workspace-hand-keys ada) '("req-2")))
+      (agent-workspace-telegram-test-settle 0.1)
+      (should-not (agent-workspace-telegram-test-crews--last-edit two)))))
+
 (ert-deftest agent-workspace-telegram-crews/an-old-hand-s-button ()
   "A closed hand's button left on the phone, another hand raised since:
 pressed, its popup says it's closed, each time, its buttons removed again,
@@ -220,7 +338,7 @@ a free answer (Qwen Code's, asked as a permission): write your answer."
 (ert-deftest agent-workspace-telegram-crews/only-go-to-it-in-emacs ()
   "A hand whose only option is Go to it: said, to answer in Emacs."
   (agent-workspace-telegram-test-crews
-    (cl-letf (((symbol-function 'agent-workspace-hand-options) (lambda (_) (list (cons "Go to it" #'ignore)))))
+    (cl-letf (((symbol-function 'agent-workspace-hand-options) (lambda (&rest _) (list (cons "Go to it" #'ignore)))))
       (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants an answer")
       (let ((hand (agent-workspace-telegram-test-crews--hand "ada")))
         (should (equal (plist-get hand :text) "ada (builder) wants an answer\n\nAnswer it in Emacs."))

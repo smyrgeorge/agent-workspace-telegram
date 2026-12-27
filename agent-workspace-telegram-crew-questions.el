@@ -58,28 +58,31 @@
 
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-state "agent-workspace-core" (agent) t)
-(declare-function agent-workspace-agent-ask "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-hand-ask "agent-workspace-core")
 (declare-function agent-workspace-hand-questions "agent-workspace-hands")
 (declare-function agent-workspace-hand-answer-questions "agent-workspace-hands")
 (declare-function agent-workspace-hand-decline-questions "agent-workspace-hands")
-(declare-function agent-workspace-hand-key "agent-workspace-hands")
 
-(defun agent-workspace-telegram--hand-questions (agent)
-  "AGENT's raised hand's questions, if each is answered with its own buttons.
+(defun agent-workspace-telegram--hand-questions (agent &optional key)
+  "AGENT's raised hand's (KEY's) questions, if each has its own buttons.
 Two or more, or one picking several options
 \(`agent-workspace-hand-questions''s plists); else nil (one question: its
 options on its hand's message, agent-workspace-telegram-crews.el).  An agent
 workspace without `agent-workspace-hand-questions': nil."
   (when-let* (((fboundp 'agent-workspace-hand-questions))
               ((eq (agent-workspace-agent-state agent) 'hand))
-              (questions (agent-workspace-hand-questions agent))
+              (questions (agent-workspace-hand-questions agent key))
               ((or (cdr questions) (plist-get (car questions) :multiple))))
     questions))
 
-(defun agent-workspace-telegram--hand-questions-sent (agent)
+(defun agent-workspace-telegram--hand-questions-sent (agent &optional key)
   "AGENT's raised hand's questions sent here, each its own message:
-their entries (`agent-workspace-telegram--questions-send''s); nil if none."
-  (plist-get (gethash agent agent-workspace-telegram--hands) :questions))
+their entries (`agent-workspace-telegram--questions-send''s); nil if none.
+KEY: those of what its hand KEY names asks, if that's here."
+  (if-let* ((entry (and key (agent-workspace-telegram--hand-entry agent key))))
+      (plist-get entry :questions)
+    (seq-some (lambda (entry) (plist-get entry :questions))
+              (gethash agent agent-workspace-telegram--hands))))
 
 (defun agent-workspace-telegram--questions-how (count free)
   "How to answer COUNT questions, FREE non-nil if one takes your words."
@@ -95,10 +98,10 @@ QUESTIONS: `agent-workspace-telegram--hand-questions''s."
           (agent-workspace-telegram--questions-how (length questions)
                                        (seq-some (lambda (question) (plist-get question :free)) questions))))
 
-(defun agent-workspace-telegram--questions-not-sent (agent)
+(defun agent-workspace-telegram--questions-not-sent (agent &optional key)
   "Why your words to AGENT, written beside its questions sent here, aren't sent:
-how to answer them.  Nil if it asks none here."
-  (when-let* ((questions (agent-workspace-telegram--hand-questions-sent agent)))
+how to answer them.  Nil if it asks none here (KEY: if its hand's KEY doesn't)."
+  (when-let* ((questions (agent-workspace-telegram--hand-questions-sent agent key)))
     (let ((how (agent-workspace-telegram--questions-how
                 (length questions)
                 (seq-some (lambda (entry) (plist-get (plist-get entry :question) :free)) questions))))
@@ -269,9 +272,8 @@ STILL saying whether its hand still waits; their entries kept in ENTRY
 
 (defun agent-workspace-telegram--question-current-p (agent key question)
   "Non-nil if QUESTION (an entry) is of AGENT's hand KEY, still waiting here."
-  (when-let* ((entry (gethash agent agent-workspace-telegram--hands)))
-    (and (equal (plist-get entry :key) key)
-         (memq question (plist-get entry :questions))
+  (when-let* ((entry (agent-workspace-telegram--hand-entry agent key)))
+    (and (memq question (plist-get entry :questions))
          entry)))
 
 ;; PICKED, YOUR WORDS
@@ -303,7 +305,7 @@ words.  Nil if kept, else why not."
   (let* ((key (plist-get about :hand))
          (question (seq-find (lambda (entry)
                                (equal (plist-get (plist-get entry :question) :key) (plist-get about :hand-question)))
-                             (agent-workspace-telegram--hand-questions-sent agent))))
+                             (agent-workspace-telegram--hand-questions-sent agent key))))
     (cond ((not (and question (agent-workspace-telegram--question-current-p agent key question)))
            (format "Not kept: %s no longer asks that." (agent-workspace-agent-name agent)))
           ((not (plist-get (plist-get question :question) :free))
@@ -325,9 +327,8 @@ words.  Nil if kept, else why not."
              entries "; "))
 
 (defun agent-workspace-telegram--questions-still-p (agent key)
-  "Non-nil if AGENT's hand is still the one KEY names."
-  (and (eq (agent-workspace-agent-state agent) 'hand)
-       (equal (agent-workspace-hand-key agent) key)))
+  "Non-nil if what AGENT's raised hand KEY names asks still waits."
+  (and (agent-workspace-hand-ask agent key) t))
 
 (defun agent-workspace-telegram--questions-sent-or-said (agent entry function)
   "FUNCTION called to answer AGENT's hand ENTRY, its entry forgotten meanwhile.
@@ -335,12 +336,12 @@ ENTRY: `agent-workspace-telegram--hands''s; forgotten meanwhile (its hand
 lowered within the call isn't \"answered in Emacs\").  A user error: its hand
 still the same, it's kept and the error said, nothing settled; else its messages
 say why.  Non-nil if FUNCTION returned."
-  (remhash agent agent-workspace-telegram--hands)
+  (agent-workspace-telegram--hand-forget agent entry)
   (condition-case err
-      (progn (funcall function) t)
+      (let ((agent-workspace-telegram--answering t)) (funcall function) t)
     (user-error
      (if (agent-workspace-telegram--questions-still-p agent (plist-get entry :key))
-         (progn (puthash agent entry agent-workspace-telegram--hands)
+         (progn (agent-workspace-telegram--hand-keep agent entry)
                 (agent-workspace-telegram-bot-say (format "Not sent: %s." (error-message-string err))))
        (agent-workspace-telegram--hand-settle entry 'not (error-message-string err)))
      nil)))

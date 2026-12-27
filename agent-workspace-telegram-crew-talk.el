@@ -95,6 +95,7 @@
 (require 'agent-workspace-telegram-crew-topics)
 
 ;; Defined by later parts, loaded after this one.
+(declare-function agent-workspace-hand-ask "agent-workspace-core")
 (declare-function agent-workspace-telegram-crew-live-end "agent-workspace-telegram-crew-live")
 (declare-function agent-workspace-telegram-crew-live-start "agent-workspace-telegram-crew-live")
 (declare-function agent-workspace-telegram-crew-live-tool "agent-workspace-telegram-crew-live")
@@ -198,16 +199,20 @@ those it didn't reach, said."
 its answer, never a prompt (`agent-workspace-telegram--hand-answer-text', only
 its hand KEY's if given); a 👀 on it, the rest of its turn answering you in its
 topic.  Nil if answered, else why not: nothing sent."
-  (let ((name (agent-workspace-agent-name agent)))
+  (let* ((name (agent-workspace-agent-name agent))
+         (asked (or (agent-workspace-telegram--hand-question-key agent key) key)))
     (cond
-     ((agent-workspace-telegram--questions-not-sent agent))
-     ((not (agent-workspace-telegram--hand-takes-text-p agent))
+     ((agent-workspace-telegram--questions-not-sent agent asked))
+     ;; A reply to a question no longer asked: not another's answer.
+     ((and asked (not (agent-workspace-hand-ask agent asked)))
+      (format "Not sent: %s no longer asks that: nothing answered." name))
+     ((not (agent-workspace-telegram--hand-takes-text-p agent asked))
       (format "Not sent: %s asks something your words can't answer from here. Answer it %s."
-              name (if (agent-workspace-telegram--hand-buttons-p agent) "with its buttons, or in Emacs" "in Emacs")))
+              name (if (agent-workspace-telegram--hand-buttons-p agent asked) "with its buttons, or in Emacs" "in Emacs")))
      (t
       (condition-case err
           (progn
-            (agent-workspace-telegram--hand-answer-text agent text key)
+            (agent-workspace-telegram--hand-answer-text agent text asked)
             (agent-workspace-telegram-bot-react message "👀")
             (agent-workspace-telegram-crew-talk--yours agent message)
             nil)
@@ -243,8 +248,8 @@ command's question or the like left to theirs."
           (if-let* ((why (agent-workspace-telegram--question-words (plist-get about :agent) about text)))
               (agent-workspace-telegram-bot-say why)
             (agent-workspace-telegram-bot-react message "✍")))
-         ((and (plist-get about :agent) (or (agent-workspace-telegram--hand-question-p (plist-get about :agent))
-                                            (agent-workspace-telegram--hand-questions-sent (plist-get about :agent))))
+         ((and (plist-get about :agent) (or (agent-workspace-telegram--hand-question-key (plist-get about :agent) (plist-get about :hand))
+                                            (agent-workspace-telegram--hand-questions-sent (plist-get about :agent) (plist-get about :hand))))
           (when-let* ((why (agent-workspace-telegram-crew-talk--answer message (plist-get about :agent) text (plist-get about :hand))))
             (agent-workspace-telegram-bot-say why)))
          ((plist-get about :agent)

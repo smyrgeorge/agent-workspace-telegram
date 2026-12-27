@@ -56,6 +56,22 @@ Emacs to be idle."
       (when (timerp agent-workspace-telegram--start-timer)
         (cancel-timer agent-workspace-telegram--start-timer)))))
 
+(defvar agent-workspace-hand-functions)
+
+(ert-deftest agent-workspace-telegram/loaded-again-its-new-hooks-added ()
+  "Loaded again with its mode on, a hook of it not there yet (a newer
+version's) is added, each once; its mode off, none."
+  (let ((agent-workspace-hand-functions nil)
+        (loaded (lambda ()
+                  (load "agent-workspace-telegram" nil t)
+                  (seq-count (lambda (function) (eq function 'agent-workspace-telegram--crew-hand-h))
+                             agent-workspace-hand-functions))))
+    (should (= (funcall loaded) 1))
+    (should (= (funcall loaded) 1))
+    (setq agent-workspace-hand-functions nil)
+    (let ((agent-workspace-telegram-mode nil))
+      (should (= (funcall loaded) 0)))))
+
 (ert-deftest agent-workspace-telegram/mode-watches-sessions-once ()
   "A session open as the mode starts is watched, as a new one is: once,
 however often the mode starts; what it says reaches Telegram only while

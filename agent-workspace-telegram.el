@@ -621,6 +621,8 @@ nil: it's told only how to answer a message from Telegram."
 
 (defconst agent-workspace-telegram--mode-hooks
   '((agent-workspace-state-change-functions agent-workspace-telegram--crew-state-h)
+    (agent-workspace-change-functions agent-workspace-telegram--crew-change-h)
+    (agent-workspace-hand-functions agent-workspace-telegram--crew-hand-h)
     (agent-workspace-change-functions agent-workspace-telegram-crew-topics--change-h)
     (agent-workspace-renamed-functions agent-workspace-telegram-crew-topics--renamed-h)
     (agent-workspace-state-change-functions agent-workspace-telegram-crew-talk--state-h)
@@ -719,11 +721,15 @@ its live messages; then its own, what its parts tell each other.")
 (defvar agent-workspace-telegram--start-timer nil
   "The bot's start as the mode starts, waiting for Emacs to be idle.")
 
+(defun agent-workspace-telegram--mode-hooks-add ()
+  "The mode's hooks added, those not there already."
+  (pcase-dolist (`(,hook ,function ,depth) agent-workspace-telegram--mode-hooks)
+    (add-hook hook function depth)))
+
 (defun agent-workspace-telegram--mode-start ()
   "Its parts loaded, its hooks added, the bot started once Emacs is idle."
   (require 'agent-workspace-telegram-parts)
-  (pcase-dolist (`(,hook ,function ,depth) agent-workspace-telegram--mode-hooks)
-    (add-hook hook function depth))
+  (agent-workspace-telegram--mode-hooks-add)
   (agent-workspace-telegram-crew-talk--watch-sessions)
   (when (timerp agent-workspace-telegram--start-timer)
     (cancel-timer agent-workspace-telegram--start-timer))
@@ -758,6 +764,11 @@ stopped, nothing of it tied to Agent workspace."
   (when agent-workspace-telegram-mode
     (agent-workspace-telegram-mode -1))
   nil)
+
+;; Loaded again into an Emacs whose mode is on: a hook new since is added now,
+;; not as the mode next starts.
+(when (and agent-workspace-telegram-mode (featurep 'agent-workspace-telegram-parts))
+  (agent-workspace-telegram--mode-hooks-add))
 
 (provide 'agent-workspace-telegram)
 

@@ -656,6 +656,37 @@ first free), #all (those awake): (AGENTS . MESSAGE), or (nil . WHY)."
                    message))
             (t (cons nil (format "No agent or role %s" name)))))))
 
+(defun agent-workspace-telegram-test-crew-ask (agent &optional key)
+  "What AGENT's raised hand asks, a plist: the latest, or KEY's.
+Nil if its hand is down, or that one no longer waits.  Several: each
+under the one asked after it, its :under."
+  (when (eq (plist-get agent :state) 'hand)
+    (let ((ask (plist-get agent :ask)))
+      (when key
+        (while (and ask (not (equal (plist-get ask :key) key)))
+          (setq ask (plist-get ask :under))))
+      ask)))
+
+(defun agent-workspace-telegram-test-crew-asks (agent)
+  "All AGENT's raised hand asks, the latest first."
+  (let ((ask (agent-workspace-telegram-test-crew-ask agent)))
+    (cl-loop while ask collect ask do (setq ask (plist-get ask :under)))))
+
+(defun agent-workspace-telegram-test-crew-over (name key)
+  "What agent NAME's hand KEY names asks answered, the hooks told:
+the others wait on, or none left, its hand lowered."
+  (let* ((agent (agent-workspace-telegram-test-crew-agent name))
+         (left (seq-remove (lambda (ask) (equal (plist-get ask :key) key))
+                           (agent-workspace-telegram-test-crew-asks agent)))
+         (chain nil))
+    (dolist (ask (reverse left))
+      (setq chain (plist-put (copy-sequence ask) :under chain)))
+    (if chain
+        (progn (plist-put agent :ask chain)
+               (run-hook-with-args 'agent-workspace-change-functions agent 'state))
+      (plist-put agent :state 'working)
+      (run-hook-with-args 'agent-workspace-state-change-functions agent 'hand 'working))))
+
 (defmacro agent-workspace-telegram-test-crew (&rest body)
   "BODY on the stand-in Telegram, the bot paired, a crew in /proj/: ada
 \(builder, blue) and ken (reviewer, magenta), at their desks; its group
@@ -714,51 +745,64 @@ not linked yet (`agent-workspace-telegram-test-crew-link')."
                   (lambda (&optional buffer)
                     (seq-find (lambda (agent) (eq (plist-get agent :buffer) (or buffer (current-buffer))))
                               agent-workspace-telegram-test-crew-agents)))
-                 ((symbol-function 'agent-workspace-agent-ask) (lambda (agent) (plist-get agent :ask)))
-                 ;; Its hand's key while it's raised, as agent-workspace's.
+                 ((symbol-function 'agent-workspace-hand-ask) #'agent-workspace-telegram-test-crew-ask)
+                 ;; Its hand's keys while it's raised, as agent-workspace's.
                  ((symbol-function 'agent-workspace-hand-key)
-                  (lambda (agent) (and (eq (plist-get agent :state) 'hand) (plist-get (plist-get agent :ask) :key))))
+                  (lambda (agent) (plist-get (agent-workspace-telegram-test-crew-ask agent) :key)))
+                 ((symbol-function 'agent-workspace-hand-keys)
+                  (lambda (agent)
+                    (reverse (mapcar (lambda (ask) (plist-get ask :key)) (agent-workspace-telegram-test-crew-asks agent)))))
+                 ((symbol-function 'agent-workspace-hand-text)
+                  (lambda (agent &optional key) (plist-get (agent-workspace-telegram-test-crew-ask agent key) :text)))
                  ((symbol-function 'agent-workspace-hand-description)
-                  (lambda (agent) (plist-get (plist-get agent :ask) :description)))
+                  (lambda (agent &optional key) (plist-get (agent-workspace-telegram-test-crew-ask agent key) :description)))
                  ((symbol-function 'agent-workspace-state-text) (lambda (agent) (plist-get (plist-get agent :ask) :text)))
                  ;; Its ask's :options (a question's), else a permission's.
                  ((symbol-function 'agent-workspace-hand-options)
-                  (lambda (agent)
+                  (lambda (agent &optional key)
                     (mapcar (lambda (label) (cons label #'ignore))
-                            (or (plist-get (plist-get agent :ask) :options) '("Allow" "Reject" "Go to it")))))
+                            (or (plist-get (agent-workspace-telegram-test-crew-ask agent key) :options) '("Allow" "Reject" "Go to it")))))
                  ;; A question in its session takes your words if its ask
                  ;; says :takes-text.
                  ((symbol-function 'agent-workspace-hand-takes-text-p)
-                  (lambda (agent)
-                    (and (eq (plist-get agent :state) 'hand) (plist-get (plist-get agent :ask) :takes-text) t)))
+                  (lambda (agent &optional key)
+                    (and (plist-get (agent-workspace-telegram-test-crew-ask agent key) :takes-text) t)))
                  ;; Answered, its hand lowered within the call (as agent-
                  ;; shell's elicitation-response can do it).
                  ((symbol-function 'agent-workspace-hand-answer-text)
                   (lambda (agent text &optional key)
-                    (when (and key (not (equal key (plist-get (plist-get agent :ask) :key))))
+                    (when (and key (not (agent-workspace-telegram-test-crew-ask agent key)))
                       (user-error "%s no longer asks that: nothing answered" (plist-get agent :name)))
-                    (unless (plist-get (plist-get agent :ask) :takes-text)
+                    (unless (plist-get (agent-workspace-telegram-test-crew-ask agent key) :takes-text)
                       (user-error "%s asks nothing a text answers (%s): nothing answered"
                                   (plist-get agent :name) (plist-get (plist-get agent :ask) :text)))
                     (push (list 'answer-text (plist-get agent :name) text) agent-workspace-telegram-test-crew-done)
-                    (plist-put agent :state 'working)
-                    (run-hook-with-args 'agent-workspace-state-change-functions agent 'hand 'working)))
+                    (agent-workspace-telegram-test-crew-over
+                     (plist-get agent :name) (or key (plist-get (plist-get agent :ask) :key)))))
                  ((symbol-function 'agent-workspace-hand-answer)
                   (lambda (agent label key)
-                    (unless (equal key (plist-get (plist-get agent :ask) :key))
+                    (unless (agent-workspace-telegram-test-crew-ask agent key)
                       (user-error "%s no longer asks that: nothing answered" (plist-get agent :name)))
-                    (push (list 'answer (plist-get agent :name) label) agent-workspace-telegram-test-crew-done)))
+                    (push (list 'answer (plist-get agent :name) label) agent-workspace-telegram-test-crew-done)
+                    ;; One of several: which, and gone within the call; one
+                    ;; rejected, the others cancelled with it, as
+                    ;; agent-shell does.
+                    (when (cdr (agent-workspace-telegram-test-crew-asks agent))
+                      (push (list 'answered key label) agent-workspace-telegram-test-crew-done)
+                      (agent-workspace-telegram-test-crew-over (plist-get agent :name) key)
+                      (when (equal label "Reject")
+                        (dolist (ask (agent-workspace-telegram-test-crew-asks agent))
+                          (agent-workspace-telegram-test-crew-over (plist-get agent :name) (plist-get ask :key)))))))
                  ;; Its ask's :questions (agent-workspace-hand-questions'
                  ;; plists); answered or declined all at once, with its
                  ;; key, its hand lowered within the call.
                  ((symbol-function 'agent-workspace-hand-questions)
-                  (lambda (agent)
-                    (and (eq (plist-get agent :state) 'hand) (plist-get (plist-get agent :ask) :questions))))
+                  (lambda (agent &optional key) (plist-get (agent-workspace-telegram-test-crew-ask agent key) :questions)))
                  ((symbol-function 'agent-workspace-hand-answer-questions)
                   (lambda (agent answers &optional key)
-                    (when (and key (not (equal key (plist-get (plist-get agent :ask) :key))))
+                    (when (and key (not (agent-workspace-telegram-test-crew-ask agent key)))
                       (user-error "%s no longer asks that: nothing answered" (plist-get agent :name)))
-                    (dolist (question (plist-get (plist-get agent :ask) :questions))
+                    (dolist (question (plist-get (agent-workspace-telegram-test-crew-ask agent key) :questions))
                       (unless (cdr (assoc (plist-get question :key) answers))
                         (user-error "No answer to \"%s\": nothing answered" (plist-get question :title))))
                     (push (list 'answer-questions (plist-get agent :name) answers) agent-workspace-telegram-test-crew-done)
@@ -766,7 +810,7 @@ not linked yet (`agent-workspace-telegram-test-crew-link')."
                     (run-hook-with-args 'agent-workspace-state-change-functions agent 'hand 'working)))
                  ((symbol-function 'agent-workspace-hand-decline-questions)
                   (lambda (agent &optional key)
-                    (when (and key (not (equal key (plist-get (plist-get agent :ask) :key))))
+                    (when (and key (not (agent-workspace-telegram-test-crew-ask agent key)))
                       (user-error "%s no longer asks that: nothing declined" (plist-get agent :name)))
                     (push (list 'decline-questions (plist-get agent :name)) agent-workspace-telegram-test-crew-done)
                     (plist-put agent :state 'working)
@@ -808,12 +852,17 @@ topic made."
 (defun agent-workspace-telegram-test-crew-raise (name key text &rest ask)
   "Agent NAME raises its hand (its ask KEY saying TEXT, with ASK: :kind
 question, :options its labels, :takes-text, :canvas...): its state hand,
-the hooks told."
-  (let ((agent (agent-workspace-telegram-test-crew-agent name)))
-    (plist-put agent :ask (append (list :key key :text text) ask))
-    (let ((old (plist-get agent :state)))
-      (plist-put agent :state 'hand)
-      (run-hook-with-args 'agent-workspace-state-change-functions agent old 'hand))))
+the hooks told as agent-workspace does.  Its hand raised already: what it
+asked before waits under it, its state's hooks not told."
+  (let* ((agent (agent-workspace-telegram-test-crew-agent name))
+         (old (plist-get agent :state)))
+    (plist-put agent :ask (append (list :key key :text text) ask
+                                  (list :under (agent-workspace-telegram-test-crew-ask agent))))
+    (plist-put agent :state 'hand)
+    (unless (eq old 'hand)
+      (run-hook-with-args 'agent-workspace-state-change-functions agent old 'hand))
+    (run-hook-with-args 'agent-workspace-change-functions agent 'state)
+    (run-hook-with-args 'agent-workspace-hand-functions agent)))
 
 (defun agent-workspace-telegram-test-crew-thread (name)
   "Agent NAME's topic in the stand-in crew's group."

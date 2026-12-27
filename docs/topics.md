@@ -281,6 +281,10 @@ A button answers it. A question that takes your own words is answered by a reply
 questions come each as its own message under the request, answered as in an agent's topic, then **Submit**. What you
 write there without replying gets told how; `#ada`, `#builder` or `#all` work as in General.
 
+An agent that runs several commands at once may ask for several permissions. Each is a request of its own, and its
+buttons answer that one, in any order: the others wait on. Rejecting one stops the agent's turn, so the others are
+cancelled, and say so.
+
 A request too long for one message shows its start, and comes with all of it in a
 [file under it](groups.md).
 
@@ -299,6 +303,7 @@ at a glance:
 | In Emacs | ✓ answered in Emacs |
 | The agent went on without it | — no longer asked: ada is at the desk now |
 | A button pressed after its hand changed | — not answered: ada no longer asks that |
+| Another of its requests rejected from Telegram | — not answered: your other answer stopped ada's turn |
 | The crew closed in Emacs | — no longer asked: its crew closed in Emacs |
 
 A button's popup says what happened too: "Answered: Rebuild", or why not. When the answer fails while the agent still
