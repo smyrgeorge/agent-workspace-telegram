@@ -57,6 +57,11 @@
 ;; its own message under its hand's, its options as buttons, your picks kept
 ;; until you Submit them all (agent-workspace-telegram-crew-questions.el).
 ;;
+;; TOO LONG FOR ONE MESSAGE (a command of thousands of characters): still one
+;; message, its buttons under it: what the step does in the agent's own words, if
+;; it says, the start of the command and how much is left out.  All of it is a
+;; text file in a silent reply to it, there while it waits.
+;;
 ;; NO THREAD OPEN (`agent-workspace-telegram-crew-thread-open-p'), or Telegram
 ;; refused it a topic: its hand is a request in its crew's Requests topic
 ;; (agent-workspace-telegram-crew-requests.el), headed by the agent and its
@@ -86,6 +91,7 @@
 (declare-function agent-workspace-telegram-crew-from-telegram-p "agent-workspace-telegram-crew-talk")
 (defvar agent-workspace-telegram-crew-board--states)
 (declare-function agent-workspace-telegram-crew-request-send "agent-workspace-telegram-crew-requests")
+(declare-function agent-workspace-telegram-crew-request-text "agent-workspace-telegram-crew-requests")
 (declare-function agent-workspace-telegram-crew-request-settle "agent-workspace-telegram-crew-requests")
 (declare-function agent-workspace-telegram-crew-request-add-messages "agent-workspace-telegram-crew-requests")
 (declare-function agent-workspace-telegram-crew-requests-where "agent-workspace-telegram-crew-requests")
@@ -102,10 +108,13 @@
 (declare-function agent-workspace-hand-answer "agent-workspace-hands")
 (declare-function agent-workspace-hand-answer-text "agent-workspace-hands")
 (declare-function agent-workspace-hand-takes-text-p "agent-workspace-hands")
+(declare-function agent-workspace-hand-description "agent-workspace-hands")
 (declare-function agent-workspace-hand-key "agent-workspace-hands")
 
 (defvar agent-workspace-telegram--hands (make-hash-table :test #'eq)
-  "Each raised hand sent: AGENT → (:handle :key).")
+  "Each raised hand sent: AGENT → (:handle :key).
+One too long for a message also has :body, its message without how to answer it,
+and :attached, the handles of what's attached to it.")
 
 (defun agent-workspace-telegram--agent-name (agent)
   "AGENT as Telegram names it: \"ada (builder)\"."
@@ -184,14 +193,20 @@ value its whole label; nil for none."
     (let ((shorts (agent-workspace-telegram-bot-short-labels labels)))
       (seq-split (cl-mapcar #'cons shorts labels) (agent-workspace-telegram-bot-per-row shorts)))))
 
-(defun agent-workspace-telegram--hand-options-text (labels)
+(defun agent-workspace-telegram--hand-options-text (labels &optional max)
   "A raised hand's options LABELS too long for a button, whole.
 As its message lists them above its buttons: \"• **BUTTON**: OPTION\"
-each, a paragraph; \"\" for none."
+each, a paragraph; \"\" for none.  MAX: each in that many units at most,
+what's left out said."
   (let ((cut (seq-remove (lambda (option) (equal (car option) (cdr option)))
                          (cl-mapcar #'cons (agent-workspace-telegram-bot-short-labels labels) labels))))
     (if cut
-        (concat "\n\n" (mapconcat (lambda (option) (format "• **%s**: %s" (car option) (cdr option))) cut "\n"))
+        (concat "\n\n" (mapconcat (lambda (option)
+                                   (pcase-let ((`(,start . ,left) (if max
+                                                                      (agent-workspace-telegram-bot-cut (cdr option) max)
+                                                                    (list (cdr option)))))
+                                     (format "• **%s**: %s%s" (car option) start (if left (format "… (%s)" left) ""))))
+                                 cut "\n"))
       "")))
 
 (defun agent-workspace-telegram--hand-hint (labels words topic)
@@ -203,6 +218,88 @@ reply to it)."
         (topic (if labels "\n\nOr write your own answer here." "\n\nWrite your answer here."))
         (labels "\n\nOr reply to this with your own answer.")
         (t "\n\nReply to this with your answer.")))
+
+;; TOO LONG FOR ONE MESSAGE
+(defconst agent-workspace-telegram--hand-max 3600
+  "The units of a cut hand's message at most, its label and hint with it.
+Below Telegram's limit: how it was answered goes under it.")
+
+(defun agent-workspace-telegram--shorten (text max)
+  "TEXT on one line, in MAX units at most, \"…\" at its end if it's cut."
+  (pcase-let ((`(,start . ,left) (agent-workspace-telegram-bot-cut
+                                  (string-join (split-string text) " ") max)))
+    (concat start (if left "…" ""))))
+
+(defun agent-workspace-telegram--hand-long (agent asked labels room)
+  "AGENT's hand ASKED (\"wants to run COMMAND\"), cut to ROOM units.
+LABELS its options'.  A plist: :text what its message asks, the step in the
+agent's own words if it says (`agent-workspace-hand-description'), the start of
+the command and how much is left out; :listed its options too long for a button;
+:note where the whole is; :file and :whole its file's name and content."
+  (let* ((ask (agent-workspace-agent-ask agent))
+         (title (plist-get ask :title))
+         ;; Its end, but for what the state's text adds ("being given...").
+         (at (cond ((not title) nil)
+                   ((string-suffix-p title asked) (- (length asked) (length title)))
+                   ((string-search (concat " " title) asked) (1+ (string-search (concat " " title) asked)))))
+         (whole (if at title asked))
+         (lead (if at (string-trim (substring asked 0 at)) ""))
+         (words (agent-workspace-hand-description agent))
+         (command (and at (equal (plist-get ask :tool-kind) "execute")))
+         (listed (agent-workspace-telegram--hand-options-text
+                  labels (min 300 (/ 1000 (max 1 (length labels))))))
+         (all-listed (agent-workspace-telegram--hand-options-text labels))
+         (note (format "\n\nThe whole %s is in the file below." (if command "command" "request")))
+         (head (concat lead (if (or (string-empty-p lead) (string-suffix-p ":" lead)) "" ":")
+                       (if words
+                           (format "\nIn %s's own words: “%s”" (agent-workspace-agent-name agent)
+                                   (agent-workspace-telegram--shorten words 300))
+                         "")
+                       "\n\n"))
+         (cut (agent-workspace-telegram-bot-cut
+               (string-trim-right whole)
+               ;; 40: the line saying how much is left out.
+               (- room 40 (agent-workspace-telegram-bot-units (concat head listed note))))))
+    (list :text (concat head (agent-workspace-telegram-bot-verbatim (car cut))
+                        (if (cdr cut) (format "\n… %s" (cdr cut)) ""))
+          :listed listed
+          :note note
+          :file (if command "command.txt" "request.txt")
+          :whole (if (equal listed all-listed) whole
+                   (concat whole "\n\nIts options:" all-listed "\n")))))
+
+(defun agent-workspace-telegram--hand-attach (agent entry long)
+  "LONG's whole text attached to AGENT's hand ENTRY, once that one's sent.
+LONG: `agent-workspace-telegram--hand-long''s.  A file in a reply to it, where
+it went, without a notification; answered meanwhile, nothing.  Refused: said
+there, the same way, as you can't read all of it on your phone."
+  (let* ((handle (plist-get entry :handle))
+         (reply (lambda (text &rest args)
+                  (let ((sent (apply #'agent-workspace-telegram-bot-send text
+                                     :chat (agent-workspace-telegram-group (agent-workspace-agent-project agent))
+                                     :thread (agent-workspace-telegram-bot-handle-thread handle)
+                                     :reply-to (agent-workspace-telegram-bot-message-id handle)
+                                     :about (list :agent agent :hand (plist-get entry :key))
+                                     :silent t args)))
+                    (plist-put entry :attached (cons sent (plist-get entry :attached)))
+                    (when (plist-get entry :request)
+                      (agent-workspace-telegram-crew-request-add-messages handle (list sent))))))
+         (waits (lambda () (eq (gethash agent agent-workspace-telegram--hands) entry))))
+    (agent-workspace-telegram-bot--when-sent
+     handle
+     (lambda (_ids)
+       (when (funcall waits)
+         ;; A folder of its own: the file's name is what your phone shows.
+         (let* ((folder (make-temp-file "telegram-hand-" t))
+                (file (expand-file-name (plist-get long :file) folder))
+                (coding-system-for-write 'utf-8-unix))
+           (write-region (plist-get long :whole) nil file nil 'silent)
+           (funcall reply "" :file file
+                    :sent (lambda (why)
+                            (delete-directory folder t)
+                            (when (and why (funcall waits))
+                              (funcall reply (format "The file wasn't sent (%s): read the whole of it in Emacs before you answer."
+                                                     why)))))))))))
 
 (defun agent-workspace-telegram--crew-state-h (agent old new)
   "AGENT's state changed from OLD to NEW:
@@ -237,21 +334,36 @@ the agent gone on), said."
        (lambda (where)
          (when-let* ((entry (gethash agent agent-workspace-telegram--hands))
                      ((equal (plist-get entry :key) key)))
-           (let ((request (plist-get where :request))
-                 (hint (lambda (topic) (if questions
-                                           (agent-workspace-telegram--questions-hint questions)
-                                         (concat listed (agent-workspace-telegram--hand-hint labels words topic))))))
+           (let* ((request (plist-get where :request))
+                  (label (plist-get where :label))
+                  (hint (if questions
+                            (agent-workspace-telegram--questions-hint questions)
+                          (agent-workspace-telegram--hand-hint labels words (and (not request)
+                                                                     (plist-get where :thread)))))
+                  (body (lambda (asked)
+                          (if request
+                              (agent-workspace-telegram-crew-request-text 'hand agent asked)
+                            (concat (agent-workspace-telegram--agent-name agent) " " asked))))
+                  (long (unless (agent-workspace-telegram-bot-fits-p (concat (funcall body asked) listed hint) label)
+                          (agent-workspace-telegram--hand-long
+                           agent asked labels
+                           (- agent-workspace-telegram--hand-max
+                              (agent-workspace-telegram-bot-units (concat (funcall body "") hint label "\n"))))))
+                  (asked (if long (plist-get long :text) asked))
+                  (hint (concat (plist-get long :note) (if long (plist-get long :listed) listed) hint)))
              (plist-put entry :request request)
              (plist-put entry :handle
                         (if request
                             (agent-workspace-telegram-crew-request-send
-                             'hand agent asked where :hint (funcall hint nil)
+                             'hand agent asked where :hint hint
                              :buttons buttons :about about :still still :short short :callback callback :popup t)
                           (apply #'agent-workspace-telegram-bot-send
-                                 (concat (format "%s %s" (agent-workspace-telegram--agent-name agent) asked)
-                                         (funcall hint (plist-get where :thread)))
+                                 (concat (funcall body asked) hint)
                                  :buttons buttons :about about :still still :short short :callback callback :popup t
                                  where)))
+             (when long
+               (plist-put entry :body (funcall body asked))
+               (agent-workspace-telegram--hand-attach agent entry long))
              ;; Under it, each question its own message
              ;; (agent-workspace-telegram-crew-questions.el): a request's,
              ;; deleted with it.
@@ -296,10 +408,18 @@ each of its questions' (agent-workspace-telegram-crew-questions.el).  HOW:
 there; `emacs', answered in Emacs; `on', its agent went on without it (WHAT:
 where it is now); `not', not answered \(WHAT: why).  In its agent's topic, as it
 always did (\"answered in Emacs\" for `on' too); in the Requests topic, by whom
-too."
+too.  What's attached to one too long for a message: deleted with a request's
+message, else now."
   (dolist (question (plist-get entry :questions))
     (agent-workspace-telegram--question-settle question how what))
-  (when-let* ((handle (plist-get entry :handle)))
+  (when-let* ((handle (plist-get entry :handle))
+              ;; Its message has room for this much more.
+              (what (if (and what (plist-get entry :body)) (agent-workspace-telegram--shorten what 200) (or what ""))))
+    (unless (plist-get entry :request)
+      (mapc #'agent-workspace-telegram-bot-delete (plist-get entry :attached))
+      ;; What it says of how to answer it, and of the file, no longer so.
+      (when-let* ((body (plist-get entry :body)))
+        (agent-workspace-telegram-bot-set-text handle body)))
     (if (plist-get entry :request)
         (agent-workspace-telegram-crew-request-settle handle
                                           (pcase how

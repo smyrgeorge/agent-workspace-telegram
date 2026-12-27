@@ -281,6 +281,9 @@ A button answers it. A question that takes your own words is answered by a reply
 questions come each as its own message under the request, answered as in an agent's topic, then **Submit**. What you
 write there without replying gets told how; `#ada`, `#builder` or `#all` work as in General.
 
+A request too long for one message shows its start, and comes with all of it in a
+[file under it](groups.md).
+
 While Telegram is out of reach, a request is tried again as long as it waits, and one Telegram refuses comes in short
 ([While Telegram is out of reach](the-bot.md#while-telegram-is-out-of-reach)).
 
@@ -316,7 +319,7 @@ seconds) so you can see how it was answered:
 this message is deleted at 18:32
 ```
 
-Then it's deleted, with its questions' messages, even if Emacs restarted meanwhile: once that time has come, as its
+Then it's deleted, with its questions' messages and its file, even if Emacs restarted meanwhile: once that time has come, as its
 crew opens or the bot starts. A message you already deleted in Telegram is skipped, and one
 [over 48 hours old](#a-message-too-old-to-delete) by then says "An answered request: removed". What still waits
 stays until it's answered. `(setq agent-workspace-telegram-crew-requests-answered-shown nil)` in your init file keeps answered requests.

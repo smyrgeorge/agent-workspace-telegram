@@ -702,6 +702,8 @@ not linked yet (`agent-workspace-telegram-test-crew-link')."
                  ;; Its hand's key while it's raised, as agent-workspace's.
                  ((symbol-function 'agent-workspace-hand-key)
                   (lambda (agent) (and (eq (plist-get agent :state) 'hand) (plist-get (plist-get agent :ask) :key))))
+                 ((symbol-function 'agent-workspace-hand-description)
+                  (lambda (agent) (plist-get (plist-get agent :ask) :description)))
                  ((symbol-function 'agent-workspace-state-text) (lambda (agent) (plist-get (plist-get agent :ask) :text)))
                  ;; Its ask's :options (a question's), else a permission's.
                  ((symbol-function 'agent-workspace-hand-options)

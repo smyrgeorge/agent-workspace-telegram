@@ -472,26 +472,30 @@ sent, saying when it's deleted; kept then, deleted then."
         (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-requests--kept id)) "kept")
         (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-requests--deleted-p id)) "its message deleted" 3)))))
 
-(ert-deftest agent-workspace-telegram-crew-requests/a-long-request-each-part-deleted ()
-  "An answered request too long for one message: each of its parts
-deleted."
+(ert-deftest agent-workspace-telegram-crew-requests/a-long-request-deleted-with-its-file ()
+  "A request too long for one message: one all the same, all of it in a
+file under it.  Answered: both kept till the time its message says, then
+both deleted."
   (agent-workspace-telegram-test-crew-requests
-    (let ((agent-workspace-telegram-crew-requests-answered-shown 0.5)
+    (let ((agent-workspace-telegram-crew-requests-answered-shown 1)
           (plan (mapconcat (lambda (i) (format "step %d of the plan" i)) (number-sequence 1 400) "\n")))
       (agent-workspace-telegram-test-crew-raise "ken" "req-2" (concat "wants to go ahead with\n" plan))
-      (let ((parts (agent-workspace-telegram-test-wait
-                    (lambda () (let ((sent (seq-filter (lambda (params) (string-search "of the plan" (plist-get params :text)))
-                                                       (agent-workspace-telegram-test-bot-sent-to
-                                                        agent-workspace-telegram-test-crew-requests--group
-                                                        (agent-workspace-telegram-test-crew-requests--thread)))))
-                                 (and (> (length sent) 1) sent)))
-                    "its parts")))
-        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-bot-message-id (car (agent-workspace-telegram-crew-requests-waiting "/proj/"))))
-                             "sent")
+      (let* ((request (agent-workspace-telegram-test-crew-requests--request "ken"))
+             (attached (agent-workspace-telegram-test-wait
+                        (lambda () (seq-find (lambda (params) (plist-get params :document)) agent-workspace-telegram-test-bot-sent))
+                        "its file"))
+             (ids (list (plist-get request :message_id) (plist-get attached :message_id))))
+        (agent-workspace-telegram-test-settle 0.1)
+        (should (equal (file-name-nondirectory (cadr (plist-get attached :document))) "request.txt"))
+        (should (= (length (seq-filter (lambda (params) (string-search "of the plan" (or (plist-get params :text) "")))
+                                       agent-workspace-telegram-test-bot-sent))
+                   1))
         (agent-workspace-telegram-test-crew-requests--lower "ken" 'working)
-        (dolist (part parts)
-          (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-requests--deleted-p (plist-get part :message_id)))
-                               "each part deleted" 3))))))
+        (agent-workspace-telegram-test-wait
+         (lambda () (seq-every-p #'agent-workspace-telegram-test-crew-requests--kept ids)) "both kept till then")
+        (should-not (seq-some #'agent-workspace-telegram-test-crew-requests--deleted-p ids))
+        (agent-workspace-telegram-test-wait
+         (lambda () (seq-every-p #'agent-workspace-telegram-test-crew-requests--deleted-p ids)) "both deleted" 3)))))
 
 (ert-deftest agent-workspace-telegram-crew-requests/its-questions-deleted-with-it ()
   "A request with two questions, the crew closing while it waits: it says

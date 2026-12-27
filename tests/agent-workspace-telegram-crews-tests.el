@@ -252,6 +252,188 @@ though the stand-in says away; another, its word taken."
       (agent-workspace-telegram-test-crew-raise "ken" "req-2" "wants to run npm test")
       (should (equal (plist-get (agent-workspace-telegram-test-crews--hand "ken") :text) "ken (reviewer) wants to run npm test")))))
 
+;; TOO LONG FOR ONE MESSAGE
+(defun agent-workspace-telegram-test-crews--command (size)
+  "A command of SIZE characters or a few more, in lines, each numbered."
+  (let ((lines nil) (count 0))
+    (while (< (* 40 count) size)
+      (push (format "%-39s" (format "echo \"%d\" <in >out && true # %d" count count)) lines)
+      (cl-incf count))
+    (string-trim-right (string-join (nreverse lines) "\n"))))
+
+(defun agent-workspace-telegram-test-crews--plain (html)
+  "HTML's text as Telegram counts it: its tags gone, its entities read."
+  (string-replace "&amp;" "&" (string-replace "&gt;" ">" (string-replace "&lt;" "<"
+                                                          (replace-regexp-in-string "</?\\(?:b\\|pre\\|code\\)>" "" html)))))
+
+(defun agent-workspace-telegram-test-crews--raise-long (command &rest ask)
+  "ada wants to run COMMAND, with ASK."
+  (apply #'agent-workspace-telegram-test-crew-raise "ada" "req-1" (concat "wants to run " command)
+         :kind 'permission :title command :tool-kind "execute" ask))
+
+(defun agent-workspace-telegram-test-crews--gone-p (id)
+  "Non-nil if message ID was deleted."
+  (member (cons agent-workspace-telegram-test-crews--group id) agent-workspace-telegram-test-bot-deleted))
+
+(defmacro agent-workspace-telegram-test-crews-attached (file content &rest body)
+  "BODY with FILE and CONTENT bound to the last file's name and text.
+Both nil till one is sent: read as Telegram gets it, as it's gone after."
+  (declare (indent 2))
+  `(let* ((,file nil) (,content nil)
+          (agent-workspace-telegram-test-bot-replies
+           (list (cons "sendDocument"
+                       (lambda (params)
+                         (let ((path (cadr (plist-get params :document))))
+                           (setq ,file path
+                                 ,content (with-temp-buffer (insert-file-contents path) (buffer-string))))
+                         (let ((agent-workspace-telegram-test-bot-replies nil))
+                           (agent-workspace-telegram-test-bot--answer "sendDocument" params)))))))
+     ,@body))
+
+(ert-deftest agent-workspace-telegram-crews/a-long-command-is-one-message ()
+  "A command of about 5,000 and 8,000 characters, in ada's topic, the
+Requests topic and General: one message, its buttons, the agent's words
+for it, its start and how many lines are left out; all of it in a file, a
+silent reply.  Answered: edited within Telegram's limit, the file deleted
+with it."
+  (dolist (size '(5000 8000))
+    (dolist (place '(topic requests general))
+      (agent-workspace-telegram-test-crews
+        (let* ((agent-workspace-telegram-crew-requests (eq place 'requests))
+               (agent-workspace-telegram-crew-requests-answered-shown 0.3)
+               (command (agent-workspace-telegram-test-crews--command size)))
+          (cl-letf (((symbol-function 'agent-workspace-telegram-crew-thread-open-p) (lambda (_) (eq place 'topic))))
+            (agent-workspace-telegram-test-crews-attached file content
+              (setq agent-workspace-telegram-test-bot-sent nil)
+              (agent-workspace-telegram-test-crews--raise-long command :description "Write the <recorder>,\nthen start it")
+              (agent-workspace-telegram-test-wait (lambda () file) "the file")
+              (agent-workspace-telegram-test-settle 0.1)
+              (pcase-let* ((`(,request ,attached . ,others) (reverse agent-workspace-telegram-test-bot-sent))
+                           (text (agent-workspace-telegram-test-crews--plain (plist-get request :text))))
+                (should-not others)
+                (should (<= (agent-workspace-telegram-bot-units text) 4096))
+                (should (equal (agent-workspace-telegram-test-crews--buttons request) '("Allow" "Reject")))
+                (should (string-search "wants to run:\nIn ada's own words: “Write the <recorder>, then start it”\n\n" text))
+                (should (string-search "\n\nThe whole command is in the file below." text))
+                ;; What's shown and what's left out are all of it.
+                (should (string-match "<pre>\\(\\(?:.\\|\n\\)*\\)</pre>\n… \\([0-9]+\\) more lines\n" (plist-get request :text)))
+                (let ((left (string-to-number (match-string 2 (plist-get request :text))))
+                      (shown (agent-workspace-telegram-test-crews--plain (match-string 1 (plist-get request :text)))))
+                  (should (string-prefix-p (concat shown "\n") command))
+                  (should (= (+ left (length (split-string shown "\n"))) (length (split-string command "\n")))))
+                (should (equal content command))
+                (should (equal (file-name-nondirectory file) "command.txt"))
+                (should-not (file-exists-p (file-name-directory file)))
+                (should (eq (plist-get attached :disable_notification) t))
+                (should (equal (plist-get attached :message_thread_id) (plist-get request :message_thread_id)))
+                (should (equal (plist-get (plist-get attached :reply_parameters) :message_id) (plist-get request :message_id)))
+                (agent-workspace-telegram-test-crews--press request "Allow")
+                (should (member '(answer "ada" "Allow") agent-workspace-telegram-test-crew-done))
+                (agent-workspace-telegram-test-wait
+                 (lambda () (agent-workspace-telegram-test-crews--gone-p (plist-get attached :message_id))) "the file deleted")
+                (let ((edit (car (last (agent-workspace-telegram-test-bot-calls-of "editMessageText")))))
+                  (should (equal (plist-get edit :message_id) (plist-get request :message_id)))
+                  (should (string-search "✓ Allow" (plist-get edit :text)))
+                  (should (string-search "more lines" (plist-get edit :text)))
+                  (should-not (plist-get edit :reply_markup))
+                  (should (<= (agent-workspace-telegram-bot-units
+                               (agent-workspace-telegram-test-crews--plain (plist-get edit :text)))
+                              4096)))
+                (agent-workspace-telegram-test-settle 0.1)
+                (should (eq (and (agent-workspace-telegram-test-crews--gone-p (plist-get request :message_id)) t)
+                            (eq place 'requests)))))))))))
+
+(ert-deftest agent-workspace-telegram-crews/a-long-command-cut-anywhere ()
+  "One line of <, & and emoji, one with ``` and a heading in it, the
+option to allow it always as long: cut within Telegram's limit, no tag
+or entity broken, what's left out said, each option's too."
+  (dolist (command (list (apply #'concat (make-list 2000 "<&🙂"))
+                         (concat "cat <<'E'\n```\n# not a heading\n**x** `y`\n```\n" (make-string 6000 ?&))))
+    (agent-workspace-telegram-test-crews
+      (agent-workspace-telegram-test-crews-attached file content
+        (agent-workspace-telegram-test-crews--raise-long
+         command :options (list "Yes (y)" (concat "Yes, and always allow " command)))
+        (agent-workspace-telegram-test-wait (lambda () file) "the file")
+        (let* ((request (agent-workspace-telegram-test-crews--hand "ada"))
+               (html (plist-get request :text)))
+          (should (<= (agent-workspace-telegram-bot-units (agent-workspace-telegram-test-crews--plain html)) 4096))
+          (should (string-match "<pre>\\(\\(?:.\\|\n\\)*\\)</pre>\n… \\([0-9]+\\) more characters\n" html))
+          (let ((left (string-to-number (match-string 2 html)))
+                (shown (match-string 1 html)))
+            (should-not (string-match-p "[<>]" shown))
+            (should-not (string-match-p "&\\(?:[^agl]\\|\\'\\)" shown))
+            (should (string-prefix-p (agent-workspace-telegram-test-crews--plain shown) command))
+            (should (= (+ left (length (agent-workspace-telegram-test-crews--plain shown))) (length command))))
+          (should-not (string-search "In ada's own words" html))
+          (should (string-match-p "Yes, and always allow .*… ([0-9]+ more \\(?:characters\\|lines?\\))" (string-replace "\n" " " html)))
+          (should (string-prefix-p command content))
+          (should (string-search (concat "Yes, and always allow " command) content))
+          (agent-workspace-telegram-test-crews--press request (cadr (agent-workspace-telegram-test-crews--buttons request)))
+          (should (<= (agent-workspace-telegram-bot-units
+                       (agent-workspace-telegram-test-crews--plain (agent-workspace-telegram-test-crews--edited)))
+                      4096)))))))
+
+(ert-deftest agent-workspace-telegram-crews/a-command-that-fits-is-as-it-was ()
+  "A command that fits one message: whole there, no file, no words of the
+agent's added."
+  (agent-workspace-telegram-test-crews
+    (let ((command (make-string 3900 ?x)))
+      (agent-workspace-telegram-test-crews--raise-long command :description "Print it")
+      (should (equal (plist-get (agent-workspace-telegram-test-crews--hand "ada") :text)
+                     (concat "ada (builder) wants to run " command)))
+      (agent-workspace-telegram-test-settle 0.1)
+      (should-not (agent-workspace-telegram-test-bot-calls-of "sendDocument")))))
+
+(ert-deftest agent-workspace-telegram-crews/a-long-command-s-file-refused ()
+  "Its file refused: said under it, to read it in Emacs; that deleted too
+once it's answered.  Answered before its file goes: no file."
+  (agent-workspace-telegram-test-crews
+    (let ((agent-workspace-telegram-test-bot-replies
+           '(("sendDocument" :ok nil :error_code 400 :description "Bad Request: no files here"))))
+      (agent-workspace-telegram-test-crews--raise-long (agent-workspace-telegram-test-crews--command 5000))
+      (let* ((request (agent-workspace-telegram-test-crews--hand "ada"))
+             (said (agent-workspace-telegram-test-wait
+                    (lambda () (seq-find (lambda (params) (string-search "The file wasn't sent" (or (plist-get params :text) "")))
+                                         agent-workspace-telegram-test-bot-sent))
+                    "said")))
+        (should (string-search "no files here): read the whole of it in Emacs" (plist-get said :text)))
+        (agent-workspace-telegram-test-crews--press request "Allow")
+        (agent-workspace-telegram-test-wait
+         (lambda () (agent-workspace-telegram-test-crews--gone-p (plist-get said :message_id))) "deleted"))))
+  (agent-workspace-telegram-test-crews
+    (agent-workspace-telegram-test-crews--raise-long (agent-workspace-telegram-test-crews--command 5000))
+    (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))
+      (plist-put ada :state 'working)
+      (run-hook-with-args 'agent-workspace-state-change-functions ada 'hand 'working))
+    (agent-workspace-telegram-test-wait (lambda () (string-search "answered in Emacs" (or (agent-workspace-telegram-test-crews--edited) ""))) "said")
+    (agent-workspace-telegram-test-settle 0.1)
+    (should-not (agent-workspace-telegram-test-bot-calls-of "sendDocument"))))
+
+(ert-deftest agent-workspace-telegram-crews/a-text-cut ()
+  "Cut at a line's end, or within a long one, never within an emoji of
+several characters; what's left out said; whole, nothing said."
+  (should (equal (agent-workspace-telegram-bot-units "a🙂") 3))
+  (should (equal (agent-workspace-telegram-bot-cut "one\ntwo\nthree" 13) '("one\ntwo\nthree")))
+  (should (equal (agent-workspace-telegram-bot-cut "one\ntwo\nthree" 9) '("one\ntwo" . "1 more line")))
+  (should (equal (agent-workspace-telegram-bot-cut "one\ntwo\nthree" 7) '("one\ntwo" . "1 more line")))
+  (should (equal (agent-workspace-telegram-bot-cut "one\ntwo\n\nthree" 7) '("one\ntwo" . "2 more lines")))
+  (should (equal (agent-workspace-telegram-bot-cut "abcdefgh" 5) '("abcde" . "3 more characters")))
+  (should (equal (agent-workspace-telegram-bot-cut "ab🙂🙂" 5) '("ab🙂" . "1 more character")))
+  (should (equal (agent-workspace-telegram-bot-cut "ab👩‍💻c" 5) '("ab" . "4 more characters"))))
+
+(ert-deftest agent-workspace-telegram-crews/long-options-a-short-command ()
+  "A command of one letter, its options too long for one message: the
+command whole, each option cut, whole in the file."
+  (agent-workspace-telegram-test-crews
+    (agent-workspace-telegram-test-crews-attached file content
+      (agent-workspace-telegram-test-crews--raise-long "w" :options (list "Yes (y)" (make-string 5000 ?o)))
+      (agent-workspace-telegram-test-wait (lambda () file) "the file")
+      (let ((text (plist-get (agent-workspace-telegram-test-crews--hand "ada") :text)))
+        (should (string-prefix-p "ada (builder) wants to run:\n\n<pre>w</pre>\n\nThe whole command" text))
+        (should (string-search "… (4700 more characters)" text)))
+      (should (string-prefix-p "w\n\nIts options:" content))
+      (should (string-search (make-string 5000 ?o) content)))))
+
 ;; RAISED BEFORE YOU WENT AWAY
 (defmacro agent-workspace-telegram-test-crews-told (&rest body)
   "BODY as `agent-workspace-telegram-test-crews', you here, the package told

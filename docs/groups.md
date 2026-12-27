@@ -92,6 +92,30 @@ ada (builder) wants to run git log
 Its button answers with the whole option. Two options cut alike are numbered first (`2. Yes, and always allow acce…`).
 The same in the [Requests topic](topics.md#the-requests-topic) and in General.
 
+A request too long for one message (a command of thousands of characters) is still one message, with its buttons. It
+shows what the step does in the agent's own words, when the agent says it, then the start of the command and how much
+is left out:
+
+```text
+ada (builder) wants to run:
+In ada's own words: “Write the recorder, then start it on the copies”
+
+cat > /tmp/demo/record.sh <<'EOF'
+...
+… 96 more lines
+
+The whole command is in the file below.
+
+[Yes (y)]
+[No (C-c C-c)]
+```
+
+The agent's words say what it means to do, not what runs: read the command before you approve it. All of it is in
+`command.txt` (`request.txt` for anything else), a reply to the request that comes without a notification. An option cut
+there too is whole in that file. If Telegram refuses the file, a reply says so: read the command in Emacs. Once you
+answer, the file is deleted; in the Requests topic, together with its request. The same in an agent's topic, the
+[Requests topic](topics.md#the-requests-topic) and General.
+
 A press shows a short popup on your phone: "Answered: Yes (y)", why it wasn't answered (the buttons stay while the agent
 still asks: press again), or that the request is closed. A button of an old request never answers what the agent asks
 now.
