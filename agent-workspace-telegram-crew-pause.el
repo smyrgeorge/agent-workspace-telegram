@@ -41,6 +41,11 @@
 ;; `agent-workspace-crew-resume'), said in the press's popup.  An Agent
 ;; workspace without them: no such message.
 ;;
+;; RESUME DOESN'T HOLD EMACS: Agent workspace asks its tracker in the
+;; background about the issues of those interrupted, the crew paused until
+;; then.  The popup comes once it goes on; too late for one, a message in the
+;; topic.
+;;
 ;; PAUSE NOW ASKS FIRST, on the message itself: whom it interrupts, with Pause
 ;; now and Cancel.  Its Pause now names those it asked about (its data): one
 ;; more at work since, or another question asked since, and it asks again.
@@ -260,8 +265,28 @@ again, nobody interrupted."
       (when (agent-workspace-telegram-crew-pause--asks project)
         (agent-workspace-telegram-bot-say "Who is working has changed: look at the names, then press again.")))))
 
+(defun agent-workspace-telegram-crew-pause--resume (project)
+  "Resume pressed on PROJECT's crew's message: the press's popup.
+Emacs not waiting: said once the crew goes on, or why it doesn't, its
+message then as it is."
+  (agent-workspace-telegram-bot-popup-later
+   (lambda (say)
+     (let ((done (lambda (text)
+                   (agent-workspace-telegram-crew-pause-update project t)
+                   (funcall say text))))
+       (condition-case err
+           (agent-workspace-crew-resume
+            project "Telegram"
+            (lambda (woken why)
+              (funcall done (cond (why (format "Not resumed: %s." (string-remove-suffix "." why)))
+                                  (woken (format "The crew goes on: woke %s." (string-join woken ", ")))
+                                  (t "The crew goes on.")))))
+         (user-error (funcall done (format "Not done: %s." (error-message-string err)))))))
+   "The crew is still being resumed: a message here says when it goes on."))
+
 (defun agent-workspace-telegram-crew-pause--act (project action)
-  "ACTION (a button's of PROJECT's crew's message) done, what it did said."
+  "ACTION (a button's of PROJECT's crew's message) done, what it did said.
+Not Resume: `agent-workspace-telegram-crew-pause--resume'."
   (condition-case err
       (pcase action
         ("pause" (if (agent-workspace-crew-pause-state project)
@@ -270,9 +295,6 @@ again, nobody interrupted."
         ("now" (agent-workspace-telegram-crew-pause--ask project))
         ("cancel" (agent-workspace-telegram-crew-pause--asked project nil)
                   (agent-workspace-telegram-bot-say "Nobody was interrupted."))
-        ("resume" (let ((woken (agent-workspace-crew-resume project "Telegram")))
-                    (agent-workspace-telegram-bot-say
-                     (concat "The crew goes on" (if woken (concat ": woke " (string-join woken ", ")) "") "."))))
         ((rx bos "confirm:" (let token (+ anything)))
          (agent-workspace-telegram-crew-pause--confirm project token)))
     (user-error (agent-workspace-telegram-bot-say (concat "Not done: " (error-message-string err) ".")))))
@@ -280,20 +302,21 @@ again, nobody interrupted."
 (defun agent-workspace-telegram-crew-pause--button-h (data chat _message)
   "A button of a crew's message pressed: DATA crew:ACTION, in group CHAT.
 In `agent-workspace-telegram-bot-button-functions': done to the group's
-crew, said in the press's popup, its message edited at once.  Non-nil if
-it was a crew's (the popup's text, if any)."
+crew, said in the press's popup, its message edited at once (Resume: once
+the crew goes on).  Non-nil if it was a crew's (the popup's text, if any,
+or `agent-workspace-telegram-bot-popup-later''s)."
   (when (string-prefix-p "crew:" data)
-    (let ((project (agent-workspace-telegram-group-crew chat)))
-      (agent-workspace-telegram-bot-popup
-       (lambda ()
-         (cond ((not project)
-                (agent-workspace-telegram-bot-say "This group isn't linked to a crew any more."))
-               ((not (and (featurep 'agent-workspace-core) (member project (agent-workspace-crews))
-                          (agent-workspace-telegram-crew-pause-there-p project)))
-                (agent-workspace-telegram-bot-say
-                 (format "%s isn't open in Emacs: open it (M-x agent-workspace-open in its project) first."
-                         (agent-workspace-telegram-crew-name project))))
-               (t (agent-workspace-telegram-crew-pause--act project (string-remove-prefix "crew:" data))
+    (let ((project (agent-workspace-telegram-group-crew chat))
+          (action (string-remove-prefix "crew:" data)))
+      (cond ((not project) "This group isn't linked to a crew any more.")
+            ((not (and (featurep 'agent-workspace-core) (member project (agent-workspace-crews))
+                       (agent-workspace-telegram-crew-pause-there-p project)))
+             (format "%s isn't open in Emacs: open it (M-x agent-workspace-open in its project) first."
+                     (agent-workspace-telegram-crew-name project)))
+            ((equal action "resume") (agent-workspace-telegram-crew-pause--resume project))
+            (t (agent-workspace-telegram-bot-popup
+                (lambda ()
+                  (agent-workspace-telegram-crew-pause--act project action)
                   (agent-workspace-telegram-crew-pause-update project t))))))))
 
 ;; WHEN IT CHANGES

@@ -97,10 +97,12 @@ They do what the app's keys do
 - **Pause now:** the agents at work are interrupted too. It asks first, on the message itself, naming them and those whose
   text typed in Emacs is lost. Press **Pause now** again, or **Cancel**. If another agent started working meanwhile, it
   asks again with the new names, and nobody is interrupted.
-- **Resume:** the crew goes on as it was.
+- **Resume:** the crew goes on as it was. If agents were interrupted, it first looks up where their issues stand, without
+  holding Emacs, and stays paused until then.
 
-What a button did shows as a popup. A pause or a resume made in the app or the shell edits the message too, even while
-you're at Emacs. A running crew's message says since when once it was resumed from a pause.
+What a button did shows as a popup. If a resume takes longer than a popup can wait (10 seconds), a message in the topic
+says which agents were woken, or why the crew wasn't resumed. A pause or a resume made in the app or the shell edits the
+message too, even while you're at Emacs. A running crew's message says since when once it was resumed from a pause.
 
 The numbers follow the crew, while you're at Emacs too: an agent joining, leaving or changing role edits the message. An
 agent without a role counts as `no role`. Once the crew is closed, the message keeps the numbers it had.
