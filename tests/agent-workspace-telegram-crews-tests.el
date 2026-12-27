@@ -19,6 +19,7 @@
 (require 'agent-workspace-telegram-test-helper)
 
 (defvar agent-workspace-telegram-bot-retries)
+(declare-function agent-workspace-hand-keys "agent-workspace-core")
 
 (defconst agent-workspace-telegram-test-crews--group (plist-get agent-workspace-telegram-test-group :id))
 
