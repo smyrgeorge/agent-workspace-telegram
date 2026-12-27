@@ -1426,10 +1426,13 @@ parts being sent: changed once they are."
 
 (defun agent-workspace-telegram-bot--edit-part (entry id html keyboard)
   "ENTRY's part ID changed to HTML, with KEYBOARD (nil: none).
-Showing that already: nothing."
-  (let ((shown (cons html keyboard))
-        (caption (eql id (plist-get entry :attachment))))
-    (unless (equal shown (alist-get id (plist-get entry :shown)))
+Showing that already: nothing.  Telegram refusing it, KEYBOARD nil: the
+buttons it had, or may have, removed all the same."
+  (let* ((shown (cons html keyboard))
+         (caption (eql id (plist-get entry :attachment)))
+         (was (alist-get id (plist-get entry :shown)))
+         (had (or (not was) (cdr was))))
+    (unless (equal shown was)
       (agent-workspace-telegram-bot--shown-put entry id shown)
       (agent-workspace-telegram-bot--enqueue
        (if caption "editMessageCaption" "editMessageText")
@@ -1438,7 +1441,11 @@ Showing that already: nothing."
                (and keyboard (list :reply_markup keyboard)))
        (lambda (answer)
          (unless (plist-get answer :ok)
-           (agent-workspace-telegram-bot--shown-put entry id nil)))))))
+           (agent-workspace-telegram-bot--shown-put entry id nil)
+           (when (and had answer (not keyboard))
+             (agent-workspace-telegram-bot--enqueue
+              "editMessageReplyMarkup" (list :chat_id (plist-get entry :chat) :message_id id)
+              #'ignore t))))))))
 
 (defun agent-workspace-telegram-bot--delete-part (entry id)
   "ENTRY's part ID, one too many now, deleted.

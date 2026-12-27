@@ -296,6 +296,30 @@ says so."
       (should (string-suffix-p (agent-workspace-telegram-bot-html "\n\n— not answered: ada no longer asks that: nothing answered")
                                (plist-get (agent-workspace-telegram-test-crew-requests--edit request) :text))))))
 
+(ert-deftest agent-workspace-telegram-crew-requests/a-long-command-settled ()
+  "A permission for a command of 8,000 characters: one message, with its
+buttons.  Answered: that message says so, within Telegram's limit, its buttons
+gone."
+  (agent-workspace-telegram-test-crew-requests
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" (concat "wants to run " (make-string 8000 ?x)))
+    (let ((asked (agent-workspace-telegram-test-crew-requests--request "ada")))
+      (agent-workspace-telegram-test-wait
+       (lambda () (equal (plist-get asked :message_id)
+                         (agent-workspace-telegram-bot-message-id
+                          (car (agent-workspace-telegram-crew-requests-waiting "/proj/")))))
+       "its id")
+      (should (= (length (seq-filter (lambda (params) (string-search "xxx" (or (plist-get params :text) "")))
+                                     agent-workspace-telegram-test-bot-sent))
+                 1))
+      (should (member "Allow" (agent-workspace-telegram-test-crew-requests--buttons asked)))
+      (agent-workspace-telegram-test-crew-requests--press asked "Allow")
+      (should (assq 'answer agent-workspace-telegram-test-crew-done))
+      (let ((edit (agent-workspace-telegram-test-crew-requests--edit asked)))
+        (should (<= (agent-workspace-telegram-bot-units (plist-get edit :text)) 4096))
+        (should (string-search "xxx" (plist-get edit :text)))
+        (should (string-suffix-p "✓ Allow · you, from Telegram" (plist-get edit :text)))
+        (should-not (plist-get edit :reply_markup))))))
+
 (ert-deftest agent-workspace-telegram-crew-requests/the-crew-closing ()
   "The crew closing, a request still waiting: its message says so, its
 buttons gone; then the topic closes."

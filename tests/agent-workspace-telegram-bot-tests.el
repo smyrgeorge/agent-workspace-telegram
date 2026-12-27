@@ -457,6 +457,31 @@ Emacs: said under its text. Asked before its id came: done once it did."
         (should (equal (plist-get edit :text) "Allow?\n\n— answered in Emacs"))
         (should-not (plist-get edit :reply_markup))))))
 
+(ert-deftest agent-workspace-telegram-bot/an-edit-refused-its-buttons-gone ()
+  "Telegram refusing the edit that settles a message: its buttons are
+removed all the same. Refusing one of a message without buttons, or one that
+gives it some: nothing more."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let ((agent-workspace-telegram-test-bot-replies
+           (list (cons "editMessageText"
+                       (lambda (_) (list :ok nil :error_code 400 :description "Bad Request: MESSAGE_TOO_LONG")))))
+          (asked (agent-workspace-telegram-bot-send "Allow?" :buttons '(("Yes"))))
+          (said (agent-workspace-telegram-bot-send "Hello")))
+      (agent-workspace-telegram-test-wait (lambda () (and (agent-workspace-telegram-bot-message-id asked)
+                                                          (agent-workspace-telegram-bot-message-id said)))
+                                          "their ids")
+      (agent-workspace-telegram-bot-edit said "Hello again")
+      (agent-workspace-telegram-bot-edit asked "Allow it?" :buttons '(("Yes")))
+      (agent-workspace-telegram-bot-settled asked "Yes")
+      (agent-workspace-telegram-test-wait
+       (lambda () (agent-workspace-telegram-test-bot-calls-of "editMessageReplyMarkup")) "its buttons gone")
+      (agent-workspace-telegram-test-settle 0.1)
+      (let ((calls (agent-workspace-telegram-test-bot-calls-of "editMessageReplyMarkup")))
+        (should (= (length calls) 1))
+        (should (equal (plist-get (car calls) :message_id) (agent-workspace-telegram-bot-message-id asked)))
+        (should-not (plist-get (car calls) :reply_markup))))))
+
 (ert-deftest agent-workspace-telegram-bot/sent-again-as-last-edited ()
   "Its buttons changed by an edit: sent again (/status) with those, a
 press on them as on the first."
