@@ -181,6 +181,11 @@ make lint      # package-lint and checkdoc
 make test
 ```
 
+`make compile` runs `scripts/compile.sh`: each file in an Emacs of its own, `JOBS` at a time (default: the number of
+CPUs; `JOBS=1`: one after the other). A file failing doesn't stop the others, and what it said is shown whole, under its
+name. The old `.elc` are removed first and the new ones put in place at the end, so the result doesn't depend on the
+order the files are compiled in.
+
 CI runs the same on Emacs 29.1, 30.2, 31.1 and a snapshot, against Agent workspace's, Agent UI's and agent-shell's
 latest commits, plus melpazoid. Code must work on Emacs 29.1, the oldest version supported: use nothing newer without a
 fallback.

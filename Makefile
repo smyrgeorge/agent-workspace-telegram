@@ -30,15 +30,14 @@ deps:
 
 # Every file byte-compiled, a warning an error, each in an Emacs of its own
 # (as a package manager may build them: a macro or a struct of another part
-# known only through its require): the package's, then its tests' (not in
-# the package, nor checked by MELPA: kept as clean).
+# known only through its require), JOBS at a time (scripts/compile.sh;
+# JOBS=1, one after the other): the package's, then its tests' (not in the
+# package, nor checked by MELPA: kept as clean).
 compile:
-	@status=0; for file in $(ELS); do \
-	  $(BATCH) --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile $$file || status=1; \
-	done; \
-	for file in $(wildcard tests/*.el); do \
-	  $(BATCH) -L tests --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile $$file || status=1; \
-	done; exit $$status
+	@status=0; \
+	scripts/compile.sh $(BATCH) -- $(ELS) || status=1; \
+	scripts/compile.sh $(BATCH) -L tests -- $(wildcard tests/*.el) || status=1; \
+	exit $$status
 
 lint: package-lint checkdoc
 
