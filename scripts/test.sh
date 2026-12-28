@@ -3,7 +3,8 @@
 # JOBS at a time, each with a temp folder of its own (TEST_TMP); a line as
 # each ends, then one summary of all, each unexpected result named with its
 # file. The slowest start first, by their times in the last run (kept in
-# .test-times; a file not timed yet, by its size), so each gets a job while
+# .test-times, or the file TEST_TIMES names, which several checkouts may
+# share; a file not timed yet, by its size), so each gets a job while
 # the rest share the others. A file slower than its share of the run (the
 # files' times over JOBS) runs in parts, its tests shared out by their
 # times, so the run isn't as long as it.
@@ -115,7 +116,7 @@ fi
 
 # The last run's times: "SECONDS FILE" a file's (all its tests), "SECONDS
 # FILE TEST" a test's.
-TIMES=.test-times
+TIMES=${TEST_TIMES:-.test-times}
 tmp=${TMPDIR:-/tmp}
 run=$(mktemp -d "${tmp%/}/agent-workspace-telegram-tests.XXXXXX") || exit 2
 
@@ -262,6 +263,7 @@ wait
 
 total=0 expected=0 unexpected=0 skipped=0 failed=()
 : >"$run/times"
+: >"$run/untimed"
 while read -r seconds file part parts kind names; do
   id=$(job_id - "$file" "$part" "$parts")
   status=$(cat "$run/$id.status" 2>/dev/null || echo 1)
@@ -271,20 +273,30 @@ while read -r seconds file part parts kind names; do
     set -- $line
     total=$((total + $1)) expected=$((expected + $2)) unexpected=$((unexpected + $3)) skipped=$((skipped + $4))
     test_times "$run/$id.log" "$file" >>"$run/times"
+  else
+    echo "$file" >>"$run/untimed"
   fi
   [ "$status" = 0 ] && [ -n "$line" ] || failed+=("$file $part $parts")
 done <"$run/jobs"
 
 # Kept for the next run: a file's tests' times, and their sum, its own; a
-# file not run this time keeps what it had.
-if [ -s "$run/times" ]; then
-  {
-    cat "$run/times"
-    awk '{ sum[$2] += $1 } END { for (file in sum) print sum[file], file }' "$run/times"
-    if [ -f "$TIMES" ]; then
-      awk 'NR == FNR { ran[$2] = 1; next } !($2 in ran)' "$run/times" "$TIMES"
-    fi
-  } | sort -k2,2 -k1,1rn >"$TIMES.new" && mv -f "$TIMES.new" "$TIMES"
+# file not run this time, or a part of it without results (its times not
+# whole), keeps what it had. Written aside, under a name of this run's own,
+# then moved: of two runs ending at once, one's file is there, whole.
+awk 'FILENAME == ARGV[1] { untimed[$1] = 1; next } !($2 in untimed)' \
+    "$run/untimed" "$run/times" >"$run/timed"
+if [ -s "$run/timed" ]; then
+  mkdir -p "$(dirname "$TIMES")"
+  if new=$(mktemp "$TIMES.XXXXXX"); then
+    {
+      cat "$run/timed"
+      awk '{ sum[$2] += $1 } END { for (file in sum) print sum[file], file }' "$run/timed"
+      if [ -f "$TIMES" ]; then
+        awk 'NR == FNR { ran[$2] = 1; next } !($2 in ran)' "$run/timed" "$TIMES"
+      fi
+    } | sort -k2,2 -k1,1rn >"$new" && mv -f "$new" "$TIMES"
+    rm -f "$new" # moved, or not written whole
+  fi
 fi
 
 for job in "${failed[@]+"${failed[@]}"}"; do

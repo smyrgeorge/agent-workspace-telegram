@@ -219,8 +219,9 @@ make test TEST_FILES="tests/agent-workspace-telegram-test-helper.el tests/agent-
 ```
 
 `make test` runs `scripts/test.sh`: `JOBS` Emacs at a time (default: the number of CPUs), a test file each, with a
-temp folder of its own, the slowest first (their times kept from the last run in `.test-times`). It says each file's
-result as it ends, then one summary of all: each unexpected result named with its file, after that file's log.
+temp folder of its own, the slowest first (their times kept from the last run in `.test-times`, or in the file
+`TEST_TIMES` names: give several checkouts the same one, and a new one starts with the others' times). It says each
+file's result as it ends, then one summary of all: each unexpected result named with its file, after that file's log.
 
 It keeps the tests out of reach of your Emacs server. Each test Emacs gets an `XDG_RUNTIME_DIR` and a `TMPDIR` of its
 own (where Emacs puts its server's socket and `emacsclient` looks for it), and no `EMACS_SOCKET_NAME`. If your socket
