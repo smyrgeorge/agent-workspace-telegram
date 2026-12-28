@@ -209,12 +209,6 @@ their texts, oldest first."
             (seq-remove (lambda (params) (member (plist-get params :message_id) ids))
                         (agent-workspace-telegram-test-crew-monitors--posts)))))
 
-(defun agent-workspace-telegram-test-crew-monitors--wait-said (regexp)
-  "Wait until the bot said what REGEXP matches in the Monitors topic: its
-text."
-  (agent-workspace-telegram-test-wait (lambda () (seq-find (lambda (said) (string-match-p regexp said)) (agent-workspace-telegram-test-crew-monitors--said)))
-                       regexp))
-
 (defun agent-workspace-telegram-test-crew-monitors--labels (markup)
   "MARKUP's buttons, row after row: a list of (LABEL . DATA) each."
   (mapcar (lambda (row)
