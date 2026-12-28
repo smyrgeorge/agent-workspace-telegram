@@ -39,8 +39,8 @@
 ;; stuck; Reset asleep or gone home too, as its crew's r): at once.  Working,
 ;; waiting on its background work, or asking you: asked first (Sleep / Cancel,
 ;; Reset / Cancel), its turn cut only then.  WAKE: its role at its max, said,
-;; nothing done.  STOP: while it works (its context kept).  LOOP: its role
-;; without labels, its project without Beads, said.  Each said where you asked
+;; nothing done.  STOP: while it works (its context kept).  LOOP: an agent with
+;; a role of its own, its project without Beads, said.  Each said where you asked
 ;; (a question asked first: under it), and in the crew's room as yours from
 ;; Telegram.  A button pressed in the Agents topic
 ;; (agent-workspace-telegram-crew-agents.el): said in the press's popup, on your
@@ -91,10 +91,6 @@
   "A command for an agent: its name, and what follows it (a name, on or off).")
 
 ;; WHAT'S SAID
-(defun agent-workspace-telegram-crew-commands--say (format-string &rest args)
-  "FORMAT-STRING with ARGS said where you asked, a sentence."
-  (agent-workspace-telegram-bot-say (concat (apply #'format format-string args) ".")))
-
 (defun agent-workspace-telegram-crew-commands--did (agent what)
   "WHAT done to AGENT from Telegram: in its crew's room, as yours."
   (agent-workspace-room-post (agent-workspace-agent-project agent)
@@ -114,8 +110,8 @@ General), the popup saying so."
                  (agent-workspace-telegram-crew-commands--question (plist-get where :chat) (plist-get where :thread)
                                                        question yes no then)))
         (if open
-            (agent-workspace-telegram-crew-commands--say "Asked in %s's topic" (agent-workspace-agent-name agent))
-          (agent-workspace-telegram-crew-commands--say "Asked in General")))
+            (agent-workspace-telegram--crew-say "Asked in %s's topic" (agent-workspace-agent-name agent))
+          (agent-workspace-telegram--crew-say "Asked in General")))
     (agent-workspace-telegram-crew-commands--question agent-workspace-telegram-bot--reply-chat agent-workspace-telegram-bot--reply-thread
                                           question yes no then)))
 
@@ -152,19 +148,19 @@ asked first while it works, waits or asks you."
         (agent-workspace-telegram-crew-commands--ask
          agent (format "%s %s: put it to sleep anyway? Its turn is cut; its worktree, branch and issue stay." name busy)
          "Sleep" "Not put to sleep" (lambda () (agent-workspace-telegram-crew-commands--sleep-now agent)))
-      (agent-workspace-telegram-crew-commands--say "%s" (agent-workspace-telegram-crew-commands--sleep-now agent)))))
+      (agent-workspace-telegram--crew-say "%s" (agent-workspace-telegram-crew-commands--sleep-now agent)))))
 
 (defun agent-workspace-telegram-crew-wake (agent)
   "Wake AGENT (asleep or gone home): a fresh session.  Its role at its max:
 said, nothing done."
   (let ((name (agent-workspace-agent-name agent)))
     (if (not (memq (agent-workspace-agent-state agent) '(asleep home)))
-        (agent-workspace-telegram-crew-commands--say "%s is awake already" name)
+        (agent-workspace-telegram--crew-say "%s is awake already" name)
       (condition-case err
           (progn (agent-workspace-wake agent)
                  (agent-workspace-telegram-crew-commands--did agent "woken")
-                 (agent-workspace-telegram-crew-commands--say "%s is waking up" name))
-        (user-error (agent-workspace-telegram-crew-commands--say "Not woken: %s" (error-message-string err)))))))
+                 (agent-workspace-telegram--crew-say "%s is waking up" name))
+        (user-error (agent-workspace-telegram--crew-say "Not woken: %s" (error-message-string err)))))))
 
 (defun agent-workspace-telegram-crew-commands--loop-now (agent on)
   "AGENT's loop turned ON or off: what's said."
@@ -181,7 +177,7 @@ said, nothing done."
 
 (defun agent-workspace-telegram-crew-loop (agent on)
   "Turn AGENT's loop ON (non-nil) or off."
-  (agent-workspace-telegram-crew-commands--say "%s" (agent-workspace-telegram-crew-commands--loop-now agent on)))
+  (agent-workspace-telegram--crew-say "%s" (agent-workspace-telegram-crew-commands--loop-now agent on)))
 
 (defun agent-workspace-telegram-crew-loop-ask (agent)
   "Whether AGENT's loop is on, said with its button: Loop off, or Loop on.
@@ -190,7 +186,7 @@ No worker: that it has none, with no button."
          (on (agent-workspace-agent-loop agent))
          handle)
     (if (not (agent-workspace-worker-p agent))
-        (agent-workspace-telegram-crew-commands--say
+        (agent-workspace-telegram--crew-say
          "%s has a role of its own, %s: it gets only what you give it, and has no loop" name
          (agent-workspace-role-text agent))
       (setq handle
@@ -222,18 +218,18 @@ asked first while it works, waits or asks you."
          agent (format "%s %s: reset it anyway? Its turn is cut, its conversation lost; its worktree, branch and issue stay."
                        name busy)
          "Reset" "Not reset" (lambda () (agent-workspace-telegram-crew-commands--reset-now agent)))
-      (agent-workspace-telegram-crew-commands--say "%s" (agent-workspace-telegram-crew-commands--reset-now agent)))))
+      (agent-workspace-telegram--crew-say "%s" (agent-workspace-telegram-crew-commands--reset-now agent)))))
 
 (defun agent-workspace-telegram-crew-stop (agent)
   "Stop AGENT's turn, its context kept; not working: said."
   (let ((name (agent-workspace-agent-name agent)))
     (if (not (memq (agent-workspace-agent-state agent) '(working hand)))
-        (agent-workspace-telegram-crew-commands--say "%s isn't working: nothing to stop" name)
+        (agent-workspace-telegram--crew-say "%s isn't working: nothing to stop" name)
       (condition-case err
           (progn (agent-workspace-interrupt agent)
                  (agent-workspace-telegram-crew-commands--did agent "turn stopped")
-                 (agent-workspace-telegram-crew-commands--say "Stopped %s's turn: its context is kept" name))
-        (user-error (agent-workspace-telegram-crew-commands--say "Not stopped: %s" (error-message-string err)))))))
+                 (agent-workspace-telegram--crew-say "Stopped %s's turn: its context is kept" name))
+        (user-error (agent-workspace-telegram--crew-say "Not stopped: %s" (error-message-string err)))))))
 
 (defun agent-workspace-telegram-crew-act (agent action)
   "ACTION done to AGENT, a card's button's.
@@ -320,11 +316,11 @@ topic nor with a name: left to the board's
   "ACTION (a card's button's) done to PROJECT's agent NAME;
 its crew not open, or it gone: said."
   (if (not (agent-workspace-telegram-crew-commands--open-p project))
-      (agent-workspace-telegram-crew-commands--say "%s isn't open in Emacs: open it (M-x agent-workspace-open in its project) first"
-                                       (agent-workspace-telegram-crew-name project))
+      (agent-workspace-telegram--crew-say "%s isn't open in Emacs: open it (M-x agent-workspace-open in its project) first"
+                                          (agent-workspace-telegram-crew-name project))
     (if-let* ((agent (agent-workspace-agent name project)))
         (agent-workspace-telegram-crew-act agent action)
-      (agent-workspace-telegram-crew-commands--say "%s is no longer in %s" name (agent-workspace-telegram-crew-name project)))))
+      (agent-workspace-telegram--crew-say "%s is no longer in %s" name (agent-workspace-telegram-crew-name project)))))
 
 (defun agent-workspace-telegram-crew-commands--button-h (data chat message)
   "A card's button pressed (DATA card:ACTION:NAME, on MESSAGE in group CHAT;
@@ -342,7 +338,7 @@ itself (agent-workspace-telegram-crew-modes.el).  Non-nil if it was a card's
           (project (agent-workspace-telegram-group-crew chat)))
       (cond ((not project)
              (agent-workspace-telegram-bot-popup
-              (lambda () (agent-workspace-telegram-crew-commands--say "This group isn't linked to a crew any more"))))
+              (lambda () (agent-workspace-telegram--crew-say "This group isn't linked to a crew any more"))))
             ((string-prefix-p "mode" action)
              (if-let* (((agent-workspace-telegram-crew-commands--open-p project))
                        (agent (agent-workspace-agent name project)))

@@ -145,6 +145,11 @@ canvas has :canvas.")
   "AGENT as Telegram names it: \"ada (builder)\", \"bob (worker)\"."
   (format "%s (%s)" (agent-workspace-agent-name agent) (agent-workspace-role-text agent)))
 
+(defun agent-workspace-telegram--crew-say (format-string &rest args)
+  "FORMAT-STRING with ARGS said where you asked, or in the press's popup.
+A sentence."
+  (agent-workspace-telegram-bot-say (concat (apply #'format format-string args) ".")))
+
 ;; WHERE AN AGENT'S MESSAGES GO
 (defun agent-workspace-telegram--crew-linked-p (agent)
   "Non-nil if AGENT's crew is linked to a group.

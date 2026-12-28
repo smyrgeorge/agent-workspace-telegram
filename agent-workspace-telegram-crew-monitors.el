@@ -157,14 +157,6 @@ or nil if it's gone (or its crew closed)."
             (agent-workspace-telegram-crew-monitors--statuses (car handle))))
 
 ;; ITS TEXT
-(defun agent-workspace-telegram-crew-monitors--time (time)
-  "TIME (a `float-time') as a monitor's message says it:
-08:52 today, else 18 Dec 08:52."
-  (format-time-string (if (equal (format-time-string "%F" time) (format-time-string "%F"))
-                          "%H:%M"
-                        "%-d %b %H:%M")
-                      time))
-
 (defun agent-workspace-telegram-crew-monitors--cut (text &optional width)
   "TEXT's first line, cut to WIDTH characters (120)."
   (truncate-string-to-width (car (split-string (string-trim text) "\n")) (or width 120) nil nil "…"))
@@ -191,7 +183,7 @@ when, its agent, its try of TRIES.  \"08:52 → linus, try 1 of 3\"."
   (let ((agent (plist-get firing :agent))
         (try (plist-get firing :try))
         (time (plist-get firing :time)))
-    (concat (if time (agent-workspace-telegram-crew-monitors--time time) "?")
+    (concat (if time (agent-workspace-telegram-crew-listing--time time) "?")
             (if agent (concat " → " (agent-workspace-telegram-crew-board--escape agent)) "")
             (if (and (numberp try) (numberp tries) (> tries 1)) (format ", try %d of %d" try tries) ""))))
 
@@ -253,7 +245,7 @@ says neither; nil if it isn't temporary."
     (let* ((until (plist-get status :until))
            (ends (string-join (delq nil (list (and (plist-get status :once) "once")
                                               (and (numberp until)
-                                                   (concat "until " (agent-workspace-telegram-crew-monitors--time until)))))
+                                                   (concat "until " (agent-workspace-telegram-crew-listing--time until)))))
                               ", ")))
       (if (string-empty-p ends) (or (plist-get status :ends-text) "") ends))))
 
@@ -308,7 +300,7 @@ its head line; no why nor next."
                               (if (and (numberp tries) (> tries 1)) (format " (%d tries)" tries) "")))
                  (and from (concat "From: " (funcall escape from)))
                  (and last (agent-workspace-telegram-crew-monitors--last last tries))
-                 (and next (format "Next: %s" (agent-workspace-telegram-crew-monitors--time next)))))
+                 (and next (format "Next: %s" (agent-workspace-telegram-crew-listing--time next)))))
      "\n")))
 
 (defun agent-workspace-telegram-crew-monitors--showing-p (handle)
@@ -401,10 +393,6 @@ for their outcome (its :outcome nil), and those of its crew's log."
               agent-workspace-telegram-crew-monitors--firings)))
 
 ;; WHAT ITS BUTTONS DO
-(defun agent-workspace-telegram-crew-monitors--say (format-string &rest args)
-  "FORMAT-STRING with ARGS said in the press's popup, a sentence."
-  (agent-workspace-telegram-bot-say (concat (apply #'format format-string args) ".")))
-
 (defun agent-workspace-telegram-crew-monitors--plain (html)
   "HTML (Telegram's, its entities but no tags: a firing's line)
 as plain text, for a popup."
@@ -437,15 +425,15 @@ or Pause, its text maybe the same: a refused monitor's), its text."
   (let ((project (car handle))
         (name (cdr handle)))
     (if (eq (and (plist-get (agent-workspace-telegram-crew-monitors--status handle) :paused) t) (and pause t))
-        (agent-workspace-telegram-crew-monitors--say (if pause "Monitor %s is paused already" "Monitor %s isn't paused") name)
+        (agent-workspace-telegram--crew-say (if pause "Monitor %s is paused already" "Monitor %s isn't paused") name)
       (condition-case err
           (progn (if pause
                      (agent-workspace-monitor-pause project name)
                    (agent-workspace-monitor-resume project name))
                  (agent-workspace-telegram-crew-monitors--did project name (if pause "paused" "resumed"))
-                 (agent-workspace-telegram-crew-monitors--say (if pause "Monitor %s paused" "Monitor %s resumed") name))
-        (user-error (agent-workspace-telegram-crew-monitors--say "Not %s: %s" (if pause "paused" "resumed")
-                                                     (error-message-string err)))))
+                 (agent-workspace-telegram--crew-say (if pause "Monitor %s paused" "Monitor %s resumed") name))
+        (user-error (agent-workspace-telegram--crew-say "Not %s: %s" (if pause "paused" "resumed")
+                                                        (error-message-string err)))))
     (agent-workspace-telegram-crew-monitors--markup handle chat message)
     (agent-workspace-telegram-crew-monitors--refresh handle)))
 
@@ -462,7 +450,7 @@ or Pause, its text maybe the same: a refused monitor's), its text."
   "Run now pressed on HANDLE's monitor's MESSAGE in CHAT:
 its buttons Run and Cancel.  Not on: why said, nothing asked."
   (if-let* ((why (agent-workspace-telegram-crew-monitors--not-run (agent-workspace-telegram-crew-monitors--status handle))))
-      (progn (agent-workspace-telegram-crew-monitors--say "%s" why)
+      (progn (agent-workspace-telegram--crew-say "%s" why)
              (agent-workspace-telegram-crew-monitors--refresh handle))
     (cl-pushnew handle agent-workspace-telegram-crew-monitors--asking :test #'equal)
     (agent-workspace-telegram-crew-monitors--markup handle chat message)))
@@ -497,7 +485,7 @@ at once."
                                                      (plist-put (copy-sequence firing) :by-you nil) tries)))
                                                  firings "; "))
                        ".")))))
-      (user-error (agent-workspace-telegram-crew-monitors--say "Not run: %s" (error-message-string err))))
+      (user-error (agent-workspace-telegram--crew-say "Not run: %s" (error-message-string err))))
     (agent-workspace-telegram-crew-monitors--refresh handle)))
 
 (defun agent-workspace-telegram-crew-monitors--show-firings (handle show)
@@ -516,7 +504,7 @@ done to HANDLE's monitor, pressed on MESSAGE (its id) in CHAT."
     ("run" (agent-workspace-telegram-crew-monitors--answered handle chat message)
            (agent-workspace-telegram-crew-monitors--run handle))
     ("cancel" (agent-workspace-telegram-crew-monitors--answered handle chat message)
-              (agent-workspace-telegram-crew-monitors--say "Monitor %s not run" (cdr handle)))
+              (agent-workspace-telegram--crew-say "Monitor %s not run" (cdr handle)))
     ("firings" (agent-workspace-telegram-crew-monitors--show-firings handle t))
     ("hide" (agent-workspace-telegram-crew-monitors--show-firings handle nil))))
 
@@ -534,13 +522,13 @@ gone: said there too.  Non-nil if it was a monitor's (the popup's text, if any).
            (handle (cons project name)))
       (agent-workspace-telegram-bot-popup
        (lambda ()
-         (cond ((not project) (agent-workspace-telegram-crew-monitors--say "This group isn't linked to a crew any more"))
+         (cond ((not project) (agent-workspace-telegram--crew-say "This group isn't linked to a crew any more"))
                ((not (and (fboundp 'agent-workspace-crews) (member project (agent-workspace-crews))))
-                (agent-workspace-telegram-crew-monitors--say "%s isn't open in Emacs: open it (M-x agent-workspace-open in its project) first"
-                                                 (agent-workspace-telegram-crew-name project)))
+                (agent-workspace-telegram--crew-say "%s isn't open in Emacs: open it (M-x agent-workspace-open in its project) first"
+                                                    (agent-workspace-telegram-crew-name project)))
                ((not (agent-workspace-telegram-crew-monitors--status handle))
-                (agent-workspace-telegram-crew-monitors--say "Monitor %s is no longer in %s" name
-                                                 (agent-workspace-telegram-crew-name project)))
+                (agent-workspace-telegram--crew-say "Monitor %s is no longer in %s" name
+                                                    (agent-workspace-telegram-crew-name project)))
                (t (agent-workspace-telegram-crew-monitors-act handle action chat message))))))))
 
 ;; WHEN IT CHANGES

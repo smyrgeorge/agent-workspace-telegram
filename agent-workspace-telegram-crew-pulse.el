@@ -103,7 +103,6 @@
 (require 'agent-workspace-telegram-crew-issues)
 
 (declare-function agent-workspace-crews "agent-workspace-core")
-(declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)

@@ -229,7 +229,7 @@ LISTING's, if given."
 
 ;; ITS TEXT
 (defun agent-workspace-telegram-crew-listing--time (time)
-  "TIME (a `float-time') as a footer says it: 08:52 today, else 18 Dec 08:52."
+  "TIME (a `float-time') as a message says it: 08:52 today, else 18 Dec 08:52."
   (format-time-string (if (equal (format-time-string "%F" time) (format-time-string "%F")) "%H:%M" "%-d %b %H:%M")
                       time))
 
@@ -285,11 +285,6 @@ those of crews linked to a group."
                (if project
                    (and (member project (agent-workspace-crews)) (list project))
                  (agent-workspace-crews)))))
-
-(defun agent-workspace-telegram-crew-listing--error (answer regexp)
-  "Non-nil if ANSWER (Telegram's) is an error whose description matches REGEXP."
-  (and answer (not (plist-get answer :ok))
-       (string-match-p regexp (downcase (or (plist-get answer :description) "")))))
 
 ;; THE TOPIC
 (defun agent-workspace-telegram-crew-listing-topic (listing project then)
@@ -358,7 +353,7 @@ used as it is (the bot, an admin, still writes there)."
   (agent-workspace-telegram-bot--enqueue
    "reopenForumTopic" (list :chat_id chat :message_thread_id thread)
    (lambda (answer)
-     (cond ((or (plist-get answer :ok) (agent-workspace-telegram-crew-listing--error answer "topic_not_modified"))
+     (cond ((or (plist-get answer :ok) (agent-workspace-telegram-crew-live--error answer "topic_not_modified"))
             (agent-workspace-telegram-crew-listing--keep listing project :closed nil)
             (agent-workspace-telegram-crew-listing--ready listing project chat thread))
            ((agent-workspace-telegram-bot--thread-refused-p answer)
@@ -383,7 +378,7 @@ refused by Telegram: not until the bot starts."
     (agent-workspace-telegram-bot--enqueue
      "editForumTopic" (list :chat_id chat :message_thread_id thread :icon_custom_emoji_id icon)
      (lambda (answer)
-       (let ((given (or (plist-get answer :ok) (agent-workspace-telegram-crew-listing--error answer "topic_not_modified"))))
+       (let ((given (or (plist-get answer :ok) (agent-workspace-telegram-crew-live--error answer "topic_not_modified"))))
          (when (or given (null answer))
            (agent-workspace-telegram-crew-listing--set listing :iconing
                                            (remove topic (agent-workspace-telegram-crew-listing--get listing :iconing))))
@@ -617,11 +612,11 @@ another error: tried again with the next change."
          (cond ((not (equal (plist-get kept :id) id)))
                ((and (eq (plist-get kept :footer) 'closed) (not closed)))
                ((plist-get kept :ending))
-               ((or (plist-get answer :ok) (agent-workspace-telegram-crew-listing--error answer "not modified"))
+               ((or (plist-get answer :ok) (agent-workspace-telegram-crew-live--error answer "not modified"))
                 (agent-workspace-telegram-crew-listing-put listing project key
                                                (list :id id :text text :footer footer :buttons buttons
                                                      :changed changed)))
-               ((agent-workspace-telegram-crew-listing--error answer "not found\\|can't be edited\\|message_id_invalid")
+               ((agent-workspace-telegram-crew-live--error answer "not found\\|can't be edited\\|message_id_invalid")
                 (agent-workspace-telegram-crew-listing-put listing project key nil)
                 (plist-put run :again 'now))))
        (agent-workspace-telegram-crew-listing--done listing handle run)))))
@@ -640,9 +635,9 @@ posted again at once; another error: tried again with the next look."
             (kept (agent-workspace-telegram-crew-listing-message listing project key)))
        (cond ((not (equal (plist-get kept :id) id)))
              ((plist-get kept :ending))
-             ((or (plist-get answer :ok) (agent-workspace-telegram-crew-listing--error answer "not modified"))
+             ((or (plist-get answer :ok) (agent-workspace-telegram-crew-live--error answer "not modified"))
               (agent-workspace-telegram-crew-listing-put listing project key (plist-put (copy-sequence kept) :buttons buttons)))
-             ((agent-workspace-telegram-crew-listing--error answer "not found\\|can't be edited\\|message_id_invalid")
+             ((agent-workspace-telegram-crew-live--error answer "not found\\|can't be edited\\|message_id_invalid")
               (agent-workspace-telegram-crew-listing-put listing project key nil)
               (plist-put run :again 'now))))
      (agent-workspace-telegram-crew-listing--done listing handle run))))
@@ -672,7 +667,7 @@ Telegram refusing (over 48 hours old): left there, saying its item is gone."
       (agent-workspace-telegram-bot--enqueue
        "deleteMessage" (list :chat_id chat :message_id id)
        (lambda (answer)
-         (when (agent-workspace-telegram-crew-listing--error answer agent-workspace-telegram-bot--undeletable)
+         (when (agent-workspace-telegram-crew-live--error answer agent-workspace-telegram-bot--undeletable)
            (agent-workspace-telegram-crew-listing--say-gone listing key chat id)))
        agent-workspace-telegram-bot--undeletable))))
 

@@ -55,7 +55,6 @@
 (require 'agent-workspace-telegram-voice)
 
 (declare-function agent-workspace-crews "agent-workspace-core")
-(declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-role-text "agent-workspace-core")

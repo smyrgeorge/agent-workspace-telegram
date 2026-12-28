@@ -74,7 +74,6 @@
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
-(declare-function agent-workspace-agent "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-role-text "agent-workspace-core")
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
@@ -120,27 +119,23 @@ Its thread opened or closed: its line and buttons."
   (when (fboundp 'agent-workspace-telegram-crew-listing-update)
     (agent-workspace-telegram-crew-listing-update 'agents agent t t)))
 
-(defun agent-workspace-telegram-crew-threads--say (format-string &rest args)
-  "FORMAT-STRING with ARGS said where you asked, a sentence."
-  (agent-workspace-telegram-bot-say (concat (apply #'format format-string args) ".")))
-
 ;; OPENED
 (defun agent-workspace-telegram-crew-chat (agent)
   "Open AGENT's thread (see above): made, or reopened; said where you asked."
   (let ((name (agent-workspace-agent-name agent))
         (title (agent-workspace-telegram-crew-topics--title agent)))
     (cond ((not (agent-workspace-telegram-group (agent-workspace-agent-project agent)))
-           (agent-workspace-telegram-crew-threads--say "%s's crew isn't linked to a group" name))
+           (agent-workspace-telegram--crew-say "%s's crew isn't linked to a group" name))
           ((not (agent-workspace-telegram-crew-chat-p agent))
-           (agent-workspace-telegram-crew-threads--say "%s has a topic of its own: %s" name title))
+           (agent-workspace-telegram--crew-say "%s has a topic of its own: %s" name title))
           ((agent-workspace-telegram-crew-thread agent)
            (agent-workspace-telegram-crew-topic agent #'ignore)
-           (agent-workspace-telegram-crew-threads--say "%s's chat is open: its topic, %s" name title))
+           (agent-workspace-telegram--crew-say "%s's chat is open: its topic, %s" name title))
           (t
            (agent-workspace-telegram-crew-topic agent (lambda (_chat thread)
                                             (when thread
                                               (agent-workspace-telegram-crew-threads--card agent))))
-           (agent-workspace-telegram-crew-threads--say "Opening %s's chat: its topic, %s" name title)))))
+           (agent-workspace-telegram--crew-say "Opening %s's chat: its topic, %s" name title)))))
 
 (defun agent-workspace-telegram-crew-threads--made-h (agent chat thread)
   "AGENT's topic THREAD just made in CHAT: what it's for, said there.
@@ -167,11 +162,11 @@ you asked, unless in the thread."
          (topic (agent-workspace-telegram-crew-thread agent))
          (thread (plist-get topic :thread)))
     (cond ((not chat)
-           (agent-workspace-telegram-crew-threads--say "%s's crew isn't linked to a group" name))
+           (agent-workspace-telegram--crew-say "%s's crew isn't linked to a group" name))
           ((not (agent-workspace-telegram-crew-chat-p agent))
-           (agent-workspace-telegram-crew-threads--say "%s has a topic of its own: it stays" name))
+           (agent-workspace-telegram--crew-say "%s has a topic of its own: it stays" name))
           ((not topic)
-           (agent-workspace-telegram-crew-threads--say "%s has no chat open" name))
+           (agent-workspace-telegram--crew-say "%s has no chat open" name))
           (t
            (let ((waiting (agent-workspace-telegram-bot-topic-waiting chat thread))
                  (here (and (not (agent-workspace-telegram-bot-popup-p))
@@ -185,7 +180,7 @@ you asked, unless in the thread."
                  (agent-workspace-telegram-bot-move handle nil (agent-workspace-telegram--agent-name agent))))
              (agent-workspace-telegram-crew-threads--card agent)
              (unless here
-               (agent-workspace-telegram-crew-threads--say "Closed %s's chat: it's back on its card in Agents" name)))))))
+               (agent-workspace-telegram--crew-say "Closed %s's chat: it's back on its card in Agents" name)))))))
 
 ;; /CHAT AND /CLOSE
 (defun agent-workspace-telegram-crew-threads--command-h (message &optional _about)
