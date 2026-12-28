@@ -66,11 +66,11 @@ to issues, their messages to each other, and what a crew's monitor tells you.
 A turn you didn't start from Telegram (an issue the agent was given, a report) answers you in short, to read on your
 phone: its first paragraph, with a **More** button under it. **More** sends the rest as a reply to it, in several
 messages if long, and the button goes. A first paragraph longer than 600 characters is cut after its last sentence
-before them; a heading alone takes the paragraph under it along. An answer that short comes as it is, without the button. A turn
-that was cancelled or stopped on an error says so under its first paragraph. The whole answer stays in Emacs. While
-the bot has many messages waiting to go, an agent's answers wait and come together in one message, each cut on its
-own, their rests behind one **More**. A **More** sent before Emacs restarted no longer works: read the answer in
-Emacs.
+before them; a heading alone takes the paragraph under it along. An answer that short comes as it is, without the
+button. A turn that was cancelled or stopped on an error says so under its first paragraph. The whole answer stays in
+Emacs. While the bot has many messages waiting to go, an agent's answers wait and come together in one message, each
+cut on its own, their rests behind one **More**. A **More** sent before Emacs restarted no longer works: read the
+answer in Emacs.
 
 | Setting | Default | What |
 |---|---|---|
