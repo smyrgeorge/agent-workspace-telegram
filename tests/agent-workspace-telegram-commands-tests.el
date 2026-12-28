@@ -110,6 +110,15 @@ one's gone); each crew open, its group, its agents; your presence."
         (agent-workspace-telegram-test-crew-link)
         (should (string-search "crew · proj (Crew proj):" (agent-workspace-telegram-status-text nil)))))))
 
+(ert-deftest agent-workspace-telegram-commands/status-a-worker ()
+  "A worker in /status: worker with no issue, its role with one."
+  (agent-workspace-telegram-test-crew
+    (let ((bob (agent-workspace-telegram-test-crew-worker "bob")))
+      (cl-letf (((symbol-function 'agent-workspace-state-text) (lambda (_agent) "at the desk")))
+        (should (string-search "• bob (worker): at the desk" (agent-workspace-telegram-status-text nil)))
+        (plist-put bob :role "builder")
+        (should (string-search "• bob (builder): at the desk" (agent-workspace-telegram-status-text nil)))))))
+
 (ert-deftest agent-workspace-telegram-commands/status-no-crew ()
   (agent-workspace-telegram-test-commands
     (cl-letf (((symbol-function 'agent-workspace-crews) #'ignore))

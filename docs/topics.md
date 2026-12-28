@@ -30,6 +30,9 @@ demand, its thread closed, to General. **Mode** shows its buttons on the message
 demand, an agent's message has **💬 Chat** or **✕ Close chat** on top (see
 [on demand](groups.md#an-agents-thread-on-demand)).
 
+A [worker](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#workers)'s message says its issue's role
+(`bob · builder`), and `bob · worker` with no issue: it's edited as the role comes and goes, while you're at Emacs too.
+
 A raised hand links to the agent's topic. The messages aren't pinned, and come without a notification. An agent that
 joins the crew gets a message; one that leaves has its message deleted
 ([over 48 hours old](#a-message-too-old-to-delete), it says so instead).
@@ -104,8 +107,9 @@ What a button did shows as a popup. If a resume takes longer than a popup can wa
 says which agents were woken, or why the crew wasn't resumed. A pause or a resume made in the app or the shell edits the
 message too, even while you're at Emacs. A running crew's message says since when once it was resumed from a pause.
 
-The numbers follow the crew, while you're at Emacs too: an agent joining, leaving or changing role edits the message. An
-agent without a role counts as `no role`. Once the crew is closed, the message keeps the numbers it had.
+The numbers follow the crew, while you're at Emacs too: an agent joining, leaving or changing role edits the message. A
+[worker](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#workers) counts in its issue's role, and
+as `worker` with no issue. Once the crew is closed, the message keeps the numbers it had.
 
 The message stays first. In a topic older than it, or once you deleted it in Telegram and it was posted again, it takes
 the place of the topic's oldest message, and the agents' move down by one, in the same order. The messages are edited for

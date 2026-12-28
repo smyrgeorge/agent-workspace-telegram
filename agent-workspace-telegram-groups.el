@@ -155,7 +155,8 @@ Only the current bot's."
 
 (defun agent-workspace-telegram-group-topics (project)
   "The topics of PROJECT's crew's agents in its group, kept with its link:
-\((NAME :thread ID :closed BOOL)...)."
+\((NAME :thread ID :closed BOOL :worker BOOL)...), :worker non-nil for one named
+as a worker's."
   (plist-get (cdr (assoc project (agent-workspace-telegram-groups--read))) :topics))
 
 (defun agent-workspace-telegram-group-set-topics (project topics)

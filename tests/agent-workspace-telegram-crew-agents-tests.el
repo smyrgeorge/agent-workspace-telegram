@@ -392,6 +392,22 @@ and buttons its new name's; a new role: edited."
       (run-hook-with-args 'agent-workspace-change-functions ada 'role)
       (should (string-prefix-p "🔵 <b>ava</b> · lead\n" (plist-get (agent-workspace-telegram-test-agents-topic--edited "ava" 2) :text))))))
 
+(ert-deftest agent-workspace-telegram-crew-agents/a-worker-s-role-comes-and-goes ()
+  "A worker's message: worker, then its issue's role, then worker again,
+edited each time."
+  (agent-workspace-telegram-test-agents-topic
+    (let ((bob (agent-workspace-telegram-test-crew-worker "bob")))
+      (run-hook-with-args 'agent-workspace-change-functions bob 'created)
+      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-agents-topic--kept "bob")) "bob's message")
+      (should (string-prefix-p "🟢 <b>bob</b> · worker\n"
+                               (plist-get (car (last (agent-workspace-telegram-test-agents-topic--posts))) :text)))
+      (agent-workspace-telegram-test-crew-takes bob "builder" "proj-1")
+      (agent-workspace-telegram-test-wait
+       (lambda () (string-prefix-p "🟢 <b>bob</b> · builder\n" (or (plist-get (car (last (agent-workspace-telegram-test-agents-topic--edits "bob"))) :text) ""))) "its role")
+      (agent-workspace-telegram-test-crew-takes bob nil nil)
+      (agent-workspace-telegram-test-wait
+       (lambda () (string-prefix-p "🟢 <b>bob</b> · worker\n" (or (plist-get (car (last (agent-workspace-telegram-test-agents-topic--edits "bob"))) :text) ""))) "no role"))))
+
 (ert-deftest agent-workspace-telegram-crew-agents/crew-closed-then-back ()
   "The crew closed: each message says so, its buttons gone; the topic
 left open. Back: the same messages brought up to date, their buttons

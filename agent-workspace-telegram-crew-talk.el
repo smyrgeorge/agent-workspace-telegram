@@ -105,7 +105,7 @@
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
-(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-role-text "agent-workspace-core")
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-state "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-recipients "agent-workspace-room")
@@ -129,7 +129,7 @@ while it works).")
 A thread opened on demand: its own (agent-workspace-telegram-crew-threads.el)."
   (when (agent-workspace-telegram-crew-own-topic-p agent)
     (agent-workspace-telegram-bot-send (format "Write here to talk to %s (%s)." (agent-workspace-agent-name agent)
-                                   (agent-workspace-agent-role agent))
+                                   (agent-workspace-role-text agent))
                            :chat chat :thread thread)))
 
 ;; YOU TO AN AGENT

@@ -58,6 +58,7 @@
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-role-text "agent-workspace-core")
 (declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-state "agent-workspace-core" (agent) t)
@@ -71,6 +72,8 @@
 (declare-function agent-workspace-activity-where "agent-workspace-activity")
 (declare-function agent-workspace-issues-ready "agent-workspace-issues")
 (declare-function agent-workspace-agents-by-role "agent-workspace-app")
+(declare-function agent-workspace-roles "agent-workspace-roles")
+(declare-function agent-workspace-worker-p "agent-workspace-core")
 
 (defvar agent-workspace-telegram-crew-board--since (make-hash-table :test #'eq :weakness 'key)
   "Each agent's state and since when, as seen here: AGENT → (STATE . TIME).")
@@ -183,7 +186,7 @@ Its message's in the Agents topic too
   (format "%s <b>%s</b> · %s"
           (or (cdr (assoc (agent-workspace-agent-colour agent) agent-workspace-telegram-crew-board--colours)) "⚪")
           (agent-workspace-telegram-crew-board--escape (agent-workspace-agent-name agent))
-          (agent-workspace-telegram-crew-board--escape (agent-workspace-agent-role agent))))
+          (agent-workspace-telegram-crew-board--escape (agent-workspace-role-text agent))))
 
 (defun agent-workspace-telegram-crew-board--agent (agent chat &optional level)
   "AGENT on its crew's board in CHAT (its group): its lines.
@@ -213,13 +216,23 @@ issue's full title; `cut', its title cut; `brief', its name and state only."
                               (if (agent-workspace-agent-loop agent) "🔁 loop on" "loop off")))))
      "\n")))
 
+(defun agent-workspace-telegram-crew-board--roles (project agents)
+  "The roles AGENTS (PROJECT's crew) take issues for.
+Their own; with a worker among them, each a worker can take too: those with
+labels, but one that leads."
+  (append (delq nil (mapcar #'agent-workspace-agent-role agents))
+          (and (seq-some #'agent-workspace-worker-p agents)
+               (seq-keep (pcase-lambda (`(,name . ,role))
+                           (and (plist-get role :labels) (not (plist-get role :leads)) name))
+                         (agent-workspace-roles project)))))
+
 (defun agent-workspace-telegram-crew-board--ready (project agents &optional cut)
   "The ready issues for the roles of AGENTS (PROJECT's crew)
 as its room's offers know them: their lines (CUT: their titles cut), or nil when
 none were fetched."
   (let ((ready (if (fboundp 'agent-workspace-issues-ready) (agent-workspace-issues-ready project) 'none)))
     (unless (eq ready 'none)
-      (let* ((roles (mapcar #'agent-workspace-agent-role agents))
+      (let* ((roles (agent-workspace-telegram-crew-board--roles project agents))
              ;; One given to an agent meanwhile (until fetched again) isn't
              ;; offered any more.
              (issues (seq-filter (lambda (issue) (and (member (plist-get issue :role) roles)

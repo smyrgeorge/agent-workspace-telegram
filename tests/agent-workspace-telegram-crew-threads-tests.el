@@ -301,6 +301,30 @@ Sleep asked first from its card: in General, the popup saying so."
         (agent-workspace-telegram-test-threads--said "\\`Write here to talk to ada (lead)\\.\\'" (agent-workspace-telegram-test-crew-thread "ada"))
         (agent-workspace-telegram-test-threads--card-shows "ken" '(("✕ Close chat" . "card:close:ken")))))))
 
+(ert-deftest agent-workspace-telegram-crew-threads/a-worker-s ()
+  "On demand, a worker: no topic made for it, with an issue or none; its
+thread, opened, is \"bob · worker\", says what bob is now, and stays bob's
+from one issue to the next, its name kept."
+  (agent-workspace-telegram-test-threads--crew
+    (setq agent-workspace-telegram-test-threads--mode "on-demand")
+    (agent-workspace-telegram-test-threads--link)
+    (let ((bob (agent-workspace-telegram-test-crew-worker "bob")))
+      (run-hook-with-args 'agent-workspace-change-functions bob 'created)
+      (agent-workspace-telegram-test-crew-takes bob "builder" "proj-1")
+      (agent-workspace-telegram-test-settle 0.2)
+      (should-not (agent-workspace-telegram-test-crew-thread "bob"))
+      (agent-workspace-telegram-test-crew-takes bob nil nil)
+      (agent-workspace-telegram-crew-topic bob #'ignore)
+      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-thread "bob")) "bob's thread")
+      (let ((thread (agent-workspace-telegram-test-crew-thread "bob")))
+        (should (equal (plist-get (car (last (agent-workspace-telegram-test-bot-calls-of "createForumTopic"))) :name) "bob · worker"))
+        (agent-workspace-telegram-test-threads--said "\\`Write here to talk to bob (worker)\\." thread)
+        (agent-workspace-telegram-test-crew-takes bob "reviewer" "proj-2")
+        (agent-workspace-telegram-test-settle 0.2)
+        (should (equal (agent-workspace-telegram-test-crew-thread "bob") thread))
+        (should (agent-workspace-telegram-crew-thread bob))
+        (should-not (agent-workspace-telegram-test-bot-calls-of "editForumTopic"))))))
+
 ;; ====== THE MODE CHANGING ======
 
 (ert-deftest agent-workspace-telegram-crew-threads/switching-modes ()

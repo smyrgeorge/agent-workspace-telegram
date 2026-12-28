@@ -46,7 +46,7 @@
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
-(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-role-text "agent-workspace-core")
 (declare-function agent-workspace-state-text "agent-workspace-core")
 
 (defconst agent-workspace-telegram-commands
@@ -69,7 +69,7 @@ each."
                   (format "%s (%s): its board below." (agent-workspace-telegram-crew-name project) (agent-workspace-telegram-group-title project))
                 (concat (agent-workspace-telegram-crew-name project) " (no group: /link in one):\n"
                         (mapconcat (lambda (agent)
-                                     (format "• %s (%s): %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)
+                                     (format "• %s (%s): %s" (agent-workspace-agent-name agent) (agent-workspace-role-text agent)
                                              (agent-workspace-state-text agent)))
                                    (agent-workspace-agents project) "\n"))))
             (agent-workspace-crews))))

@@ -83,6 +83,54 @@ kept with the link; given again, not made again."
                              (agent-workspace-telegram-test-bot-calls-of "editForumTopic"))
                      (list (list thread "ava · builder") (list thread "ava · lead")))))))
 
+(ert-deftest agent-workspace-telegram-crew-topics/a-worker-s-keeps-its-name ()
+  "A worker's topic: made \"bob · worker\", with an issue or none; taking
+and finishing issues calls nothing; a new name renames it."
+  (agent-workspace-telegram-test-crew
+    (agent-workspace-telegram-test-crew-link)
+    (let ((bob (agent-workspace-telegram-test-crew-worker "bob"))
+          (eve (agent-workspace-telegram-test-crew-worker "eve")))
+      (plist-put eve :role "builder")
+      (dolist (worker (list bob eve))
+        (run-hook-with-args 'agent-workspace-change-functions worker 'created)
+        (agent-workspace-telegram-test-wait
+         (lambda () (agent-workspace-telegram-test-crew-thread (plist-get worker :name))) "its topic"))
+      (should (equal (mapcar #'car (last (agent-workspace-telegram-test-crew-topics--made) 2)) '("bob · worker" "eve · worker")))
+      (agent-workspace-telegram-test-settle 0.2)
+      (let ((made (length (agent-workspace-telegram-test-crew-topics--made))))
+        (agent-workspace-telegram-test-crew-takes bob "builder" "proj-1")
+        (agent-workspace-telegram-test-crew-takes bob nil nil)
+        (agent-workspace-telegram-test-crew-takes bob "reviewer" "proj-2")
+        (agent-workspace-telegram-test-settle 0.3)
+        (should (= (length (agent-workspace-telegram-test-crew-topics--made)) made))
+        (should (= (length (agent-workspace-telegram-test-bot-calls-of "editForumTopic")) 0)))
+      (plist-put bob :name "rob")
+      (run-hook-with-args 'agent-workspace-renamed-functions bob "bob")
+      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-of "editForumTopic")) "renamed")
+      (should (equal (mapcar (lambda (params) (plist-get params :name)) (agent-workspace-telegram-test-bot-calls-of "editForumTopic"))
+                     '("rob · worker"))))))
+
+(ert-deftest agent-workspace-telegram-crew-topics/a-name-used-again-by-a-worker ()
+  "A worker named as an agent that left: its topic, reopened, is renamed a
+worker's, once; back again, only reopened."
+  (agent-workspace-telegram-test-crew
+    (agent-workspace-telegram-test-crew-link)
+    (let ((ada (agent-workspace-telegram-test-crew-agent "ada"))
+          (thread (agent-workspace-telegram-test-crew-thread "ada")))
+      (setq agent-workspace-telegram-test-crew-agents (remq ada agent-workspace-telegram-test-crew-agents))
+      (run-hook-with-args 'agent-workspace-change-functions ada 'forgotten)
+      (let ((worker (agent-workspace-telegram-test-crew-worker "ada")))
+        (dotimes (i 2)
+          (run-hook-with-args 'agent-workspace-change-functions worker 'created)
+          (agent-workspace-telegram-test-wait
+           (lambda () (= (length (agent-workspace-telegram-test-bot-calls-of "reopenForumTopic")) (1+ i))) "reopened")
+          (agent-workspace-telegram-test-settle 0.2)
+          (should (equal (mapcar (lambda (params) (list (plist-get params :message_thread_id) (plist-get params :name)))
+                                 (agent-workspace-telegram-test-bot-calls-of "editForumTopic"))
+                         (list (list thread "ada · worker"))))
+          (run-hook-with-args 'agent-workspace-change-functions worker 'closed)
+          (agent-workspace-telegram-test-settle 0.1))))))
+
 (ert-deftest agent-workspace-telegram-crew-topics/closed-and-reopened ()
   "Gone from the crew: closed; back: reopened, the same topic; its crew
 closed, every topic closed; Emacs started again: the same topics,

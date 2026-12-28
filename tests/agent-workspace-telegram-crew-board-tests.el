@@ -120,6 +120,26 @@ given to an agent meanwhile."
       (should (string-suffix-p "<b>Ready</b> (2)\n• proj-1 · builder: Lexer &amp; &lt;parser&gt;\n• proj-2 · reviewer: Review the lexer's last token at the end of the file, and its tests"
                                text)))))
 
+(ert-deftest agent-workspace-telegram-crew-board/a-worker ()
+  "A worker: worker with no issue, its role with one; with it in the crew,
+the ready issues of every role a worker can take, not a lead's, nor those
+of a role without labels, nor those with no role."
+  (agent-workspace-telegram-test-crew-board
+    (let ((bob (agent-workspace-telegram-test-crew-worker "bob")))
+      (setq agent-workspace-telegram-test-crew-board--ready
+            (list (list :id "proj-1" :title "Build it" :role "builder")
+                  (list :id "proj-2" :title "Profile it" :role "profiler")
+                  (list :id "proj-3" :title "Lead it" :role "lead")
+                  (list :id "proj-4" :title "Write it" :role "scribe")
+                  (list :id "proj-5" :title "Untriaged" :role nil)))
+      (let ((text (plist-get (agent-workspace-telegram-test-crew-board--status) :text)))
+        (should (string-search "🟢 <b>bob</b> · worker\n" text))
+        (should (string-suffix-p "<b>Ready</b> (2)\n• proj-1 · builder: Build it\n• proj-2 · profiler: Profile it" text)))
+      (agent-workspace-telegram-test-crew-takes bob "profiler" "proj-2")
+      (let ((text (plist-get (agent-workspace-telegram-test-crew-board--status) :text)))
+        (should (string-search "🟢 <b>bob</b> · profiler\n" text))
+        (should (string-search "<b>Ready</b> (2)\n" text))))))
+
 (ert-deftest agent-workspace-telegram-crew-board/the-crew-not-open-none-ready ()
   "The crew closed: said; none ready for its roles: said."
   (agent-workspace-telegram-test-crew-board

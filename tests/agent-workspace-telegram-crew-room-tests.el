@@ -139,6 +139,16 @@ the text says it; an entry with no agent as it is."
                     ((:kind note :text "a merge") "• a merge")))
       (should (equal (agent-workspace-telegram-crew-room--line "/proj/" (car case)) (cadr case))))))
 
+(ert-deftest agent-workspace-telegram-crew-room/a-worker ()
+  "A worker: worker with no issue, its role with one; said once."
+  (agent-workspace-telegram-test-crew-room
+    (let ((bob (agent-workspace-telegram-test-crew-worker "bob")))
+      (should (equal (agent-workspace-telegram-crew-room--line "/proj/" '(:kind joined :agent "bob" :text "bob (worker) joined"))
+                     "🟢 <b>bob</b> (worker) joined"))
+      (plist-put bob :role "builder")
+      (should (equal (agent-workspace-telegram-crew-room--line "/proj/" '(:kind issue :agent "bob" :text "claimed x-1"))
+                     "🟢 <b>bob</b> (builder): claimed x-1")))))
+
 (ert-deftest agent-workspace-telegram-crew-room/not-what-goes-elsewhere ()
   "Yours, the agents' answers, their hands, the room's offers: not there."
   (agent-workspace-telegram-test-crew-room

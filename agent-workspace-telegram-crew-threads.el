@@ -76,7 +76,7 @@
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
-(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-role-text "agent-workspace-core")
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (defvar agent-workspace-telegram-bot--reply-chat)
 (defvar agent-workspace-telegram-bot--reply-thread)
@@ -152,7 +152,7 @@ opened on demand: what it's for, with its Close chat button."
        "sendMessage"
        (list :chat_id chat :message_thread_id thread
              :text (format "Write here to talk to %s (%s). Close the chat when you're done: this topic goes, %s back to its card in Agents."
-                           name (agent-workspace-agent-role agent) name)
+                           name (agent-workspace-role-text agent) name)
              :reply_markup (agent-workspace-telegram-crew-cards--keyboard agent '((("✕ Close chat" . "close")))))
        #'ignore))))
 

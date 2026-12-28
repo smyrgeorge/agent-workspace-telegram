@@ -243,11 +243,11 @@ acceptance criteria, notes, why it was closed (those it has)."
                  "**proj-h8** Done\ntask · P2 · closed\n\n**Closed**\nMerged it.")))
 
 (ert-deftest agent-workspace-telegram-crew-issues/who-holds-it ()
-  "Who holds an issue: an agent's role beside its name, escaped; no role,
-its name alone; one not in the crew, or nobody: no brackets."
+  "Who holds an issue: an agent's role beside its name, escaped; a
+worker with no role, worker; one not in the crew, or nobody: no brackets."
   (agent-workspace-telegram-test-crew-issues--crew
     (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))
-      (dolist (case '(("builder" "🔵 ada (builder)") ("r&d" "🔵 ada (r&amp;d)") (nil "🔵 ada") ("" "🔵 ada")))
+      (dolist (case '(("builder" "🔵 ada (builder)") ("r&d" "🔵 ada (r&amp;d)") (nil "🔵 ada (worker)") ("" "🔵 ada")))
         (plist-put ada :role (car case))
         (should (equal (agent-workspace-telegram-crew-issues--holder "/proj/" '(:id "proj-a1" :assignee "ada"))
                        (cadr case)))))
@@ -412,6 +412,20 @@ Next up not edited."
       (should (string-match-p "\\`[^\0]+\n🔵 ada (tester) · 25m\n• <b>b2</b>"
                               (plist-get (agent-workspace-telegram-test-crew-issues--edited "doing" 2) :text)))
       (should (= (length (agent-workspace-telegram-test-crew-issues--edits "next")) 1)))))
+
+(ert-deftest agent-workspace-telegram-crew-issues/a-worker-s-role-its-line-follows ()
+  "Away, a worker's role gone, then come: its line in In progress follows."
+  (agent-workspace-telegram-test-crew-issues
+    (agent-workspace-telegram-test-presence-set 'away)
+    (agent-workspace-telegram-test-crew-issues--edited "doing" 1)
+    (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))
+      (plist-put ada :worker t)
+      (agent-workspace-telegram-test-crew-takes ada nil nil)
+      (should (string-search "\n🔵 ada (worker) · 25m\n"
+                             (plist-get (agent-workspace-telegram-test-crew-issues--edited "doing" 2) :text)))
+      (agent-workspace-telegram-test-crew-takes ada "tester" "proj-a1")
+      (should (string-search "\n🔵 ada (tester) · 25m\n"
+                             (plist-get (agent-workspace-telegram-test-crew-issues--edited "doing" 3) :text))))))
 
 (ert-deftest agent-workspace-telegram-crew-issues/crew-closed-then-back ()
   "The crew closing: each message says so, its buttons gone; the topic

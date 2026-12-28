@@ -68,7 +68,7 @@
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
-(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-role-text "agent-workspace-core")
 (declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 ;; The crew's issues as last fetched, used when they're there.
@@ -122,7 +122,7 @@ Its :role, kept with it; without, that of the crew's agent of that name."
       (when-let* (((featurep 'agent-workspace-core))
                   (name (plist-get entry :agent))
                   (agent (agent-workspace-agent name project)))
-        (agent-workspace-agent-role agent))))
+        (agent-workspace-role-text agent))))
 
 (defun agent-workspace-telegram-crew-room--words (text)
   "TEXT's words, a sentence's punctuation off."

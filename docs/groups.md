@@ -22,13 +22,15 @@ Each computer needs a bot of its own: Telegram gives a bot's messages to one pro
 lose messages to each other.
 
 Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
-renamed renames its topic. One that leaves the crew, or a crew closed, closes its topics, and they open again when it's
-back: the same topics, after Emacs restarts too. The lines Telegram adds for it in each topic ("closed the topic",
-"reopened the topic") are deleted by the bot, when Telegram lets it; those of a topic you close or reopen yourself stay.
-A big crew can open them [on demand](#an-agents-thread-on-demand) instead. The group has six more topics, which stay
-open when the crew closes: [Agents](topics.md#the-agents-topic), [Monitors](topics.md#the-monitors-topic),
-[Activity](topics.md#the-activity-topic), [Requests](topics.md#the-requests-topic), [Issues](topics.md#the-issues-topic) and
-[Pulse](topics.md#the-pulse-topic).
+renamed, or given another role, renames its topic. A
+[worker](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#workers) has a role only while it holds
+an issue: its topic stays `bob · worker`, whatever it works on. An agent that leaves the crew, or a crew closed, closes
+its topics, and they open again when it's back: the same topics, after Emacs restarts too. The lines Telegram adds for
+it in each topic ("closed the topic", "reopened the topic") are deleted by the bot, when Telegram lets it; those of a
+topic you close or reopen yourself stay. A big crew can open them [on demand](#an-agents-thread-on-demand) instead. The
+group has six more topics, which stay open when the crew closes: [Agents](topics.md#the-agents-topic),
+[Monitors](topics.md#the-monitors-topic), [Activity](topics.md#the-activity-topic),
+[Requests](topics.md#the-requests-topic), [Issues](topics.md#the-issues-topic) and [Pulse](topics.md#the-pulse-topic).
 
 | Where | What goes there |
 |---|---|
@@ -286,10 +288,12 @@ Ready (1)
 ```
 
 Each agent, in its colour: its state and for how long (working, waiting on its background work, napping, done, at the
-desk, asleep, gone home), its issue, the file and line it's in, its changed files, its loop on or off. A raised hand
-shows ✋, what it asks and a link to its topic (to its request, when it's in [Requests](topics.md#the-requests-topic)); a stuck
-agent ⛔ and why. Under the agents, the issues ready for the crew's roles. Each issue shows its full title. A board too
-long for one message cuts the titles; still too long, it shows each agent's name and state only.
+desk, asleep, gone home), its issue, the file and line it's in, its changed files, its loop on or off. A
+[worker](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#workers) with no issue says `worker`
+where its role goes. A raised hand shows ✋, what it asks and a link to its topic (to its request, when it's in
+[Requests](topics.md#the-requests-topic)); a stuck agent ⛔ and why. Under the agents, the issues ready for the crew's
+roles: with a worker in the crew, for every role a worker can take. Each issue shows its full title. A board too long
+for one message cuts the titles; still too long, it shows each agent's name and state only.
 
 It isn't pinned or updated after: send `/status` again for the latest. In your chat with the bot, `/status` sends
 each linked crew's board.

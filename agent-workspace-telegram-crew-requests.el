@@ -80,7 +80,7 @@
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
-(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-role-text "agent-workspace-core")
 (declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-issue "agent-workspace-core" (agent) t)
@@ -146,7 +146,7 @@ then KIND's mark and TEXT."
    kind
    (format "%s **%s** · %s"
            (or (cdr (assoc (agent-workspace-agent-colour agent) agent-workspace-telegram-crew-board--colours)) "⚪")
-           (agent-workspace-agent-name agent) (agent-workspace-agent-role agent))
+           (agent-workspace-agent-name agent) (agent-workspace-role-text agent))
    (agent-workspace-agent-issue agent) (agent-workspace-agent-issue-title agent) text))
 
 (defun agent-workspace-telegram-crew-request-body (kind who issue title text)

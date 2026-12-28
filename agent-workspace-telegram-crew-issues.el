@@ -101,7 +101,7 @@
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
-(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-role-text "agent-workspace-core")
 (declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-issue "agent-workspace-core" (agent) t)
@@ -258,8 +258,7 @@ proj-)."
 (defun agent-workspace-telegram-crew-issues--holder (project issue)
   "Who holds PROJECT's ISSUE, in words (HTML):
 the agent of its crew it's assigned to, else the one on it, its colour, name and
-role (\"🟣 ken (reviewer)\"; no role, its name alone); else its assignee; else
-nobody."
+role (\"🟣 ken (reviewer)\", \"🟢 bob (worker)\"); else its assignee; else nobody."
   (let* ((assignee (plist-get issue :assignee))
          (agent (or (and assignee (agent-workspace-agent assignee project))
                     (seq-find (lambda (agent) (equal (agent-workspace-agent-issue agent) (plist-get issue :id)))
@@ -267,10 +266,10 @@ nobody."
     (cond (agent (format "%s %s%s"
                          (or (cdr (assoc (agent-workspace-agent-colour agent) agent-workspace-telegram-crew-board--colours)) "⚪")
                          (agent-workspace-telegram-crew-board--escape (agent-workspace-agent-name agent))
-                         (if-let* ((role (agent-workspace-agent-role agent))
-                                   ((not (string-empty-p role))))
-                             (format " (%s)" (agent-workspace-telegram-crew-board--escape role))
-                           "")))
+                         (let ((role (agent-workspace-role-text agent)))
+                           (if (string-empty-p role)
+                               ""
+                             (format " (%s)" (agent-workspace-telegram-crew-board--escape role))))))
           (assignee (format "👤 %s" (agent-workspace-telegram-crew-board--escape assignee)))
           (t "nobody"))))
 

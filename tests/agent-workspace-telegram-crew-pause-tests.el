@@ -420,7 +420,7 @@ edit the message, what Pause now asked no longer asked."
 
 (ert-deftest agent-workspace-telegram-crew-pause/numbers-follow-the-crew ()
   "You at Emacs: an agent joining, given another role or leaving edits the
-numbers.  Without a role: no role.  One agent: 1 agent."
+numbers.  A worker with no issue: worker.  One agent: 1 agent."
   ;; More calls than the bot's rate lets through at once.
   (let ((agent-workspace-telegram-bot-rate 100))
     (agent-workspace-telegram-test-pause
@@ -432,7 +432,7 @@ numbers.  Without a role: no role.  One agent: 1 agent."
       (let ((eve (agent-workspace-telegram-test-crew-agent "eve")))
         (plist-put eve :role nil)
         (run-hook-with-args 'agent-workspace-change-functions eve 'role)
-        (agent-workspace-telegram-test-pause--shows "\n3 agents: 1 builder, 1 reviewer, 1 no role\n\n"
+        (agent-workspace-telegram-test-pause--shows "\n3 agents: 1 builder, 1 reviewer, 1 worker\n\n"
                                                     "⏸ Pause" "⏹ Pause now")
         (plist-put eve :role "q&a")
         (run-hook-with-args 'agent-workspace-change-functions eve 'role)

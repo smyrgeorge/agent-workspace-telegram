@@ -105,7 +105,7 @@
 (declare-function agent-workspace-telegram-groups--read "agent-workspace-telegram-groups")
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
-(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-role-text "agent-workspace-core")
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-hand-ask "agent-workspace-core")
 (declare-function agent-workspace-hand-keys "agent-workspace-core")
@@ -142,8 +142,8 @@ canvas has :canvas.")
     (remhash agent agent-workspace-telegram--hands)))
 
 (defun agent-workspace-telegram--agent-name (agent)
-  "AGENT as Telegram names it: \"ada (builder)\"."
-  (format "%s (%s)" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
+  "AGENT as Telegram names it: \"ada (builder)\", \"bob (worker)\"."
+  (format "%s (%s)" (agent-workspace-agent-name agent) (agent-workspace-role-text agent)))
 
 ;; WHERE AN AGENT'S MESSAGES GO
 (defun agent-workspace-telegram--crew-linked-p (agent)

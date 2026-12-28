@@ -180,6 +180,18 @@ gone; no longer waiting."
       (should-not (agent-workspace-telegram-crew-requests-waiting "/proj/"))
       (should-not (agent-workspace-telegram-bot-waiting)))))
 
+(ert-deftest agent-workspace-telegram-crew-requests/a-worker-s ()
+  "A worker's request: worker with no issue, its role with one."
+  (agent-workspace-telegram-test-crew
+    (let ((bob (agent-workspace-telegram-test-crew-worker "bob")))
+      (should (string-prefix-p "🟢 **bob** · worker\n\n"
+                               (agent-workspace-telegram-crew-request-text 'hand bob "asks")))
+      (should (equal (agent-workspace-telegram--agent-name bob) "bob (worker)"))
+      (agent-workspace-telegram-test-crew-takes bob "builder" "proj-1")
+      (should (string-prefix-p "🟢 **bob** · builder\n📋 proj-1\n\n"
+                               (agent-workspace-telegram-crew-request-text 'hand bob "asks")))
+      (should (equal (agent-workspace-telegram--agent-name bob) "bob (builder)")))))
+
 (ert-deftest agent-workspace-telegram-crew-requests/several-questions-without-a-thread ()
   "ada, no thread open, asks two questions: its request, then each question
 its own message there, its options as buttons, Submit under the last;

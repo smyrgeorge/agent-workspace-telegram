@@ -72,7 +72,7 @@
 (require 'agent-workspace-telegram-crew-listing)
 
 (declare-function agent-workspace-agents "agent-workspace-core")
-(declare-function agent-workspace-agent-role "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-role-text "agent-workspace-core")
 (declare-function agent-workspace-agents-by-role "agent-workspace-app")
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-crew-pause "agent-workspace-pause")
@@ -133,8 +133,8 @@ asked is no longer asked.  No topic yet: not kept, as it's made anew."
 
 (defun agent-workspace-telegram-crew-pause--numbers (project)
   "How many agents PROJECT's crew has in each role, as last seen.
-\((ROLE . COUNT)...), in its roles' order, ROLE nil for those without
-one; kept with its link."
+\((ROLE . COUNT)...), in its roles' order, the workers with no issue last,
+their ROLE \"worker\"; kept with its link."
   (plist-get (agent-workspace-telegram-crew-listing-kept 'agents project) :numbers))
 
 (defun agent-workspace-telegram-crew-pause--count (project)
@@ -142,7 +142,7 @@ one; kept with its link."
 See `agent-workspace-telegram-crew-pause--numbers'.  No topic yet: not
 kept, as it's made anew."
   (let* ((roles (mapcar (lambda (agent)
-                          (let ((role (agent-workspace-agent-role agent)))
+                          (let ((role (agent-workspace-role-text agent)))
                             (unless (equal role "") role)))
                         (agent-workspace-agents-by-role project)))
          (now (mapcar (lambda (role) (cons role (seq-count (lambda (each) (equal each role)) roles)))
@@ -182,7 +182,7 @@ nil: it asks nothing."
 
 (defun agent-workspace-telegram-crew-pause--numbers-text (numbers)
   "NUMBERS of agents in a line, for Telegram's HTML:
-\"3 agents: 2 builder, 1 no role\".  See
+\"3 agents: 2 builder, 1 worker\".  See
 `agent-workspace-telegram-crew-pause--numbers'."
   (let ((total (apply #'+ (mapcar #'cdr numbers))))
     (format "%d agent%s: %s" total (if (= total 1) "" "s")
