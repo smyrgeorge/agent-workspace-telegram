@@ -231,9 +231,17 @@ once each, unless REPLY is a function.")
 (defvar agent-workspace-telegram-test-bot--message-id 1000 "The last message's id.")
 (defvar agent-workspace-telegram-test-bot--date 1800000000 "The last message's date.")
 
+(defvar agent-workspace-telegram-test-bot--run 0
+  "How many times the stand-in was emptied: each test's calls have their own.")
+
 (defun agent-workspace-telegram-test-bot--respond (callback response)
-  "Give RESPONSE to CALLBACK later, as curl's answer would come."
-  (run-at-time 0 nil callback response))
+  "Give RESPONSE to CALLBACK later, as curl's answer would come.
+Not once the stand-in was emptied: a call of the test before, answered in the
+next one, would post and delete messages there."
+  (let ((run agent-workspace-telegram-test-bot--run))
+    (run-at-time 0 nil (lambda ()
+                         (when (= run agent-workspace-telegram-test-bot--run)
+                           (funcall callback response))))))
 
 (defun agent-workspace-telegram-test-bot--ok (result)
   (list :ok t :result result))
@@ -468,6 +476,7 @@ offset past the last one (set as each is handled, in the same turn)."
                        "the bot handling the updates fed"))
 
 (defun agent-workspace-telegram-test-bot--reset ()
+  (cl-incf agent-workspace-telegram-test-bot--run)
   (setq agent-workspace-telegram-test-bot-calls nil
         agent-workspace-telegram-test-bot-sent nil
         agent-workspace-telegram-test-bot-pinned nil
