@@ -73,6 +73,7 @@
 (declare-function agent-workspace-wake "agent-workspace-core")
 (declare-function agent-workspace-restart "agent-workspace-core")
 (declare-function agent-workspace-interrupt "agent-workspace-core")
+(declare-function agent-workspace-worker-p "agent-workspace-core")
 (declare-function agent-workspace-loop-set "agent-workspace-dispatch")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-telegram-crew-chat "agent-workspace-telegram-crew-threads")
@@ -173,7 +174,8 @@ said, nothing done."
                  (progn (agent-workspace-loop-set agent on)
                         (agent-workspace-telegram-crew-commands--did agent (if on "loop on" "loop off"))
                         (if on
-                            (format "%s loops now: once free, it takes the next ready issue of its role" name)
+                            (format "%s loops now: once free, it takes the next ready issue%s" name
+                                    (if (agent-workspace-worker-p agent) ", of any role" " of its role"))
                           (format "%s no longer loops" name)))
                (user-error (concat (if on "Not looping: " "Not changed: ") (error-message-string err))))))))
 

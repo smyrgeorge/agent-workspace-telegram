@@ -175,6 +175,14 @@ without labels: said, nothing changed."
     (agent-workspace-telegram-test-crew-commands--wait-said "ken" "\\`Not looping: ken.s role, reviewer, has no labels")
     (should-not (plist-get (agent-workspace-telegram-test-crew-agent "ken") :loop))))
 
+(ert-deftest agent-workspace-telegram-crew-commands/a-worker-s-loop ()
+  "Loop on for a worker: it takes issues of any role, said."
+  (agent-workspace-telegram-test-crew-commands
+    (plist-put (agent-workspace-telegram-test-crew-agent "ada") :worker t)
+    (agent-workspace-telegram-test-crew-commands--press "ada" "loop-on")
+    (agent-workspace-telegram-test-crew-commands--wait-said
+     "ada" "\\`ada loops now: once free, it takes the next ready issue, of any role\\.\\'")))
+
 (ert-deftest agent-workspace-telegram-crew-commands/reset-at-rest-at-once-working-asked ()
   "Reset on ada at the desk: started again at once, said; working: asked
 first, Reset: started again, its turn cut; Cancel: nothing."

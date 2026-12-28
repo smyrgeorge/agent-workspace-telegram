@@ -615,8 +615,8 @@ loaded: not polling, no pairing (its file gone), no message sent."
 
 ;; ====== A CREW ======
 ;; Agent workspace stood in for: a
-;; crew in /proj/, its agents plists (:name :role :colour :project :state
-;; :branch :loop :events...), changed in place by the test; what it's asked
+;; crew in /proj/, its agents plists (:name :role :worker :colour :project
+;; :state :branch :loop :events...), changed in place by the test; what it's asked
 ;; recorded. Waking an agent whose role is in
 ;; `agent-workspace-telegram-test-crew-full' refused, as at its max; looping one
 ;; with :no-labels, refused.
@@ -687,6 +687,21 @@ the others wait on, or none left, its hand lowered."
       (plist-put agent :state 'working)
       (run-hook-with-args 'agent-workspace-state-change-functions agent 'hand 'working))))
 
+(defun agent-workspace-telegram-test-crew-worker (name)
+  "A worker NAME, with no issue, added to the stand-in crew: the agent."
+  (let ((worker (list :name name :role nil :worker t :colour "green" :project "/proj/" :state 'desk
+                      :issue nil :issue-title nil)))
+    (setq agent-workspace-telegram-test-crew-agents (append agent-workspace-telegram-test-crew-agents (list worker)))
+    worker))
+
+(defun agent-workspace-telegram-test-crew-takes (worker role issue)
+  "WORKER in ROLE with ISSUE (both nil: its issue gone), the hooks told.
+As agent-workspace tells it: the issue, then the role."
+  (plist-put worker :issue issue)
+  (plist-put worker :role role)
+  (run-hook-with-args 'agent-workspace-change-functions worker 'issue)
+  (run-hook-with-args 'agent-workspace-change-functions worker 'role))
+
 (defmacro agent-workspace-telegram-test-crew (&rest body)
   "BODY on the stand-in Telegram, the bot paired, a crew in /proj/: ada
 \(builder, blue) and ken (reviewer, magenta), at their desks; its group
@@ -711,6 +726,12 @@ not linked yet (`agent-workspace-telegram-test-crew-link')."
                   (lambda (name &optional project) (and (equal project "/proj/") (agent-workspace-telegram-test-crew-agent name))))
                  ((symbol-function 'agent-workspace-agent-name) (lambda (agent) (plist-get agent :name)))
                  ((symbol-function 'agent-workspace-agent-role) (lambda (agent) (plist-get agent :role)))
+                 ((symbol-function 'agent-workspace-role-text) (lambda (agent) (or (plist-get agent :role) "worker")))
+                 ((symbol-function 'agent-workspace-worker-p) (lambda (agent) (plist-get agent :worker)))
+                 ((symbol-function 'agent-workspace-roles)
+                  (lambda (&optional _project)
+                    '(("lead" :leads t :labels ("lead")) ("builder" :labels ("build")) ("reviewer" :labels ("review"))
+                      ("profiler" :labels ("perf")) ("scribe"))))
                  ((symbol-function 'agent-workspace-agent-colour) (lambda (agent) (plist-get agent :colour)))
                  ((symbol-function 'agent-workspace-agent-project) (lambda (agent) (plist-get agent :project)))
                  ((symbol-function 'agent-workspace-agent-state) (lambda (agent) (plist-get agent :state)))
