@@ -57,9 +57,9 @@
 (declare-function agent-workspace-agent "agent-workspace-core")
 (declare-function agent-workspace-agent-issue "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-issue-title "agent-workspace-core" (agent) t)
-(declare-function agent-workspace-question "agent-workspace-questions")
-(declare-function agent-workspace-question-answer "agent-workspace-questions")
-(declare-function agent-workspace-questions "agent-workspace-questions")
+(declare-function agent-workspace-question "agent-workspace-coordinator-questions")
+(declare-function agent-workspace-question-answer "agent-workspace-coordinator-questions")
+(declare-function agent-workspace-questions "agent-workspace-coordinator-questions")
 
 (defvar agent-workspace-telegram-crew-coordinator--sent (make-hash-table :test #'equal)
   "The open questions sent: a question's :id → its entry.

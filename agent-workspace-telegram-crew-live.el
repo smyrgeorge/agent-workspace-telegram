@@ -81,7 +81,7 @@
 (declare-function agent-workspace-agent-state "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-buffer "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agents "agent-workspace-core")
-(declare-function agent-workspace-activity-where "agent-workspace-activity")
+(declare-function agent-workspace-activity-where "agent-workspace-minimap-activity")
 
 (defvar agent-workspace-telegram-crew-live--lives (make-hash-table :test #'eq)
   "Each turn's live message, by its session's buffer:

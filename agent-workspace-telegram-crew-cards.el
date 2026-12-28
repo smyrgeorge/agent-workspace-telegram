@@ -60,8 +60,8 @@
 (declare-function agent-workspace-agent-branch "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-loop "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-worker-p "agent-workspace-core")
-(declare-function agent-workspace-activity "agent-workspace-activity")
-(declare-function agent-workspace-activity-where "agent-workspace-activity")
+(declare-function agent-workspace-activity "agent-workspace-minimap-activity")
+(declare-function agent-workspace-activity-where "agent-workspace-minimap-activity")
 (declare-function agent-workspace-inbox-count "agent-workspace-inbox")
 (declare-function agent-workspace-session-modes "agent-workspace-inbox")
 
