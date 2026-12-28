@@ -73,7 +73,7 @@
 (declare-function agent-workspace-wake "agent-workspace-core")
 (declare-function agent-workspace-restart "agent-workspace-core")
 (declare-function agent-workspace-interrupt "agent-workspace-core")
-(declare-function agent-workspace-loop-set "agent-workspace-loops")
+(declare-function agent-workspace-loop-set "agent-workspace-dispatch")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-telegram-crew-chat "agent-workspace-telegram-crew-threads")
 (declare-function agent-workspace-telegram-crew-close "agent-workspace-telegram-crew-threads")

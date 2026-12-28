@@ -445,7 +445,7 @@ its crew's closing left, the same.  nil: kept."
 ;; named Issues in its group: two messages, never pinned, no notification.
 ;; In progress: each issue in progress, its id and title, the agent
 ;; holding it (its colour and name) and for how long.  Next up: the ready
-;; issues in the order the roles' loops take them (the highest priority
+;; issues in the order they're given out (the highest priority
 ;; first), each with the role its labels go to, the first 10, how many
 ;; more said; then how many were closed today, how many are blocked.
 ;; Edited as the crew's app fetches its issues, as the Agents topic's

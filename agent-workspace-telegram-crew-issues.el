@@ -59,7 +59,7 @@
 ;; else the agent on it: its colour, name and role; one not in the crew, its
 ;; name) and for how long (bd's started_at, asked of bd once for each issue as
 ;; it's first seen in progress).  NEXT UP: the ready issues (bd ready, epics
-;; aside) in the order the roles' loops take them, the highest priority first,
+;; aside) in the order they're given out, the highest priority first,
 ;; each with the role its labels go to; the first
 ;; `agent-workspace-telegram-crew-issues--most', how many more said.  One given
 ;; to an agent meanwhile isn't next any more.  Then a line: how many were closed

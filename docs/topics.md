@@ -409,8 +409,8 @@ group, its icon 📝: what's being done and what comes next, to see on your phon
 ```
 
 **In progress**: each issue in progress, its id and title, the agent holding it (its colour, name and role;
-someone not in the crew, their name) and for how long. **Next up**: the ready issues in the order the roles' loops take
-them, the highest priority first, each with the role its labels go to; the first 10, then how many more. Under them, how
+someone not in the crew, their name) and for how long. **Next up**: the ready issues in the order they're given out,
+the highest priority first, each with the role its labels go to; the first 10, then how many more. Under them, how
 many issues were closed today and how many are blocked. The ids are as the crew's issue list shows them, without the
 project's prefix.
 
