@@ -144,7 +144,7 @@ own, nothing deleted."
     (should (equal (agent-workspace-telegram-test-threads--made) '(("ada · builder" 7322096) ("ken · reviewer" 13338331))))
     (should (agent-workspace-telegram-crew-thread-open-p (agent-workspace-telegram-test-crew-agent "ada")))
     (should-not (plist-get (cdr (assoc "ada" (agent-workspace-telegram-group-topics "/proj/"))) :chat))
-    (should (equal (car (agent-workspace-telegram-test-threads--card-rows "ada")) '(("💤 Sleep" . "card:sleep:ada") ("🔁 Loop on" . "card:loop-on:ada"))))
+    (should (equal (car (agent-workspace-telegram-test-threads--card-rows "ada")) '(("💤 Sleep" . "card:sleep:ada"))))
     (should (string-match-p "\\`ada has a topic of its own: ada · builder"
                             (agent-workspace-telegram-test-threads--press "card:chat:ada" (plist-get (agent-workspace-telegram-test-threads--card "ada") :id))))
     (agent-workspace-telegram-test-threads--write "/close" (agent-workspace-telegram-test-crew-thread "ada"))
@@ -367,7 +367,7 @@ topic taken for one gone."
                             (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-threads--group))
                  1))
       (should-not (plist-get (cdr (assoc "ada" (agent-workspace-telegram-group-topics "/proj/"))) :chat))
-      (agent-workspace-telegram-test-threads--card-shows "eve" '(("💤 Sleep" . "card:sleep:eve") ("🔁 Loop on" . "card:loop-on:eve")))
+      (agent-workspace-telegram-test-threads--card-shows "eve" '(("💤 Sleep" . "card:sleep:eve")))
       (should (= (length (agent-workspace-telegram-test-threads--made)) 4))
       ;; Closing, then opening: ada first, the others still to come.
       (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
