@@ -233,13 +233,6 @@ its message."
                            :chat chat :thread thread :about (list :agent agent))
     (agent-workspace-telegram-crew-listing-update 'agents agent t)))
 
-;; Loaded into an Emacs that ran this file before
-;; agent-workspace-telegram-crew-listing.el took its calls over
-;; (scripts/config-reload.sh, which takes its hooks off): its timers stopped.
-(dolist (timer (append timer-list timer-idle-list))
-  (when (memq (timer--function timer) '(agent-workspace-telegram-crew-agents--tick agent-workspace-telegram-crew-agents--flush))
-    (cancel-timer timer)))
-
 ;; Loaded into an Emacs whose bot runs already (scripts/config-reload.sh): its
 ;; start gone by, each linked crew's messages brought up to date now, not as
 ;; each agent next changes.
