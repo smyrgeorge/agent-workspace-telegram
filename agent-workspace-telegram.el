@@ -281,8 +281,8 @@ here."
   :type '(choice (const :tag "Not kept" nil) function)
   :group 'agent-workspace-telegram)
 
-;; A turn you didn't start from Telegram (an issue's report, a loop's
-;; turn) answers you in short: its first paragraph (up to its first blank
+;; A turn you didn't start from Telegram (an issue the agent was given, a
+;; report) answers you in short: its first paragraph (up to its first blank
 ;; line), cut at a sentence's end when longer than this many characters, a
 ;; More button under it sending the rest, a reply to it.  One that short
 ;; goes as it is.  Emacs keeps the whole answer.  nil: each in full.

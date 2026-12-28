@@ -59,7 +59,7 @@
 ;; in Emacs; nothing sent.  #name in General keeps the room's rules: a prompt.
 ;;
 ;; AN AGENT TO YOU: while you're away, each turn of a linked crew's agent,
-;; whoever started it (you, a loop, an issue handed on, another agent), answers
+;; whoever started it (you, an issue it was given, another agent), answers
 ;; you in its topic: what it said after its last tool call, in short
 ;; (`agent-workspace-telegram-crew-forward-brief'): its first paragraph, cut at
 ;; a sentence's end if long, a More button under it sending the rest as a reply

@@ -60,7 +60,7 @@ loop off
 💬 Fixed the parser test: the lexer dropped its last token.
 ```
 
-It's the answer of the agent's last turn you didn't start from Telegram (an issue's report, a loop's turn), even one
+It's the answer of the agent's last turn you didn't start from Telegram (an issue it was given, a report), even one
 that ended while you were at Emacs: you see it once you're away. A turn you started from Telegram answers you where
 you wrote, and leaves the message as it was. When the
 agent's topic opens, the answer comes there in full, so nothing is lost, and the message no longer shows it. Emacs
