@@ -174,7 +174,7 @@ without one, the bot asks you to.
 | `/status` | In General, the [crew's board](#the-crews-board). In an agent's topic, [its card](#an-agents-card), with its buttons |
 | `/sleep` | Put the agent to sleep. While it works, waits on its background work or asks you, the bot asks first |
 | `/wake` (or `/wakeup`) | Wake it, with a fresh session. With its role at its max, the bot says so and does nothing |
-| `/loop on`, `/loop off` | Turn its loop on or off. `/loop` alone says whether it's on, with a button to turn it |
+| `/loop on`, `/loop off` | Turn a [worker](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#workers)'s loop on or off. `/loop` alone says whether it's on, with a button to turn it. An agent with a role of its own has none: it gets only what you give it, and the bot says so |
 | `/reset` | Start it fresh, its conversation gone. Its worktree, branch and issue stay. While it works, asked first |
 | `/stop` | Stop its turn: its context is kept |
 | `/show ID` | Anywhere in the group: issue `ID` in full, a reply to it (see [the Issues topic](topics.md#the-issues-topic)) |
@@ -288,7 +288,7 @@ Ready (1)
 ```
 
 Each agent, in its colour: its state and for how long (working, waiting on its background work, napping, done, at the
-desk, asleep, gone home), its issue, the file and line it's in, its changed files, its loop on or off. A
+desk, asleep, gone home), its issue, the file and line it's in, its changed files, and a worker's loop on or off. A
 [worker](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#workers) with no issue says `worker`
 where its role goes. A raised hand shows ✋, what it asks and a link to its topic (to its request, when it's in
 [Requests](topics.md#the-requests-topic)); a stuck agent ⛔ and why. Under the agents, the issues ready for the crew's
@@ -320,14 +320,14 @@ updated 14:32
 [🔐 Mode]
 ```
 
-It shows the agent's state and for how long, what it asks when its hand is raised, or what it waits on. Then come
-its issue with its full title, its branch, the file and line it's in, the files it changed, its loop, the mode its
+It shows the agent's state and for how long, what it asks when its hand is raised, or what it waits on. Then come its
+issue with its full title, its branch, the file and line it's in, the files it changed, a worker's loop, the mode its
 session is in, and the events waiting for it.
 
 | Button | What |
 |---|---|
 | **Sleep** / **Wake** | Put it to sleep, or wake it (whichever applies) |
-| **Loop on** / **Loop off** | Turn its loop on or off |
+| **Loop on** / **Loop off** | Turn its loop on or off. On a worker's card only |
 | **Reset** | Start it fresh |
 | **Stop** | Stop its turn (only while it works) |
 | **Mode** | Change [its mode](#an-agents-mode) |

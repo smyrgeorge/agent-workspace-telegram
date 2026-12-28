@@ -74,6 +74,7 @@
 (declare-function agent-workspace-restart "agent-workspace-core")
 (declare-function agent-workspace-interrupt "agent-workspace-core")
 (declare-function agent-workspace-worker-p "agent-workspace-core")
+(declare-function agent-workspace-role-text "agent-workspace-core")
 (declare-function agent-workspace-loop-set "agent-workspace-dispatch")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-telegram-crew-chat "agent-workspace-telegram-crew-threads")
@@ -174,8 +175,7 @@ said, nothing done."
                  (progn (agent-workspace-loop-set agent on)
                         (agent-workspace-telegram-crew-commands--did agent (if on "loop on" "loop off"))
                         (if on
-                            (format "%s loops now: once free, it takes the next ready issue%s" name
-                                    (if (agent-workspace-worker-p agent) ", of any role" " of its role"))
+                            (format "%s loops now: once free, it takes the next ready issue, of any role" name)
                           (format "%s no longer loops" name)))
                (user-error (concat (if on "Not looping: " "Not changed: ") (error-message-string err))))))))
 
@@ -184,17 +184,23 @@ said, nothing done."
   (agent-workspace-telegram-crew-commands--say "%s" (agent-workspace-telegram-crew-commands--loop-now agent on)))
 
 (defun agent-workspace-telegram-crew-loop-ask (agent)
-  "Whether AGENT's loop is on, said with its button: Loop off, or Loop on."
+  "Whether AGENT's loop is on, said with its button: Loop off, or Loop on.
+No worker: that it has none, with no button."
   (let* ((name (agent-workspace-agent-name agent))
          (on (agent-workspace-agent-loop agent))
          handle)
-    (setq handle
-          (agent-workspace-telegram-bot-send (format "%s's loop is %s." name (if on "on" "off"))
-                                 :chat agent-workspace-telegram-bot--reply-chat
-                                 :buttons (list (list (if on '("⏸ Loop off" . off) '("🔁 Loop on" . on))))
-                                 :callback (lambda (value _about)
-                                             (agent-workspace-telegram-bot-settled
-                                              handle (agent-workspace-telegram-crew-commands--loop-now agent (eq value 'on))))))))
+    (if (not (agent-workspace-worker-p agent))
+        (agent-workspace-telegram-crew-commands--say
+         "%s has a role of its own, %s: it gets only what you give it, and has no loop" name
+         (agent-workspace-role-text agent))
+      (setq handle
+            (agent-workspace-telegram-bot-send
+             (format "%s's loop is %s." name (if on "on" "off"))
+             :chat agent-workspace-telegram-bot--reply-chat
+             :buttons (list (list (if on '("⏸ Loop off" . off) '("🔁 Loop on" . on))))
+             :callback (lambda (value _about)
+                         (agent-workspace-telegram-bot-settled
+                          handle (agent-workspace-telegram-crew-commands--loop-now agent (eq value 'on)))))))))
 
 (defun agent-workspace-telegram-crew-commands--reset-now (agent)
   "AGENT started again, fresh (its turn cut, if it works): what's said."

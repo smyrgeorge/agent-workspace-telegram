@@ -619,7 +619,7 @@ loaded: not polling, no pairing (its file gone), no message sent."
 ;; :state :branch :loop :events...), changed in place by the test; what it's asked
 ;; recorded. Waking an agent whose role is in
 ;; `agent-workspace-telegram-test-crew-full' refused, as at its max; looping one
-;; with :no-labels, refused.
+;; that isn't a :worker, refused.
 
 (defvar agent-workspace-telegram-test-crew-agents nil "The stand-in crew's agents, in order.")
 
@@ -754,8 +754,8 @@ not linked yet (`agent-workspace-telegram-test-crew-link')."
                     (plist-put agent :state 'waking)))
                  ((symbol-function 'agent-workspace-loop-set)
                   (lambda (agent on &optional _why)
-                    (when (and on (plist-get agent :no-labels))
-                      (user-error "%s's role, %s, has no labels: no issue is its to take"
+                    (when (and on (not (plist-get agent :worker)))
+                      (user-error "%s has a role of its own, %s, so it gets only what you give it"
                                   (plist-get agent :name) (plist-get agent :role)))
                     (push (list 'loop (plist-get agent :name) (and on t)) agent-workspace-telegram-test-crew-done)
                     (plist-put agent :loop (and on t))))

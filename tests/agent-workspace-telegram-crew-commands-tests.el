@@ -160,28 +160,20 @@ nothing done; Cancel: not; Sleep: asleep, its turn cut, said under it."
     (should-not (agent-workspace-telegram-test-crew-commands--room "ada"))))
 
 (ert-deftest agent-workspace-telegram-crew-commands/loop-on-off ()
-  "Loop on: it loops, said, the room told; Loop off: no longer; a role
-without labels: said, nothing changed."
+  "Loop on, for a worker: it loops, said, the room told; Loop off: no
+longer; an agent with a role of its own: said, nothing changed."
   (agent-workspace-telegram-test-crew-commands
+    (plist-put (agent-workspace-telegram-test-crew-agent "ada") :worker t)
     (agent-workspace-telegram-test-crew-commands--press "ada" "loop-on")
-    (agent-workspace-telegram-test-crew-commands--wait-said "ada" "\\`ada loops now: once free, it takes the next ready issue of its role\\.\\'")
+    (agent-workspace-telegram-test-crew-commands--wait-said "ada" "\\`ada loops now: once free, it takes the next ready issue, of any role\\.\\'")
     (should (plist-get (agent-workspace-telegram-test-crew-agent "ada") :loop))
     (should (equal (agent-workspace-telegram-test-crew-commands--room "ada") '("loop on  (from Telegram)")))
     (agent-workspace-telegram-test-crew-commands--press "ada" "loop-off")
     (agent-workspace-telegram-test-crew-commands--wait-said "ada" "\\`ada no longer loops\\.\\'")
     (should-not (plist-get (agent-workspace-telegram-test-crew-agent "ada") :loop))
-    (plist-put (agent-workspace-telegram-test-crew-agent "ken") :no-labels t)
     (agent-workspace-telegram-test-crew-commands--press "ken" "loop-on")
-    (agent-workspace-telegram-test-crew-commands--wait-said "ken" "\\`Not looping: ken.s role, reviewer, has no labels")
+    (agent-workspace-telegram-test-crew-commands--wait-said "ken" "\\`Not looping: ken has a role of its own, reviewer, so it gets only what you give it")
     (should-not (plist-get (agent-workspace-telegram-test-crew-agent "ken") :loop))))
-
-(ert-deftest agent-workspace-telegram-crew-commands/a-worker-s-loop ()
-  "Loop on for a worker: it takes issues of any role, said."
-  (agent-workspace-telegram-test-crew-commands
-    (plist-put (agent-workspace-telegram-test-crew-agent "ada") :worker t)
-    (agent-workspace-telegram-test-crew-commands--press "ada" "loop-on")
-    (agent-workspace-telegram-test-crew-commands--wait-said
-     "ada" "\\`ada loops now: once free, it takes the next ready issue, of any role\\.\\'")))
 
 (ert-deftest agent-workspace-telegram-crew-commands/reset-at-rest-at-once-working-asked ()
   "Reset on ada at the desk: started again at once, said; working: asked
@@ -247,6 +239,7 @@ an agent gone, or its crew closed: said."
   "In ada's topic: /sleep, /wake, /wakeup, /loop on, /loop off, /reset,
 /stop act on ada, as its buttons do."
   (agent-workspace-telegram-test-crew-commands
+    (plist-put (agent-workspace-telegram-test-crew-agent "ada") :worker t)
     (let ((thread (agent-workspace-telegram-test-crew-thread "ada")))
       (agent-workspace-telegram-test-crew-commands--write "/sleep@stand_in_emacs_bot" :thread thread)
       (agent-workspace-telegram-test-crew-commands--wait-said "ada" "\\`ada is asleep now\\.\\'")
@@ -272,12 +265,17 @@ an agent gone, or its crew closed: said."
 
 (ert-deftest agent-workspace-telegram-crew-commands/loop-alone-says-with-its-button ()
   "/loop alone in ada's topic: whether it's on, with the button turning it
-the other way; pressed, turned, said under it."
+the other way; pressed, turned, said under it.  Of an agent with a role of
+its own: that it has none, no button."
   (agent-workspace-telegram-test-crew-commands
+    (agent-workspace-telegram-test-crew-commands--write "/loop" :thread (agent-workspace-telegram-test-crew-thread "ken"))
+    (agent-workspace-telegram-test-crew-commands--wait-said
+     "ken" "\\`ken has a role of its own, reviewer: it gets only what you give it, and has no loop\\.\\'")
+    (plist-put (agent-workspace-telegram-test-crew-agent "ada") :worker t)
     (agent-workspace-telegram-test-crew-commands--write "/loop" :thread (agent-workspace-telegram-test-crew-thread "ada"))
     (agent-workspace-telegram-test-crew-commands--wait-said "ada" "\\`ada's loop is off\\.\\'")
     (agent-workspace-telegram-test-crew-commands--answer "ada" "\\`ada's loop is off" "🔁 Loop on")
-    (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-commands--settled "ada loops now: once free, it takes the next ready issue of its role"))
+    (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-commands--settled "ada loops now: once free, it takes the next ready issue, of any role"))
                          "turned on")
     (should (plist-get (agent-workspace-telegram-test-crew-agent "ada") :loop))
     (agent-workspace-telegram-test-crew-commands--write "/loop" :thread (agent-workspace-telegram-test-crew-thread "ada"))
@@ -308,6 +306,7 @@ its buttons with it (they work); nothing pinned. In General, the board."
   "In General: /sleep ken acts on ken; /reset #ada on ada; without a name,
 said where; an agent not in the crew, said; /status ken, its card."
   (agent-workspace-telegram-test-crew-commands
+    (plist-put (agent-workspace-telegram-test-crew-agent "ada") :worker t)
     (agent-workspace-telegram-test-crew-commands--write "/sleep ken")
     (agent-workspace-telegram-test-crew-commands--wait-said nil "\\`ken is asleep now\\.\\'")
     (should (agent-workspace-telegram-test-crew-commands--done 'sleep "ken"))

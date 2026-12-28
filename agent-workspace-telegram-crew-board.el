@@ -188,6 +188,12 @@ Its message's in the Agents topic too
           (agent-workspace-telegram-crew-board--escape (agent-workspace-agent-name agent))
           (agent-workspace-telegram-crew-board--escape (agent-workspace-role-text agent))))
 
+(defun agent-workspace-telegram-crew-board-loop (agent)
+  "Whether AGENT's loop is on, as its lines say it, or nil: it has none.
+Only a worker is given issues by itself; another agent gets what you give it."
+  (and (agent-workspace-worker-p agent)
+       (if (agent-workspace-agent-loop agent) "🔁 loop on" "loop off")))
+
 (defun agent-workspace-telegram-crew-board--agent (agent chat &optional level)
   "AGENT on its crew's board in CHAT (its group): its lines.
 LEVEL (the board's, `agent-workspace-telegram-crew-board-text'): nil, its
@@ -212,8 +218,10 @@ issue's full title; `cut', its title cut; `brief', its name and state only."
                                 "")))
                  (and where (not brief) (agent-workspace-telegram-crew-board--place where))
                  (and (not brief)
-                      (concat (if (> changed 0) (format "📝 %d file%s changed · " changed (if (= changed 1) "" "s")) "")
-                              (if (agent-workspace-agent-loop agent) "🔁 loop on" "loop off")))))
+                      (let ((parts (delq nil (list (and (> changed 0)
+                                                        (format "📝 %d file%s changed" changed (if (= changed 1) "" "s")))
+                                                   (agent-workspace-telegram-crew-board-loop agent)))))
+                        (and parts (string-join parts " · "))))))
      "\n")))
 
 (defun agent-workspace-telegram-crew-board--roles (project agents)

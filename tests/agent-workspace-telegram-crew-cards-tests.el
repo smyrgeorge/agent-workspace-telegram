@@ -59,7 +59,8 @@ told, then the change."
 (ert-deftest agent-workspace-telegram-crew-cards/status-a-new-message-never-pinned-nor-edited ()
   "Linked: no card posted, nothing pinned; the agent changing edits
 nothing. /status in its topic: its card as it is now, a new message
-there with its buttons for it, each /status another."
+there with its buttons for it, each /status another.  A worker's says its
+loop, with its button; another agent has none."
   (agent-workspace-telegram-test-crew-cards
     (agent-workspace-telegram-test-crew-cards--set "ada" :state 'working :since (float-time))
     (run-hook-with-args 'agent-workspace-room-post-functions "/proj/" '(:kind event :agent "ci" :to "ada" :text "build failed"))
@@ -70,16 +71,16 @@ there with its buttons for it, each /status another."
     (should-not (agent-workspace-telegram-test-bot-calls-of "editMessageText"))
     (let ((ken (agent-workspace-telegram-test-crew-cards--status "ken")))
       (should (equal (plist-get ken :parse_mode) "HTML"))
-      (should (string-match-p "\\`🪑 at the desk · just now\nloop off\n\n<i>updated [0-9][0-9]:[0-9][0-9]</i>\\'"
+      (should (string-match-p "\\`🪑 at the desk · just now\n\n<i>updated [0-9][0-9]:[0-9][0-9]</i>\\'"
                               (plist-get ken :text)))
       (should (equal (agent-workspace-telegram-test-crew-cards--buttons ken)
-                     '((("💤 Sleep" . "card:sleep:ken") ("🔁 Loop on" . "card:loop-on:ken"))
+                     '((("💤 Sleep" . "card:sleep:ken"))
                        (("↺ Reset" . "card:reset:ken"))))))
     (agent-workspace-telegram-test-crew-cards--set "ada" :state 'working :since (- (float-time) 750)
                            :issue "proj-7" :issue-title "Fix the lexer's last token & its <tests> at the end of the file, in every mode"
                            :branch "feat/proj-7-lexer" :where '("src/lexer.rs" . 120)
                            :activity '(:changed ("src/lexer.rs" "tests/lexer_test.rs" "README.md" "docs/a.md" "docs/b.md"))
-                           :loop t :events 2)
+                           :worker t :loop t :events 2)
     (let ((ada (agent-workspace-telegram-test-crew-cards--status "ada")))
       (should (string-prefix-p
                (concat "⚙️ working · 12m\n"

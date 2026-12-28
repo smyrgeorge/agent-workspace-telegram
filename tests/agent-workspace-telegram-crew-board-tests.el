@@ -84,7 +84,7 @@ each /status another."
     (agent-workspace-telegram-test-crew-board--set "ada" :state 'working :since (- (float-time) 750)
                            :issue "proj-7" :issue-title "Fix the lexer's last token at the end of the file, and its tests"
                            :where '("src/lexer.rs" . 120) :activity '(:changed ("src/lexer.rs" "tests/lexer.rs"))
-                           :loop t)
+                           :worker t :loop t)
     (agent-workspace-telegram-test-settle 0.2)
     (should-not (agent-workspace-telegram-test-bot-calls-of "editMessageText"))
     (let ((post (agent-workspace-telegram-test-crew-board--status)))
@@ -96,7 +96,10 @@ each /status another."
                        "📝 2 files changed · 🔁 loop on\n\n"
                        "🟣 <b>ken</b> · reviewer\n🪑 at the desk · ")
                (plist-get post :text)))
-      (should (string-search "loop off" (plist-get post :text))))
+      ;; ken has a role of his own, so no loop; a worker's may be off.
+      (should-not (string-search "loop off" (plist-get post :text))))
+    (agent-workspace-telegram-test-crew-board--set "ada" :loop nil)
+    (should (string-search "📝 2 files changed · loop off\n\n" (plist-get (agent-workspace-telegram-test-crew-board--status) :text)))
     (should-not (agent-workspace-telegram-test-bot-calls-of "pinChatMessage"))))
 
 (ert-deftest agent-workspace-telegram-crew-board/hand-stuck-ready ()
