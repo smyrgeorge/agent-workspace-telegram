@@ -766,6 +766,7 @@ LABEL: in bold, on its own line above it."
                    (pcase kind
                      ((or 'code 'table) (concat "<pre>" part "</pre>"))
                      ('heading (concat "<b>" part "</b>"))
+                     ('literal part)
                      (_ (replace-regexp-in-string
                          "\\*\\*\\([^*\n]+\\)\\*\\*" "<b>\\1</b>"
                          (replace-regexp-in-string "`\\([^`\n]+\\)`" "<code>\\1</code>" part t)
@@ -782,7 +783,7 @@ LABEL: in bold, on its own line above it."
 ;; each piece of it as the whole would: a table's columns the same in each.
 
 (defun agent-workspace-telegram-bot--mark (kind text)
-  "TEXT marked as a block of KIND (code, table, heading or text):
+  "TEXT marked as a block of KIND (code, table, heading, literal or text):
 one of its own, its marks not those of the block beside it."
   (propertize text 'agent-workspace-telegram-bot-block (list kind)))
 
@@ -988,6 +989,12 @@ cut in two."
   "TEXT shown as it is, as preformatted text, none of it taken as Markdown.
 Its own ``` too, as a code block's can't be."
   (agent-workspace-telegram-bot--mark 'code text))
+
+(defun agent-workspace-telegram-bot-literal (text &optional bold)
+  "TEXT shown as it is within a line, none of it taken as Markdown.
+As `agent-workspace-telegram-bot-verbatim', but not preformatted: \"**x**\"
+shows its asterisks.  BOLD: all of it in bold."
+  (agent-workspace-telegram-bot--mark (if bold 'heading 'literal) text))
 
 ;; Buttons that fit a phone. Telegram gives each button of a row an equal share
 ;; of its width and cuts its label to one line, with "…".

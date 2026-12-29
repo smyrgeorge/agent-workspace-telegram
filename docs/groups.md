@@ -77,12 +77,17 @@ answer in Emacs.
 | `agent-workspace-telegram-crew-forward-brief` | `t` | Answer in short the turns you didn't start from Telegram. `nil`: every answer in full |
 | `agent-workspace-telegram-crew-forward-brief-max` | `600` | Characters of a first paragraph beyond which it's cut at a sentence's end |
 
+A permission shows what it's for (a command, a path, a URL) in a monospace block, exactly as Emacs has it: nothing in it
+is read as Markdown, wherever the request appears, sent again and answered too. A question is prose, so its Markdown
+shows as an [agent's answers](the-bot.md#how-an-agents-markdown-shows) do.
+
 A raised hand's buttons go as many in a row as a phone shows them uncut: three when each is 7 characters at most, two
 when 14, else one. An option too long for a button of its own (Claude Code's "don't ask again" ones, with the command
-or folder in it) is cut there, and comes whole in the message, above the buttons:
+or folder in it) is cut there, and comes whole in the message, above the buttons, a permission's exactly as it is:
 
 ```text
-ada (builder) wants to run git log
+ada (builder) wants to run
+git log
 
 • Yes, and don't ask again for…: Yes, and don't ask again for git log commands (!)
 

@@ -63,6 +63,11 @@
 ;; its own message under its hand's, its options as buttons, your picks kept
 ;; until you Submit them all (agent-workspace-telegram-crew-questions.el).
 ;;
+;; A PERMISSION'S COMMAND (path, URL), and its options, are shown exactly as Emacs
+;; has them, none of it read as Markdown: the command as preformatted text, in
+;; each place its message goes, answered too.  A question is prose: its Markdown
+;; shows.
+;;
 ;; TOO LONG FOR ONE MESSAGE (a command of thousands of characters): still one
 ;; message, its buttons under it: what the step does in the agent's own words, if
 ;; it says, the start of the command and how much is left out.  All of it is a
@@ -235,11 +240,12 @@ value its whole label; nil for none."
     (let ((shorts (agent-workspace-telegram-bot-short-labels labels)))
       (seq-split (cl-mapcar #'cons shorts labels) (agent-workspace-telegram-bot-per-row shorts)))))
 
-(defun agent-workspace-telegram--hand-options-text (labels &optional max)
+(defun agent-workspace-telegram--hand-options-text (labels &optional max literal)
   "A raised hand's options LABELS too long for a button, whole.
 As its message lists them above its buttons: \"• **BUTTON**: OPTION\"
 each, a paragraph; \"\" for none.  MAX: each in that many units at most,
-what's left out said."
+what's left out said.  LITERAL (a permission's): none of an option read as
+Markdown."
   (let ((cut (seq-remove (lambda (option) (equal (car option) (cdr option)))
                          (cl-mapcar #'cons (agent-workspace-telegram-bot-short-labels labels) labels))))
     (if cut
@@ -247,7 +253,13 @@ what's left out said."
                                    (pcase-let ((`(,start . ,left) (if max
                                                                       (agent-workspace-telegram-bot-cut (cdr option) max)
                                                                     (list (cdr option)))))
-                                     (format "• **%s**: %s%s" (car option) start (if left (format "… (%s)" left) ""))))
+                                     (concat "• "
+                                             (if literal
+                                                 (agent-workspace-telegram-bot-literal (car option) t)
+                                               (format "**%s**" (car option)))
+                                             ": "
+                                             (if literal (agent-workspace-telegram-bot-literal start) start)
+                                             (if left (format "… (%s)" left) ""))))
                                  cut "\n"))
       "")))
 
@@ -260,6 +272,37 @@ reply to it)."
         (topic (if labels "\n\nOr write your own answer here." "\n\nWrite your answer here."))
         (labels "\n\nOr reply to this with your own answer.")
         (t "\n\nReply to this with your answer.")))
+
+;; A PERMISSION, AS IT IS
+(defun agent-workspace-telegram--hand-permission-p (agent &optional key)
+  "Non-nil if AGENT's hand is raised for a permission.
+KEY: what its hand KEY names is one."
+  (eq (plist-get (agent-workspace-hand-ask agent key) :kind) 'permission))
+
+(defun agent-workspace-telegram--hand-split (title asked)
+  "ASKED, a raised hand's words, split around its TITLE: (LEAD TITLE REST).
+\"wants to run ls, being given x-1\" is (\"wants to run \" \"ls\" \", being
+given x-1\").  Nil if TITLE is nil, blank or not in it."
+  (when-let* ((title)
+              ((not (string-blank-p title)))
+              (verb (if (string-match "\\`\\(?:wants to [^ \n]+\\|asks:\\) " asked) (match-end 0) 0))
+              ;; After its verb: "run" is in "wants to run run" twice.
+              (at (string-search title asked verb)))
+    (list (substring asked 0 at) title (substring asked (+ at (length title))))))
+
+(defun agent-workspace-telegram--hand-shown (agent key asked)
+  "ASKED, what AGENT's hand KEY asks, as its message shows it.
+A permission's command (path, URL) on lines of its own, as preformatted text,
+exactly as it is; all of ASKED so if it isn't found there.  A question's words,
+and a permission without a title, as they are: Markdown."
+  (let ((title (plist-get (agent-workspace-hand-ask agent key) :title)))
+    (if (or (not (agent-workspace-telegram--hand-permission-p agent key))
+            (not title)
+            (string-blank-p title))
+        asked
+      (pcase-let ((`(,lead ,command ,rest) (or (agent-workspace-telegram--hand-split title asked) (list "" asked ""))))
+        (concat (string-trim-right lead) "\n" (agent-workspace-telegram-bot-verbatim command)
+                (if (string-blank-p rest) "" (concat "\n" (string-trim rest "[ ,:\n]+"))))))))
 
 ;; TOO LONG FOR ONE MESSAGE
 (defconst agent-workspace-telegram--hand-max 3600
@@ -280,17 +323,16 @@ the command and how much is left out; :listed its options too long for a button;
 :note where the whole is; :file and :whole its file's name and content."
   (let* ((ask (agent-workspace-hand-ask agent key))
          (title (plist-get ask :title))
-         ;; Its end, but for what the state's text adds ("being given...").
-         (at (cond ((not title) nil)
-                   ((string-suffix-p title asked) (- (length asked) (length title)))
-                   ((string-search (concat " " title) asked) (1+ (string-search (concat " " title) asked)))))
-         (whole (if at title asked))
-         (lead (if at (string-trim (substring asked 0 at)) ""))
+         ;; Without what the state's text adds ("being given...").
+         (split (agent-workspace-telegram--hand-split title asked))
+         (whole (if split title asked))
+         (lead (string-trim (or (car split) "")))
+         (literal (agent-workspace-telegram--hand-permission-p agent key))
          (words (agent-workspace-hand-description agent key))
-         (command (and at (equal (plist-get ask :tool-kind) "execute")))
+         (command (and split (equal (plist-get ask :tool-kind) "execute")))
          (listed (agent-workspace-telegram--hand-options-text
-                  labels (min 300 (/ 1000 (max 1 (length labels))))))
-         (all-listed (agent-workspace-telegram--hand-options-text labels))
+                  labels (min 300 (/ 1000 (max 1 (length labels)))) literal))
+         (all-listed (agent-workspace-telegram--hand-options-text labels nil literal))
          (note (format "\n\nThe whole %s is in the file below." (if command "command" "request")))
          (head (concat lead (if (or (string-empty-p lead) (string-suffix-p ":" lead)) "" ":")
                        (if words
@@ -352,13 +394,16 @@ In its topic, else the Requests topic."
          (asked (agent-workspace-hand-text agent key))
          ;; As many a row as a phone shows uncut; those cut whole above.
          (buttons (agent-workspace-telegram--hand-buttons labels))
-         (listed (agent-workspace-telegram--hand-options-text labels))
+         (literal (agent-workspace-telegram--hand-permission-p agent key))
+         (listed (agent-workspace-telegram--hand-options-text labels nil literal))
+         (shown (agent-workspace-telegram--hand-shown agent key asked))
          ;; Its key: a reply to it answers this hand alone.
          (about (list :agent agent :hand key))
          (still (lambda () (and (agent-workspace-hand-ask agent key) t)))
          (short (format "%s asks something Telegram didn't take: answer in Emacs."
                         (agent-workspace-telegram--agent-name agent)))
          (sent (list :key key
+                     :literal literal
                      :canvas (and (plist-get (agent-workspace-hand-ask agent key) :canvas) t)))
          ;; This hand's own: a press on it once closed isn't the next one's.
          (callback (lambda (label _about) (agent-workspace-telegram--hand-press agent sent label))))
@@ -378,12 +423,12 @@ In its topic, else the Requests topic."
                         (if request
                             (agent-workspace-telegram-crew-request-text 'hand agent asked)
                           (concat (agent-workspace-telegram--agent-name agent) " " asked))))
-                (long (unless (agent-workspace-telegram-bot-fits-p (concat (funcall body asked) listed hint) label)
+                (long (unless (agent-workspace-telegram-bot-fits-p (concat (funcall body shown) listed hint) label)
                         (agent-workspace-telegram--hand-long
                          agent key asked labels
                          (- agent-workspace-telegram--hand-max
                             (agent-workspace-telegram-bot-units (concat (funcall body "") hint label "\n"))))))
-                (asked (if long (plist-get long :text) asked))
+                (asked (if long (plist-get long :text) shown))
                 (hint (concat (plist-get long :note) (if long (plist-get long :listed) listed) hint)))
            (plist-put entry :request request)
            (plist-put entry :handle
@@ -492,7 +537,9 @@ message, else now."
     (agent-workspace-telegram--question-settle question how what))
   (when-let* ((handle (plist-get entry :handle))
               ;; Its message has room for this much more.
-              (what (if (and what (plist-get entry :body)) (agent-workspace-telegram--shorten what 200) (or what ""))))
+              (what (if (and what (plist-get entry :body)) (agent-workspace-telegram--shorten what 200) (or what "")))
+              ;; A permission's option can have the command in it.
+              (what (if (plist-get entry :literal) (agent-workspace-telegram-bot-literal what) what)))
     (unless (plist-get entry :request)
       (mapc #'agent-workspace-telegram-bot-delete (plist-get entry :attached))
       ;; What it says of how to answer it, and of the file, no longer so.

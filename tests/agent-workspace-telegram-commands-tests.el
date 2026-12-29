@@ -119,6 +119,14 @@ one's gone); each crew open, its group, its agents; your presence."
         (plist-put bob :role "builder")
         (should (string-search "• bob (builder): at the desk" (agent-workspace-telegram-status-text nil)))))))
 
+(ert-deftest agent-workspace-telegram-commands/status-a-permission-as-it-is ()
+  "A permission waiting in a crew with no group: its command as it is."
+  (agent-workspace-telegram-test-crew
+    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run ls **/*.el `x` **y**"
+                                              :kind 'permission :title "ls **/*.el `x` **y**")
+    (should (string-search "• ada (builder): wants to run\n<pre>ls **/*.el `x` **y**</pre>\n• ken"
+                           (agent-workspace-telegram-bot-html (agent-workspace-telegram-status-text nil))))))
+
 (ert-deftest agent-workspace-telegram-commands/status-no-crew ()
   (agent-workspace-telegram-test-commands
     (cl-letf (((symbol-function 'agent-workspace-crews) #'ignore))

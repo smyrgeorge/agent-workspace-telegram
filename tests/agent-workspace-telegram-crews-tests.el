@@ -501,9 +501,117 @@ agent's added."
     (let ((command (make-string 3900 ?x)))
       (agent-workspace-telegram-test-crews--raise-long command :description "Print it")
       (should (equal (plist-get (agent-workspace-telegram-test-crews--hand "ada") :text)
-                     (concat "ada (builder) wants to run " command)))
+                     (concat "ada (builder) wants to run\n<pre>" command "</pre>")))
       (agent-workspace-telegram-test-settle 0.1)
       (should-not (agent-workspace-telegram-test-bot-calls-of "sendDocument")))))
+
+(defconst agent-workspace-telegram-test-crews--marked
+  '("grep `date` <in >out && echo `id`"
+    "ls **/*.el **/*.md && echo **x**"
+    "cat <<'E'\n```sh\nmake all\n```\nE"
+    "# a comment\n## another ##\nmake"
+    "cat <<'E'\n| a | b |\n|---|--:|\n| `1` | **2** |\nE"
+    "run run, being given run")
+  "Commands with each kind of Markdown the bot formats, and their own words.")
+
+(defun agent-workspace-telegram-test-crews--shows-p (params command)
+  "Non-nil if the message of PARAMS shows COMMAND as it is, preformatted."
+  (string-search (concat "wants to run\n<pre>" (agent-workspace-telegram-bot--escape command) "</pre>")
+                 (plist-get params :text)))
+
+(ert-deftest agent-workspace-telegram-crews/a-short-command-as-it-is ()
+  "Commands with Markdown in them, in ada's topic, the Requests topic and
+General: whole and unchanged, as is a long option with the command in it;
+so when sent again, and once answered."
+  (dolist (place '(topic requests general))
+    (dolist (command agent-workspace-telegram-test-crews--marked)
+      (agent-workspace-telegram-test-crews
+        (let* ((agent-workspace-telegram-crew-requests (eq place 'requests))
+               (agent-workspace-telegram-crew-requests-answered-shown nil)
+               (always (concat "Yes, and always allow " command))
+               (find (lambda ()
+                       (seq-find (lambda (params) (string-search "wants to run" (or (plist-get params :text) "")))
+                                 agent-workspace-telegram-test-bot-sent))))
+          (cl-letf (((symbol-function 'agent-workspace-telegram-crew-thread-open-p) (lambda (_) (eq place 'topic))))
+            (setq agent-workspace-telegram-test-bot-sent nil)
+            (agent-workspace-telegram-test-crews--raise-long command :options (list "Yes (y)" always))
+            (let* ((request (agent-workspace-telegram-test-wait find "the request"))
+                   (short (cadr (agent-workspace-telegram-test-crews--buttons request)))
+                   (listed (concat "\n\n• <b>" (agent-workspace-telegram-bot--escape short) "</b>: "
+                                   (agent-workspace-telegram-bot--escape always)))
+                   (handle (plist-get (car (gethash (agent-workspace-telegram-test-crew-agent "ada")
+                                                    agent-workspace-telegram--hands))
+                                      :handle)))
+              (should (agent-workspace-telegram-test-crews--shows-p request command))
+              (should (string-search listed (plist-get request :text)))
+              (agent-workspace-telegram-test-wait
+               (lambda () (agent-workspace-telegram-bot-message-id handle)) "its id")
+              (setq agent-workspace-telegram-test-bot-sent nil)
+              (agent-workspace-telegram-bot-resend handle)
+              (let ((again (agent-workspace-telegram-test-wait find "sent again")))
+                (should (agent-workspace-telegram-test-crews--shows-p again command))
+                (should (string-search listed (plist-get again :text)))
+                (agent-workspace-telegram-test-wait
+                 (lambda () (string-search "(asked again below)" (or (agent-workspace-telegram-test-crews--edited) "")))
+                 "the first one gone")
+                (should (string-search (agent-workspace-telegram-bot--escape command)
+                                       (agent-workspace-telegram-test-crews--edited)))
+                (agent-workspace-telegram-test-crews--press again short)
+                (should (member (list 'answer "ada" always) agent-workspace-telegram-test-crew-done))
+                (agent-workspace-telegram-test-wait
+                 (lambda () (string-search "✓" (or (agent-workspace-telegram-test-crews--edited) ""))) "answered")
+                (let ((edit (car (last (agent-workspace-telegram-test-bot-calls-of "editMessageText")))))
+                  (should (agent-workspace-telegram-test-crews--shows-p edit command))
+                  (should (string-search (concat "✓ " (agent-workspace-telegram-bot--escape always))
+                                         (plist-get edit :text))))))))))))
+
+(ert-deftest agent-workspace-telegram-crews/a-command-as-it-is-moved-and-answered-in-emacs ()
+  "Its message moved to General: its command as it is; answered in Emacs
+too."
+  (agent-workspace-telegram-test-crews
+    (let ((command (car agent-workspace-telegram-test-crews--marked))
+          (ada (agent-workspace-telegram-test-crew-agent "ada")))
+      (agent-workspace-telegram-test-crews--raise-long command)
+      (agent-workspace-telegram-test-crews--hand "ada")
+      (agent-workspace-telegram-test-settle 0.1)
+      (setq agent-workspace-telegram-test-bot-sent nil)
+      (agent-workspace-telegram-bot-move (plist-get (car (gethash ada agent-workspace-telegram--hands)) :handle)
+                                         nil "ada (builder)")
+      (let ((moved (agent-workspace-telegram-test-wait (lambda () (car agent-workspace-telegram-test-bot-sent)) "moved")))
+        (should-not (plist-get moved :message_thread_id))
+        (should (agent-workspace-telegram-test-crews--shows-p moved command)))
+      (plist-put ada :state 'working)
+      (run-hook-with-args 'agent-workspace-state-change-functions ada 'hand 'working)
+      (agent-workspace-telegram-test-wait
+       (lambda () (string-search "answered in Emacs" (or (agent-workspace-telegram-test-crews--edited) ""))) "said")
+      (should (agent-workspace-telegram-test-crews--shows-p
+               (list :text (agent-workspace-telegram-test-crews--edited)) command)))))
+
+(ert-deftest agent-workspace-telegram-crews/a-permission-s-words-around-its-command ()
+  "What its state adds after its command on a line under it; its command
+not in its words, all of them as they are; no command, its words alone."
+  (agent-workspace-telegram-test-crew
+    (let ((shown (lambda (title asked)
+                   (plist-put (agent-workspace-telegram-test-crew-agent "ada") :state 'hand)
+                   (plist-put (agent-workspace-telegram-test-crew-agent "ada") :ask
+                              (list :key "k" :kind 'permission :title title :text asked))
+                   (agent-workspace-telegram-bot-html
+                    (agent-workspace-telegram--hand-shown (agent-workspace-telegram-test-crew-agent "ada") "k" asked)))))
+      (should (equal (funcall shown "run" "wants to run run, being given proj-2")
+                     "wants to run\n<pre>run</pre>\nbeing given proj-2"))
+      (should (equal (funcall shown "x" "wants `y`") "\n<pre>wants `y`</pre>"))
+      (should (equal (funcall shown nil "wants your permission") "wants your permission"))
+      (should (equal (funcall shown "" "wants to run ") "wants to run ")))))
+
+(ert-deftest agent-workspace-telegram-crews/a-question-keeps-its-markdown ()
+  "A question is prose: its Markdown shows, its long options' too."
+  (agent-workspace-telegram-test-crews
+    (agent-workspace-telegram-test-crew-raise
+     "ada" "req-1" "asks: Run `make` or **wait**?" :kind 'question :title "Run `make` or **wait**?"
+     :options '("Wait" "Run `make` now, then the tests of the whole library"))
+    (let ((text (plist-get (agent-workspace-telegram-test-crews--hand "ada") :text)))
+      (should (string-prefix-p "ada (builder) asks: Run <code>make</code> or <b>wait</b>?" text))
+      (should (string-search ": Run <code>make</code> now, then the tests of the whole library" text)))))
 
 (ert-deftest agent-workspace-telegram-crews/a-long-command-s-file-refused ()
   "Its file refused: said under it, to read it in Emacs; that deleted too

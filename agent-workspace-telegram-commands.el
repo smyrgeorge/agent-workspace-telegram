@@ -70,7 +70,7 @@ each."
                 (concat (agent-workspace-telegram-crew-name project) " (no group: /link in one):\n"
                         (mapconcat (lambda (agent)
                                      (format "• %s (%s): %s" (agent-workspace-agent-name agent) (agent-workspace-role-text agent)
-                                             (agent-workspace-state-text agent)))
+                                             (agent-workspace-telegram--hand-shown agent nil (agent-workspace-state-text agent))))
                                    (agent-workspace-agents project) "\n"))))
             (agent-workspace-crews))))
 

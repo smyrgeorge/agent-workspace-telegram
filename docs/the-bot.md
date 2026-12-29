@@ -32,7 +32,8 @@ wait their turn.
 ## How an agent's Markdown shows
 
 Agents write Markdown. The bot shows it in Telegram's own formatting, in everything it sends: an agent's answer, a
-raised hand, the [agent command](#the-agent-command)'s `send` and `ask`.
+raised hand's question, the [agent command](#the-agent-command)'s `send` and `ask`. What an agent asks permission for (a
+command, say) isn't converted: it shows [exactly as it is](groups.md).
 
 | Markdown | In Telegram |
 |---|---|
