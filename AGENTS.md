@@ -32,6 +32,8 @@ In short, before a change is done:
   without it. No test reaches Telegram: they talk to a stand-in of its Bot API.
 - Tests run with `make test`, in `emacs -Q --batch`. Don't load the test files into a running Emacs: the test helper
   points `user-emacs-directory` at a temp folder and empties git's global config.
+- On a Mac with Docker running, `make test` runs them in a Linux container. `TESTS_ON=local make test` runs them on the
+  Mac, for a change to what differs there: CI doesn't ([CONTRIBUTING.md](CONTRIBUTING.md#on-a-mac-in-docker)).
 - A change to what users do, see or set updates [docs/](docs/) with it.
 - Records are plists (`plist-get`). JSON from Telegram is read as alists and turned into plists where it comes in.
 - Agent workspace and Agent UI are used only through their public functions, never an `agent-workspace--` or

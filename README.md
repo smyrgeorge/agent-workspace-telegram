@@ -78,7 +78,7 @@ Then `M-x agent-workspace-telegram-bot-setup` once (your bot, paired with you), 
 make deps        # clone the dependencies into .deps/
 make compile     # byte-compile, warnings as errors, several files at once (JOBS=1: one by one)
 make lint        # package-lint and checkdoc
-make test        # the unit tests, in emacs -Q, a file per Emacs (JOBS=1: in one)
+make test        # the unit tests, in emacs -Q, a file per Emacs (JOBS=1: in one); on a Mac, in Docker
 make AGENT_WORKSPACE=~/dev/agent-workspace AGENT_UI=~/dev/agent-ui test   # against working copies of them
 make melpazoid   # the checks MELPA's reviewers run (scripts/melpazoid.sh: Docker; Agent UI and Agent workspace installed first)
 scripts/release.sh   # a release: agent-workspace-telegram.el's version tagged (vX.Y.Z) and pushed, checked first
