@@ -201,16 +201,24 @@ No worker: that it has none, with no button."
 
 (defun agent-workspace-telegram-crew-commands--reset-now (agent)
   "AGENT started again, fresh (its turn cut, if it works): what's said.
-Always something: a press on Reset is answered, whatever came of it."
-  (let ((name (agent-workspace-agent-name agent))
-        (cut (assq (agent-workspace-agent-state agent) agent-workspace-telegram-crew-commands--busy)))
+Always something: a press on Reset is answered, whatever came of it.  Its
+session not there yet (bd asked first, or its start cut, tried again by
+itself): that it's starting."
+  (let* ((name (agent-workspace-agent-name agent))
+         (cut (assq (agent-workspace-agent-state agent) agent-workspace-telegram-crew-commands--busy))
+         (said (lambda (how)
+                 (agent-workspace-telegram-crew-commands--did agent (format "reset: %s again, fresh" (string-remove-prefix "is " how)))
+                 (format "%s %s again, fresh%s" name how (if cut " (its turn cut)" "")))))
     (condition-case err
-        (progn (agent-workspace-restart agent)
-               (if (eq (agent-workspace-agent-state agent) 'stuck)
-                   (format "%s didn't start again: %s" name (or (agent-workspace-agent-error agent) "it's stuck"))
-                 (agent-workspace-telegram-crew-commands--did agent "reset: started again, fresh")
-                 (format "%s started again, fresh%s" name (if cut " (its turn cut)" ""))))
-      ((error quit) (concat "Not reset: " (error-message-string err))))))
+        (let ((session (agent-workspace-restart agent)))
+          (pcase (agent-workspace-agent-state agent)
+            ('stuck (format "%s didn't start again: %s" name (or (agent-workspace-agent-error agent) "it's stuck")))
+            ((and 'waking (guard (not session))) (funcall said "is starting"))
+            (_ (funcall said "started"))))
+      (quit (if (eq (agent-workspace-agent-state agent) 'waking)
+                (funcall said "is starting")
+              "Not reset: Quit"))
+      (error (concat "Not reset: " (error-message-string err))))))
 
 (defun agent-workspace-telegram-crew-reset (agent)
   "Start AGENT fresh (its worktree, branch and issue kept): at once at rest;

@@ -45,8 +45,9 @@ group has six more topics, which stay open when the crew closes: [Agents](topics
 
 What you write in an agent's topic goes to it, as from the crew's room: a 👀 on your message says it went, queued while
 the agent works. One waking up gets it once its session is there. If its session never starts, the bot replies to your
-message: `Not sent: ada is stuck (its session: ...)`, with why. The Activity panel shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free
-one) or `#all`. A reply to an agent's message goes to that agent, wherever it is.
+message: `Not sent: ada is stuck (its session: ...)`, with why. The Activity panel shows it, from Telegram. In General,
+start with `#ada`, `#builder` (its first free one) or `#all`. A reply to an agent's message goes to that agent, wherever
+it is.
 
 The agent gets your message starting with `[Telegram]`, so it knows you read its answer on a phone, and keeps it short:
 the answer first, about five lines, no tables, diagrams or canvas. Your answers to its questions go as you wrote them,
@@ -334,7 +335,7 @@ session is in, and the events waiting for it.
 |---|---|
 | **Sleep** / **Wake** | Put it to sleep, or wake it (whichever applies) |
 | **Loop on** / **Loop off** | Turn its loop on or off. On a worker's card only |
-| **Reset** | Start it fresh, one that hangs waking up too. What came of it is always said: it started again, or why not |
+| **Reset** | Start it fresh, one that hangs waking up too. What came of it is always said: it started again, is starting, or why not |
 | **Stop** | Stop its turn (only while it works) |
 | **Mode** | Change [its mode](#an-agents-mode) |
 

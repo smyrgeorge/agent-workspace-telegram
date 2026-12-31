@@ -197,8 +197,8 @@ first, Reset: started again, its turn cut; Cancel: nothing."
     (should (agent-workspace-telegram-test-crew-commands--done 'restart "ken"))))
 
 (ert-deftest agent-workspace-telegram-crew-commands/reset-waking-up-always-answered ()
-  "Reset on ada waking up: started again at once, said.  Its start failing, or
-cut by a quit or any error: said too."
+  "Reset on ada waking up: started again at once, said.  Its start failing, cut
+by a quit or by any error, or tried again by itself: said too."
   (agent-workspace-telegram-test-crew-commands
     (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))
       (plist-put ada :state 'waking)
@@ -208,13 +208,16 @@ cut by a quit or any error: said too."
       (pcase-dolist (`(,restart . ,said)
                      (list (cons (lambda (agent) (plist-put agent :state 'stuck) (plist-put agent :error "its session: no") nil)
                                  "\\`ada didn't start again: its session: no")
-                           (cons (lambda (_agent) (signal 'quit nil)) "\\`Not reset: Quit")
+                           ;; Cut, or hung and cut: waking up still, tried again.
+                           (cons (lambda (_agent) (signal 'quit nil)) "\\`ada is starting again, fresh\\.\\'")
+                           (cons (lambda (_agent) nil) "\\`ada is starting again, fresh\\.\\'")
+                           (cons (lambda (agent) (plist-put agent :state 'desk) (signal 'quit nil)) "\\`Not reset: Quit")
                            (cons (lambda (_agent) (error "Broken")) "\\`Not reset: Broken")))
         (plist-put ada :state 'waking)
         (cl-letf (((symbol-function 'agent-workspace-restart) restart))
           (agent-workspace-telegram-test-crew-commands--press "ada" "reset")
           (agent-workspace-telegram-test-crew-commands--wait-said "ada" said)))
-      (should (= (length (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery")) 4)))))
+      (should (= (length (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery")) 6)))))
 
 (ert-deftest agent-workspace-telegram-crew-commands/stop-while-it-works ()
   "Stop on ada working: its turn interrupted, said, the room told; not
