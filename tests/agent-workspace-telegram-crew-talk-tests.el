@@ -90,6 +90,37 @@ those told it went; a 👀 on it; you at Emacs, all the same."
                          "said in ken's topic")
     (should (= (length (agent-workspace-telegram-test-bot-calls-of "setMessageReaction")) 1))))
 
+(ert-deftest agent-workspace-telegram-crew-talk/to-one-waking-up ()
+  "Kept until its session is there: a 👀, nothing refused; sent it then, the
+turn it starts answers you.  Its session never there: said, once, as a reply to
+your message, in its topic."
+  (agent-workspace-telegram-test-crew-talk
+    (let* ((ada (agent-workspace-telegram-test-crew-agent "ada"))
+           (thread (agent-workspace-telegram-test-crew-thread "ada"))
+           (expected nil))
+      (plist-put ada :state 'waking)
+      (cl-letf (((symbol-function 'agent-workspace-telegram-crew-talk--expect)
+                 (lambda (agent text &optional _) (push (list (plist-get agent :name) text) expected))))
+        (agent-workspace-telegram-test-crew-talk--write "now?" :thread thread)
+        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-of "setMessageReaction")) "a reaction")
+        (should-not (agent-workspace-telegram-test-crew-talk--sent))
+        (setq expected nil)
+        (agent-workspace-telegram-test-crew-up ada)
+        (should (equal expected '(("ada" "[Telegram] now?")))))
+      (should (equal (agent-workspace-telegram-test-crew-talk--sent) '(("ada" "[Telegram] now?"))))
+      (should-not (seq-some (lambda (text) (string-prefix-p "Not sent" text))
+                            (agent-workspace-telegram-test-crew-talk--said thread)))
+      (plist-put ada :state 'waking)
+      (agent-workspace-telegram-test-crew-talk--write "now?" :thread thread)
+      (agent-workspace-telegram-test-crew-up ada "ada is stuck (its session: no luck)")
+      (should (= (length (agent-workspace-telegram-test-crew-talk--sent)) 1))
+      (let ((said "Not sent: ada is stuck (its session: no luck). Your message was \"now?\"."))
+        (agent-workspace-telegram-test-wait
+         (lambda () (member said (agent-workspace-telegram-test-crew-talk--said thread))) "said it wasn't sent")
+        (should (plist-get (seq-find (lambda (params) (equal (plist-get params :text) said))
+                                     (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-talk--group thread))
+                           :reply_parameters))))))
+
 (ert-deftest agent-workspace-telegram-crew-talk/in-general-the-room-s-rules ()
   "#name, #role, #all, marked [Telegram], a command for the agent as it
 is; without #, how; someone not there, said."

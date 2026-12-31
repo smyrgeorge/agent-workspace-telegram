@@ -44,7 +44,8 @@ group has six more topics, which stay open when the crew closes: [Agents](topics
 | Pulse | How the crew is doing as a whole: what it closed, what it costs, where work waits, who has stalled |
 
 What you write in an agent's topic goes to it, as from the crew's room: a 👀 on your message says it went, queued while
-the agent works. The Activity panel shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free
+the agent works. One waking up gets it once its session is there. If its session never starts, the bot replies to your
+message: `Not sent: ada is stuck (its session: ...)`, with why. The Activity panel shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free
 one) or `#all`. A reply to an agent's message goes to that agent, wherever it is.
 
 The agent gets your message starting with `[Telegram]`, so it knows you read its answer on a phone, and keeps it short:
@@ -333,12 +334,12 @@ session is in, and the events waiting for it.
 |---|---|
 | **Sleep** / **Wake** | Put it to sleep, or wake it (whichever applies) |
 | **Loop on** / **Loop off** | Turn its loop on or off. On a worker's card only |
-| **Reset** | Start it fresh |
+| **Reset** | Start it fresh, one that hangs waking up too. What came of it is always said: it started again, or why not |
 | **Stop** | Stop its turn (only while it works) |
 | **Mode** | Change [its mode](#an-agents-mode) |
 
-But for **Mode**, they do what the commands do. An agent at rest (at the desk, done, napping) sleeps or resets at
-once. One working, waiting on its background work or asking you gets a question first (**Sleep** / **Cancel**,
+But for **Mode**, they do what the commands do. An agent at rest (at the desk, done, napping) or waking up sleeps or
+resets at once. One working, waiting on its background work or asking you gets a question first (**Sleep** / **Cancel**,
 **Reset** / **Cancel**), and its turn is cut only then. Each action is said in its topic and in the crew's room, as
 yours from Telegram. The buttons work on any card, after Emacs restarts too. Like the board, a card isn't pinned or
 updated after, but by **Mode**: send `/status` again for the latest.

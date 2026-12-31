@@ -39,4 +39,4 @@ here are its interface, their names and arguments kept: your own code may call t
 | `agent-workspace-telegram-group-unlinked-functions` | `PROJECT CHAT` | PROJECT's crew no longer linked to group CHAT |
 | `agent-workspace-telegram-crew-topic-made-functions` | `AGENT CHAT THREAD` | An agent's topic made in its crew's group |
 | `agent-workspace-telegram-crew-topic-opened-functions` | `AGENT CHAT THREAD` | An agent's topic open to talk in: made, or reopened |
-| `agent-workspace-telegram-crew-sent-functions` | `AGENT TEXT` | Your words from Telegram went to an agent (sent, or queued while it works) |
+| `agent-workspace-telegram-crew-sent-functions` | `AGENT TEXT` | Your words from Telegram went to an agent (sent, queued while it works, or kept while it wakes up) |

@@ -68,6 +68,7 @@
 (declare-function agent-workspace-agent-name "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-state "agent-workspace-core" (agent) t)
+(declare-function agent-workspace-agent-error "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-loop "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-sleep "agent-workspace-core")
 (declare-function agent-workspace-wake "agent-workspace-core")
@@ -199,14 +200,17 @@ No worker: that it has none, with no button."
                           handle (agent-workspace-telegram-crew-commands--loop-now agent (eq value 'on)))))))))
 
 (defun agent-workspace-telegram-crew-commands--reset-now (agent)
-  "AGENT started again, fresh (its turn cut, if it works): what's said."
+  "AGENT started again, fresh (its turn cut, if it works): what's said.
+Always something: a press on Reset is answered, whatever came of it."
   (let ((name (agent-workspace-agent-name agent))
         (cut (assq (agent-workspace-agent-state agent) agent-workspace-telegram-crew-commands--busy)))
     (condition-case err
         (progn (agent-workspace-restart agent)
-               (agent-workspace-telegram-crew-commands--did agent "reset: started again, fresh")
-               (format "%s started again, fresh%s" name (if cut " (its turn cut)" "")))
-      (user-error (concat "Not reset: " (error-message-string err))))))
+               (if (eq (agent-workspace-agent-state agent) 'stuck)
+                   (format "%s didn't start again: %s" name (or (agent-workspace-agent-error agent) "it's stuck"))
+                 (agent-workspace-telegram-crew-commands--did agent "reset: started again, fresh")
+                 (format "%s started again, fresh%s" name (if cut " (its turn cut)" ""))))
+      ((error quit) (concat "Not reset: " (error-message-string err))))))
 
 (defun agent-workspace-telegram-crew-reset (agent)
   "Start AGENT fresh (its worktree, branch and issue kept): at once at rest;

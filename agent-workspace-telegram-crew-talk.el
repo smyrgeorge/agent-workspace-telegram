@@ -118,6 +118,9 @@
 (declare-function agent-workspace-telegram-crew-agents-answer "agent-workspace-telegram-crew-agents")
 (declare-function agent-shell-subscribe-to "agent-shell")
 
+(defvar agent-workspace-telegram-bot--reply-chat)
+(defvar agent-workspace-telegram-bot--reply-thread)
+
 (defvar agent-workspace-telegram-crew-sent-functions nil
   "Functions called with (AGENT TEXT)
 for each message of yours from Telegram that went to AGENT (sent, or queued
@@ -156,14 +159,18 @@ the agent knows you read its answer on a phone
 Marked (`agent-workspace-telegram-crew-talk-mark'); the room told, from
 Telegram, unmarked.  MESSAGE: yours it's in (Telegram's), its turn's live
 message and answer replies to it.  ((AGENT . HOW)...): HOW `sent', `queued', or
-why not \(a string)."
+why not \(a string).  One whose session isn't there yet (it's waking up) gets
+it once it is; if it never is, that's said
+\(`agent-workspace-telegram-crew-talk--late')."
   (let* ((marked (if (string-prefix-p "/" text) text (concat agent-workspace-telegram-crew-talk-mark text)))
          (how (mapcar (lambda (agent)
                         ;; Expected before it's sent: agent-shell submits it
                         ;; within the call, its turn starting there.
                         (let ((asked (agent-workspace-telegram-crew-talk--expect agent marked message)))
                           (cons agent (condition-case err
-                                          (agent-workspace-send agent marked :submit t)
+                                          (agent-workspace-send
+                                           agent marked :submit t
+                                           :late (agent-workspace-telegram-crew-talk--late agent marked text message))
                                         (user-error
                                          (agent-workspace-telegram-crew-talk--forget agent asked)
                                          (error-message-string err))))))
@@ -183,6 +190,20 @@ why not \(a string)."
       (unless (stringp (cdr entry))
         (run-hook-with-args 'agent-workspace-telegram-crew-sent-functions (car entry) text)))
     how))
+
+(defun agent-workspace-telegram-crew-talk--late (agent marked text message)
+  "What `agent-workspace-send' calls about TEXT, kept until AGENT's session is up.
+Sent it now: the turn it starts answers you.  Not sent: said where you wrote
+it, as a reply to your MESSAGE.  MARKED: TEXT as AGENT gets it."
+  (let ((chat agent-workspace-telegram-bot--reply-chat)
+        (thread agent-workspace-telegram-bot--reply-thread))
+    (lambda (why)
+      (if (not why)
+          (agent-workspace-telegram-crew-talk--expect agent marked message)
+        (agent-workspace-telegram-bot-send
+         (format "Not sent: %s. Your message was \"%s\"." why
+                 (truncate-string-to-width (car (split-string text "\n")) 60 nil nil "…"))
+         :chat chat :thread thread :reply-to (plist-get message :message_id))))))
 
 (defun agent-workspace-telegram-crew-talk--to (message project agents text)
   "Your MESSAGE's TEXT to AGENTS of PROJECT's crew: a 👀 on it once one got it;

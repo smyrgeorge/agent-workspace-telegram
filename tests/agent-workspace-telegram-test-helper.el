@@ -644,6 +644,29 @@ loaded: not polling, no pairing (its file gone), no message sent."
 TEXT to AGENT (not working): within the call, as agent-shell's
 input-submitted comes.")
 
+(defvar agent-workspace-telegram-test-crew-kept nil
+  "What the stand-in agent-workspace-send keeps for an agent waking up.
+\(AGENT TEXT . ARGS) each, the last first, until
+`agent-workspace-telegram-test-crew-up'.")
+
+(defun agent-workspace-telegram-test-crew--sent (agent text args)
+  "Note that AGENT was sent TEXT, with ARGS but its :late."
+  (push (append (list 'send (plist-get agent :name) text)
+                (cl-loop for (key value) on args by #'cddr
+                         unless (eq key :late) append (list key value)))
+        agent-workspace-telegram-test-crew-done))
+
+(defun agent-workspace-telegram-test-crew-up (agent &optional why)
+  "AGENT's session is there: it's sent what was kept for it.
+WHY: it never will be, and its senders are told so."
+  (let ((kept (reverse agent-workspace-telegram-test-crew-kept)))
+    (setq agent-workspace-telegram-test-crew-kept nil)
+    (plist-put agent :state (if why 'stuck 'desk))
+    (pcase-dolist (`(,_ ,text . ,args) kept)
+      (funcall (plist-get args :late) why)
+      (unless why
+        (agent-workspace-telegram-test-crew--sent agent text args)))))
+
 (defun agent-workspace-telegram-test-crew-agent (name)
   "The stand-in crew's agent NAME."
   (seq-find (lambda (agent) (equal (plist-get agent :name) name)) agent-workspace-telegram-test-crew-agents))
@@ -859,12 +882,15 @@ not linked yet (`agent-workspace-telegram-test-crew-link')."
                   (lambda (agent text &rest args)
                     (when (memq (plist-get agent :state) '(home asleep))
                       (user-error "%s is %s" (plist-get agent :name) (plist-get agent :state)))
-                    (push (append (list 'send (plist-get agent :name) text) args) agent-workspace-telegram-test-crew-done)
+                    (if (eq (plist-get agent :state) 'waking)
+                        (push (cons agent (cons text args)) agent-workspace-telegram-test-crew-kept)
+                      (agent-workspace-telegram-test-crew--sent agent text args))
                     (if (memq (plist-get agent :state) '(working hand))
                         'queued
                       ;; Submitted at once, as agent-shell does: its turn
                       ;; starts within the call.
-                      (when agent-workspace-telegram-test-crew-submitted-function
+                      (when (and agent-workspace-telegram-test-crew-submitted-function
+                                 (not (eq (plist-get agent :state) 'waking)))
                         (funcall agent-workspace-telegram-test-crew-submitted-function agent text))
                       'sent)))
                  ((symbol-function 'agent-workspace-room-post)
