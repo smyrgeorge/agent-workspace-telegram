@@ -322,6 +322,74 @@ typed. After it, mid-line, no heading."
   (should (equal (agent-workspace-telegram-bot-html "```(+ 1 2)``` # no\n# yes")
                  "<pre>(+ 1 2)</pre> # no\n<b>yes</b>")))
 
+(ert-deftest agent-workspace-telegram-bot/html-headings-closed ()
+  "A heading's closing #s gone, after a blank only and once; the blanks
+around it too, tabs as spaces.  Nothing but #s after the first ones: its text.
+No text: as typed."
+  (pcase-dolist (`(,line . ,html)
+                 '(("# Done #" . "<b>Done</b>")
+                   ("# Done ####### \t" . "<b>Done</b>")
+                   ("# Done \t \t##\t" . "<b>Done</b>")
+                   ("# Done  \t " . "<b>Done</b>")
+                   ("#\tDone\there\t#" . "<b>Done\there</b>")
+                   ("# In C#" . "<b>In C#</b>")
+                   ("# In C# #" . "<b>In C#</b>")
+                   ("# One # #" . "<b>One #</b>")
+                   ("# # One" . "<b># One</b>")
+                   ("# ##" . "<b>##</b>")
+                   ("#  ## " . "<b>##</b>")
+                   ("# ## ##" . "<b>##</b>")
+                   ("   ###### Six" . "<b>Six</b>")
+                   ("    # Four spaces" . "    # Four spaces")
+                   ("#" . "#")
+                   ("## \t " . "## \t ")))
+    (should (equal (cons line (agent-workspace-telegram-bot-html line)) (cons line html)))))
+
+(ert-deftest agent-workspace-telegram-bot/html-code-blocks-fences ()
+  "A code block's language and the line ends at its fences aren't its code;
+an empty one shows nothing, one with no closing fence is as typed."
+  (pcase-dolist (`(,text . ,html)
+                 '(("``````" . "")
+                   ("```\n```" . "")
+                   ("```\n\n```" . "")
+                   ("```\n\n\n```" . "<pre>\n</pre>")
+                   ("```emacs-lisp\n(car x)\n```" . "<pre>(car x)</pre>")
+                   ("```c++\n\nx;\n\n```" . "<pre>\nx;\n</pre>")
+                   ("```sh```" . "")
+                   ("```two words```" . "<pre> words</pre>")
+                   ("a\n```\nb\n```\nc\n```sh\nd\n```\ne" . "a\n<pre>b</pre>\nc\n<pre>d</pre>\ne")
+                   ("````\na\n````" . "<pre>`\na</pre>`")
+                   ("a\n```sh\nb" . "a\n```sh\nb")
+                   ("```\na\n```\n```\n# b" . "<pre>a</pre>\n```\n<b>b</b>")))
+    (should (equal (cons text (agent-workspace-telegram-bot-html text)) (cons text html)))))
+
+(ert-deftest agent-workspace-telegram-bot/html-a-heading-of-many-blanks ()
+  "A heading line with a long run of blanks, wherever it is, laid out at once."
+  (let ((blanks (make-string 100000 ?\s)))
+    (pcase-dolist (`(,line . ,laid-out)
+                   (list (cons (concat "# a" blanks "b") (concat "a" blanks "b"))
+                         (cons (concat "# a" blanks "#" blanks) "a")
+                         (cons (concat "#" blanks "a") "a")
+                         (cons (concat "#" blanks) (concat "#" blanks))))
+      (garbage-collect)
+      (let ((start (float-time)))
+        ;; `string=': a failure doesn't print them.
+        (should (string= (agent-workspace-telegram-bot--layout line) laid-out))
+        (should (< (- (float-time) start) 0.1))))))
+
+(ert-deftest agent-workspace-telegram-bot/html-a-code-block-of-1-mb ()
+  "A code block of 1 MB, closed or not, laid out with no error."
+  (let ((lines (apply #'concat (make-list 20000 (concat (make-string 49 ?x) "\n"))))
+        (line (make-string 1000000 ?x)))
+    (dolist (code (list (substring lines 0 -1) line))
+      (let ((parts (agent-workspace-telegram-bot--parts
+                    (agent-workspace-telegram-bot--layout (concat "```\n" code "\n```")))))
+        (should (equal (mapcar #'car parts) '(code)))
+        (should (string= (cdar parts) code)))
+      ;; Not closed, its first line a language's name to its end or not.
+      (dolist (text (list (concat "```\n" code) (concat "```" code)))
+        (should (string= (agent-workspace-telegram-bot--layout text) text))))))
+
 (ert-deftest agent-workspace-telegram-bot/sends-to-you ()
   "To your chat, as HTML, no link preview; a long text in pieces."
   (agent-workspace-telegram-test-with

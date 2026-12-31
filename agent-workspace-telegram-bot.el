@@ -813,14 +813,27 @@ rest as typed.  What's laid out already stays as it is."
   "TEXT (Markdown) laid out:
 its code blocks, then, outside them, its tables and headings.  BOL: TEXT begins
 a line."
-  (let ((start 0) parts)
-    (while (string-match "```[a-zA-Z0-9_+-]*\n?\\(\\(?:.\\|\n\\)*?\\)\n?```" text start)
-      (let ((code (match-string 1 text)) (from (match-beginning 0)) (end (match-end 0)))
+  (let ((start 0) block parts)
+    (while (setq block (agent-workspace-telegram-bot--code-block text start))
+      (pcase-let ((`(,from ,code ,end) block))
         (push (agent-workspace-telegram-bot--lay-out-lines (substring text start from) bol) parts)
         (push (agent-workspace-telegram-bot--mark 'code code) parts)
         (setq start end bol nil)))
     (push (agent-workspace-telegram-bot--lay-out-lines (substring text start) bol) parts)
     (apply #'concat (nreverse parts))))
+
+(defun agent-workspace-telegram-bot--code-block (text start)
+  "TEXT's first code block (```) from START on: (FROM CODE END).
+FROM and END: where it starts and ends, its fences in it.  CODE: its text,
+without its language or the line ends at its fences.  Nil if none is closed."
+  ;; Searched, not matched by one regexp: that overflows its stack on a long one.
+  (when-let* ((from (string-search "```" text start))
+              (open (or (string-match-p "[^a-zA-Z0-9_+-]" text (+ from 3)) (length text)))
+              (code (if (and (< open (length text)) (eq (aref text open) ?\n)) (1+ open) open))
+              (close (string-search "```" text code)))
+    (list from
+          (string-remove-suffix "\n" (substring text code close))
+          (+ close 3))))
 
 (defun agent-workspace-telegram-bot--lay-out-lines (text bol)
   "TEXT (Markdown, no code block in it) laid out:
@@ -858,10 +871,29 @@ as such, the rest as text."
 (defun agent-workspace-telegram-bot--heading (line)
   "LINE's text, its inline markup plain, if it's a Markdown heading; else nil.
 A heading: # to ######, then a space."
-  (when (string-match "\\` \\{0,3\\}#\\{1,6\\}[ \t]+\\(.*?\\)\\(?:[ \t]+#+\\)?[ \t]*\\'" line)
-    (let ((heading (match-string 1 line)))
+  (when (string-match "\\` \\{0,3\\}#\\{1,6\\}[ \t]" line)
+    (let ((heading (agent-workspace-telegram-bot--heading-text (substring line (match-end 0)))))
       (unless (string-empty-p heading)
         (agent-workspace-telegram-bot--plain heading)))))
+
+(defun agent-workspace-telegram-bot--heading-text (text)
+  "TEXT, what follows a heading's first #s, without the blanks around it
+nor the #s that close it, after a blank: \" Done ## \" is \"Done\"."
+  ;; Skipped from its ends, not matched by a regexp: that tries each blank of a
+  ;; long run again from each one before it.
+  (with-temp-buffer
+    (insert text)
+    (goto-char (point-min))
+    (skip-chars-forward " \t")
+    (let ((start (point)) end)
+      (goto-char (point-max))
+      (skip-chars-backward " \t" start)
+      (setq end (point))
+      (skip-chars-backward "#" start)
+      (when (and (> (point) start) (memq (char-before) '(?\s ?\t)))
+        (skip-chars-backward " \t" start)
+        (setq end (point)))
+      (buffer-substring-no-properties start end))))
 
 (defun agent-workspace-telegram-bot--table-cells (line)
   "LINE's cells (a Markdown table's row):
