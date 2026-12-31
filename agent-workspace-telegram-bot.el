@@ -877,8 +877,9 @@ A heading: # to ######, then a space."
         (agent-workspace-telegram-bot--plain heading)))))
 
 (defun agent-workspace-telegram-bot--heading-text (text)
-  "TEXT, what follows a heading's first #s, without the blanks around it
-nor the #s that close it, after a blank: \" Done ## \" is \"Done\"."
+  "The heading in TEXT, what follows its first #s.
+Without the blanks around it, nor the #s that close it, after a blank:
+\" Done ## \" is \"Done\"."
   ;; Skipped from its ends, not matched by a regexp: that tries each blank of a
   ;; long run again from each one before it.
   (with-temp-buffer
