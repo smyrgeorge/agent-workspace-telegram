@@ -34,9 +34,9 @@
 ;;
 ;; This file holds its options, each section saying what it's about, and
 ;; `agent-workspace-telegram-mode', which ties the bot to Agent workspace: it
-;; runs while a crew is open in this Emacs, in one Emacs at a time.  Its parts, in agent-workspace-telegram-parts.el's
-;; order, are loaded as the mode starts: loading this file alone changes
-;; nothing.
+;; runs while a crew is open in this Emacs, in one Emacs at a time.  Its
+;; parts, in agent-workspace-telegram-parts.el's order, are loaded as the
+;; mode starts: loading this file alone changes nothing.
 ;;
 ;;   (agent-workspace-telegram-mode 1)
 ;;   M-x agent-workspace-telegram-bot-setup     ; once: your bot, paired
@@ -76,9 +76,10 @@
 ;; `agent-workspace-telegram-mode' on, it runs (polling Telegram: one call
 ;; waiting at a time) while a crew is open in this Emacs, and while it's being
 ;; paired or an agent's question waits; in one Emacs at a time, as a lock
-;; beside `agent-workspace-telegram-bot-file' says.  M-x agent-workspace-telegram-bot-forget undoes it
-;; (revoke the token in Telegram too).  Its calls go through curl, the
-;; token on no command line (its stdin) and in nothing said ([redacted]).
+;; beside `agent-workspace-telegram-bot-file' says.
+;; M-x agent-workspace-telegram-bot-forget undoes the pairing (revoke the
+;; token in Telegram too).  Its calls go through curl, the token on no
+;; command line (its stdin) and in nothing said ([redacted]).
 (defcustom agent-workspace-telegram-bot-file
   (locate-user-emacs-file "agent-workspace-telegram-bot.eld")
   "The file keeping who the bot talks to (you, paired), and its name.
