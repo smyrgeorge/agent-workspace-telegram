@@ -71,7 +71,7 @@ name; \"\": none, a script)."
 
 (ert-deftest agent-workspace-telegram-agent/send ()
   "Sent to ada's topic (no label: the topic says who); a reply to it goes
-to ada."
+to ada, in ada's topic or out of it."
   (agent-workspace-telegram-test-agent
     (let ((dir (agent-workspace-telegram-test-agent--request "send" :text "The deploy is done")))
       (agent-workspace-telegram-agent-request dir)
@@ -82,7 +82,11 @@ to ada."
         (agent-workspace-telegram-test-bot-message "thanks" :chat agent-workspace-telegram-test-group :reply-to (plist-get sent :message_id)
                                     :thread (agent-workspace-telegram-test-crew-thread "ada"))
         (agent-workspace-telegram-test-wait (lambda () (assq 'send agent-workspace-telegram-test-crew-done)) "to ada")
-        (should (equal (assq 'send agent-workspace-telegram-test-crew-done) '(send "ada" "[Telegram] thanks" :submit t)))))))
+        (should (equal (assq 'send agent-workspace-telegram-test-crew-done) '(send "ada" "[Telegram] thanks" :submit t)))
+        ;; Out of ada's topic, only the message it replies to says it's for ada.
+        (agent-workspace-telegram-test-bot-message "and the docs?" :chat agent-workspace-telegram-test-group :reply-to (plist-get sent :message_id))
+        (agent-workspace-telegram-test-wait (lambda () (member '(send "ada" "[Telegram] and the docs?" :submit t) agent-workspace-telegram-test-crew-done))
+                                            "to ada, out of ada's topic")))))
 
 (ert-deftest agent-workspace-telegram-agent/only-a-linked-crew-s-agent ()
   "A script, another session, a crew not linked: send and ask refused;
@@ -180,7 +184,8 @@ refused, exit 1 with Telegram's reason."
       (should (equal (agent-workspace-telegram-test-agent--answer dir) '(0 "later\n" ""))))))
 
 (ert-deftest agent-workspace-telegram-agent/ask-several-or-free ()
-  "--multiple: picks, then Done, a line each; no options: your reply's text."
+  "--multiple: picks, then Done, a line each; no options: how to answer said,
+your reply's text."
   (agent-workspace-telegram-test-agent
     (let ((dir (agent-workspace-telegram-test-agent--request "ask" :text "Which checks?" :options '("lint" "tests" "e2e") :multiple t)))
       (agent-workspace-telegram-agent-request dir)
@@ -193,6 +198,8 @@ refused, exit 1 with Telegram's reason."
       (agent-workspace-telegram-agent-request dir)
       (agent-workspace-telegram-test-wait (lambda () (string-search "release" (or (plist-get (agent-workspace-telegram-test-agent--last) :text) "")))
                            "asked")
+      (should (equal (plist-get (agent-workspace-telegram-test-agent--last) :text)
+                     "What should the release be called?\n\nReply to this message with your answer."))
       ;; Written in ada's topic, not a reply: the question waiting takes it.
       (agent-workspace-telegram-test-bot-message "Aurora" :chat agent-workspace-telegram-test-group :thread (agent-workspace-telegram-test-crew-thread "ada"))
       (should (equal (agent-workspace-telegram-test-agent--answer dir) '(0 "Aurora\n" "")))

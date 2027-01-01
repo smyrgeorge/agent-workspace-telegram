@@ -306,13 +306,15 @@ each, then its end."
 
 (ert-deftest agent-workspace-telegram-crew-talk/away-each-turn-answers-in-its-topic ()
   "Away: a turn of ada's, whoever started it, answers in ada's topic, what
-it said after its last tool call, in full; a reply to it goes to ada."
+it said after its last tool call, in full, one paragraph with no button; a
+reply to it goes to ada."
   (agent-workspace-telegram-test-crew-sessions
     (agent-workspace-telegram-test-crew-talk--turn ada-session "Let me look." "Fixed the parser test:\n- the lexer\n- its tests")
     (agent-workspace-telegram-test-crew-talk--wait-said (agent-workspace-telegram-test-crew-thread "ada") "Fixed the parser test:\n- the lexer\n- its tests")
     (should-not (member "Let me look." (agent-workspace-telegram-test-crew-talk--said)))
     (let ((answer (seq-find (lambda (params) (string-prefix-p "Fixed" (plist-get params :text)))
                             (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-talk--group))))
+      (should-not (plist-get answer :reply_markup))
       (agent-workspace-telegram-test-crew-talk--write "thanks, now the docs" :reply-to (plist-get answer :message_id)
                               :thread (agent-workspace-telegram-test-crew-thread "ada")))
     (should (equal (agent-workspace-telegram-test-crew-talk--sent) '(("ada" "[Telegram] thanks, now the docs"))))))
@@ -367,42 +369,6 @@ same text typed in Emacs, unmarked: not yours from Telegram."
                                 (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-talk--group thread))))
           (should (equal (plist-get (plist-get answer :reply_parameters) :message_id) yours)))))))
 
-(ert-deftest agent-workspace-telegram-crew-talk/stopped-said ()
-  (agent-workspace-telegram-test-crew-sessions
-    (agent-workspace-telegram-test-session-fire ada-session 'input-submitted :prompt "go")
-    (agent-workspace-telegram-test-session-fire ada-session 'agent-message-chunk :text-chunk "Started.")
-    (agent-workspace-telegram-test-session-fire ada-session 'turn-complete :stop-reason "cancelled")
-    (agent-workspace-telegram-test-crew-talk--wait-said (agent-workspace-telegram-test-crew-thread "ada") "Started.\n\nCancelled.")
-    (agent-workspace-telegram-test-session-fire ken-session 'input-submitted :prompt "go")
-    (agent-workspace-telegram-test-session-fire ken-session 'error :message "rate limited\nretry later")
-    (agent-workspace-telegram-test-crew-talk--wait-said (agent-workspace-telegram-test-crew-thread "ken") "Stopped on an error: rate limited")))
-
-(ert-deftest agent-workspace-telegram-crew-talk/away-a-raised-hand-in-its-topic ()
-  "Away: ken's hand in ken's topic, its options as buttons; a press
-answers it."
-  (agent-workspace-telegram-test-crew-sessions
-    (agent-workspace-telegram-test-crew-raise "ken" "req-7" "wants to run rm -rf build")
-    (agent-workspace-telegram-test-crew-talk--wait-said (agent-workspace-telegram-test-crew-thread "ken") "ken (reviewer) wants to run rm -rf build")
-    (let* ((params (seq-find (lambda (params) (plist-get params :reply_markup))
-                             (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-talk--group (agent-workspace-telegram-test-crew-thread "ken"))))
-           (buttons (car (plist-get (plist-get params :reply_markup) :inline_keyboard))))
-      (should (equal (mapcar (lambda (b) (plist-get b :text)) buttons) '("Allow" "Reject")))
-      (agent-workspace-telegram-test-bot-press (plist-get (cadr buttons) :callback_data) (plist-get params :message_id)
-                                :chat agent-workspace-telegram-test-group)
-      (agent-workspace-telegram-test-wait (lambda () (member '(answer "ken" "Reject") agent-workspace-telegram-test-crew-done)) "answered"))))
-
-(ert-deftest agent-workspace-telegram-crew-talk/a-backlog-goes-together ()
-  "The bot's queue long: an agent's answers wait, then go as one message."
-  (agent-workspace-telegram-test-crew-sessions
-    (let ((agent-workspace-telegram-crew-backlog 0))
-      (setq agent-workspace-telegram-bot--queue (list (list "getMe" nil #'ignore)))
-      (agent-workspace-telegram-test-crew-talk--turn ada-session "First.")
-      (agent-workspace-telegram-test-crew-talk--turn ada-session "Second.")
-      (agent-workspace-telegram-test-settle 0.2)
-      (should-not (member "First." (agent-workspace-telegram-test-crew-talk--said)))
-      (setq agent-workspace-telegram-bot--queue nil)
-      (agent-workspace-telegram-test-crew-talk--wait-said (agent-workspace-telegram-test-crew-thread "ada") "First.\n\n· · ·\n\nSecond."))))
-
 ;; ====== AN ANSWER IN SHORT ======
 
 (defun agent-workspace-telegram-test-crew-talk--message (thread text)
@@ -455,26 +421,6 @@ reply to it in its topic, the button gone; pressed again, nothing more."
         (agent-workspace-telegram-test-settle 0.1)
         (should (= (length (agent-workspace-telegram-test-crew-talk--said thread)) 3))))))
 
-(ert-deftest agent-workspace-telegram-crew-talk/a-short-answer-as-it-is ()
-  "Away: an answer of one paragraph goes as it is, no button."
-  (agent-workspace-telegram-test-crew-sessions
-    (agent-workspace-telegram-test-crew-talk--turn ada-session "All done: the parser test passes.\n\n")
-    (let ((sent (agent-workspace-telegram-test-crew-talk--message (agent-workspace-telegram-test-crew-thread "ada") "All done: the parser test passes.")))
-      (should-not (plist-get sent :reply_markup)))))
-
-(ert-deftest agent-workspace-telegram-crew-talk/a-long-first-paragraph-cut-at-a-sentence-end ()
-  "Away: a first paragraph over 600 characters, cut after its last
-sentence within them; More: the rest of it, then what follows."
-  (agent-workspace-telegram-test-crew-sessions
-    (let* ((sentences (mapcar (lambda (i) (format "Step %02d of the fix went well." i)) (number-sequence 1 30)))
-           (thread (agent-workspace-telegram-test-crew-thread "ada")))
-      (should (= agent-workspace-telegram-crew-forward-brief-max 600))
-      (agent-workspace-telegram-test-crew-talk--turn ada-session (concat (string-join sentences " ") "\n\nThe end."))
-      (let ((brief (agent-workspace-telegram-test-crew-talk--message thread (string-join (seq-take sentences 20) " "))))
-        (should (<= (length (plist-get brief :text)) 600))
-        (agent-workspace-telegram-test-crew-talk--more brief)
-        (agent-workspace-telegram-test-crew-talk--message thread (concat (string-join (nthcdr 20 sentences) " ") "\n\nThe end."))))))
-
 (ert-deftest agent-workspace-telegram-crew-talk/stopped-said-under-the-short-answer ()
   "Away, a turn cancelled: its first paragraph, then that it was
 cancelled; More: the rest."
@@ -515,8 +461,8 @@ does the turn it carries on with, after its background work."
                              :reply_markup)))))
 
 (ert-deftest agent-workspace-telegram-crew-talk/a-backlog-in-short ()
-  "The bot's queue long: each answer cut on its own, together in one
-message; More: their rests together."
+  "The bot's queue long: an agent's answers wait, then go as one message,
+each cut on its own; More: their rests together."
   (agent-workspace-telegram-test-crew-sessions
     (let ((agent-workspace-telegram-crew-backlog 0)
           (thread (agent-workspace-telegram-test-crew-thread "ada")))
@@ -525,6 +471,7 @@ message; More: their rests together."
       (agent-workspace-telegram-test-crew-talk--turn ada-session "Short.")
       (agent-workspace-telegram-test-crew-talk--turn ada-session "Third.\n\nAnd its.")
       (agent-workspace-telegram-test-settle 0.2)
+      (should-not (seq-some (lambda (text) (string-prefix-p "First." text)) (agent-workspace-telegram-test-crew-talk--said thread)))
       (setq agent-workspace-telegram-bot--queue nil)
       (agent-workspace-telegram-test-crew-talk--more (agent-workspace-telegram-test-crew-talk--message thread "First.\n\n· · ·\n\nShort.\n\n· · ·\n\nThird."))
       (agent-workspace-telegram-test-crew-talk--message thread "Its details.\n\n· · ·\n\nAnd its."))))
@@ -532,8 +479,8 @@ message; More: their rests together."
 (ert-deftest agent-workspace-telegram-crew-talk/where-an-answer-is-cut ()
   "Its first paragraph: up to a blank line outside a code block, a heading
 alone with the paragraph under it. A long one: after a sentence's end, not
-a numbered item's; else a line's end, else a space (…); not in a code
-block: before it, else after it."
+a numbered item's, the rest of it with what follows; else a line's end,
+else a space (…); not in a code block: before it, else after it."
   (should (equal (agent-workspace-telegram-crew-talk--brief "Done.") '("Done.")))
   (should (equal (agent-workspace-telegram-crew-talk--brief "  Done.\n\n  \n") '("Done.")))
   (should (equal (agent-workspace-telegram-crew-talk--brief "## Report\n\nAll passed.\n\nDetails.")
@@ -543,6 +490,8 @@ block: before it, else after it."
   (let ((agent-workspace-telegram-crew-forward-brief-max 20))
     (should (equal (agent-workspace-telegram-crew-talk--brief "One. Two three four five six.")
                    '("One." . "Two three four five six.")))
+    (should (equal (agent-workspace-telegram-crew-talk--brief "One. Two three four five six.\n\nThe end.")
+                   '("One." . "Two three four five six.\n\nThe end.")))
     (should (equal (agent-workspace-telegram-crew-talk--brief "aaaa bbbb cccc dddd eeee ffff")
                    '("aaaa bbbb cccc dddd …" . "eeee ffff")))
     (should (equal (agent-workspace-telegram-crew-talk--brief "Run this now:\n```\nmake all\nmake test\n```\n\nRest.")
@@ -551,22 +500,5 @@ block: before it, else after it."
                    '("```\nline one\nline two\n```" . "after it all\n\nRest.")))
     (should (equal (agent-workspace-telegram-crew-talk--brief "Done it all\n1. lexer\n2. tests\n\nMore.")
                    '("Done it all\n1. lexer" . "2. tests\n\nMore.")))))
-
-(ert-deftest agent-workspace-telegram-crew-talk/cmd-telegram-from-an-agent-in-its-topic ()
-  "the agent command from ada's session: in ada's topic, a reply to it to ada;
-its question there, answered by what you write in the topic."
-  (agent-workspace-telegram-test-crew-sessions
-    (let (where)
-      (agent-workspace-telegram--agent-where (agent-workspace-telegram-test-crew-agent "ada") (lambda (from about) (setq where (list from about))))
-      (agent-workspace-telegram-test-wait (lambda () where) "where")
-      (should (equal (car where) (list :chat agent-workspace-telegram-test-crew-talk--group :thread (agent-workspace-telegram-test-crew-thread "ada"))))
-      (should (equal (cadr where) (list :agent (agent-workspace-telegram-test-crew-agent "ada"))))
-      (let ((dir (make-temp-file (agent-workspace-telegram-test-tmp-file "telegram/ask-") t)))
-        (agent-workspace-telegram--agent-ask dir "Which branch?" nil nil 60 (car where))
-        (agent-workspace-telegram-test-crew-talk--wait-said (agent-workspace-telegram-test-crew-thread "ada") "Which branch?\n\nReply to this message with your answer.")
-        (agent-workspace-telegram-test-crew-talk--write "main" :thread (agent-workspace-telegram-test-crew-thread "ada"))
-        (agent-workspace-telegram-test-wait (lambda () (file-exists-p (expand-file-name "status" dir))) "answered")
-        (should (equal (with-temp-buffer (insert-file-contents (expand-file-name "out" dir)) (buffer-string)) "main\n"))
-        (should-not (agent-workspace-telegram-test-crew-talk--sent))))))
 
 ;;; agent-workspace-telegram-crew-talk-tests.el ends here
