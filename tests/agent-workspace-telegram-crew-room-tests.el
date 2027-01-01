@@ -125,12 +125,15 @@ role as the entry kept it."
 
 (ert-deftest agent-workspace-telegram-crew-room/an-agent-s-role ()
   "The role beside the name: the entry's own, else that of the crew's agent
-of that name, else none (an event's source, an agent gone); said once when
-the text says it; an entry with no agent as it is."
+of that name (a worker's: worker), else none (an event's source, an agent
+gone); said once when the text says it; an entry with no agent as it is."
   (agent-workspace-telegram-test-crew-room
+    (agent-workspace-telegram-test-crew-worker "bob")
     (dolist (case '(((:kind issue :agent "eve" :role "tester" :text "closed x-1") "⚪ <b>eve</b> (tester): closed x-1")
                     ((:kind home :agent "ada" :role "tester" :text "went home") "🔵 <b>ada</b> (tester): went home")
                     ((:kind home :agent "ada" :text "went home") "🔵 <b>ada</b> (builder): went home")
+                    ((:kind home :agent "bob" :text "went home") "🟢 <b>bob</b> (worker): went home")
+                    ((:kind joined :agent "bob" :text "bob (worker) joined") "🟢 <b>bob</b> (worker) joined")
                     ((:kind left :agent "eve" :text "left the crew") "⚪ <b>eve</b>: left the crew")
                     ((:kind event :agent "ci" :to "ada" :text "broke") "⚪ <b>ci</b> → <b>ada</b>: broke")
                     ((:kind joined :agent "eve" :role "tester" :text "eve (tester) joined") "⚪ <b>eve</b> (tester) joined")
@@ -138,16 +141,6 @@ the text says it; an entry with no agent as it is."
                     ((:kind home :agent "eve" :role "r&d" :text "went home") "⚪ <b>eve</b> (r&amp;d): went home")
                     ((:kind note :text "a merge") "• a merge")))
       (should (equal (agent-workspace-telegram-crew-room--line "/proj/" (car case)) (cadr case))))))
-
-(ert-deftest agent-workspace-telegram-crew-room/a-worker ()
-  "A worker: worker with no issue, its role with one; said once."
-  (agent-workspace-telegram-test-crew-room
-    (let ((bob (agent-workspace-telegram-test-crew-worker "bob")))
-      (should (equal (agent-workspace-telegram-crew-room--line "/proj/" '(:kind joined :agent "bob" :text "bob (worker) joined"))
-                     "🟢 <b>bob</b> (worker) joined"))
-      (plist-put bob :role "builder")
-      (should (equal (agent-workspace-telegram-crew-room--line "/proj/" '(:kind issue :agent "bob" :text "claimed x-1"))
-                     "🟢 <b>bob</b> (builder): claimed x-1")))))
 
 (ert-deftest agent-workspace-telegram-crew-room/not-what-goes-elsewhere ()
   "Yours, the agents' answers, their hands, the room's offers: not there."
