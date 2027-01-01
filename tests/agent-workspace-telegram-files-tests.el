@@ -72,12 +72,12 @@ A type's name, a string, or (:error WHY)."
    :message))
 
 (cl-defun agent-workspace-telegram-test-files--photo (content &key caption album thread)
-  "Your photo of CONTENT, in 2 sizes, the largest first: its message."
+  "Your photo of CONTENT, in 2 sizes, the largest last: its message."
   (plist-get
    (agent-workspace-telegram-test-bot-message
     nil :chat agent-workspace-telegram-test-group :thread thread
-    :extra (append (list :photo (list (list :file_id (agent-workspace-telegram-test-files--keep content) :width 1280 :height 960)
-                                      (list :file_id "small" :width 90 :height 67)))
+    :extra (append (list :photo (list (list :file_id "small" :width 90 :height 67)
+                                      (list :file_id (agent-workspace-telegram-test-files--keep content) :width 1280 :height 960)))
                    (and caption (list :caption caption))
                    (and album (list :media_group_id album))))
    :message))
@@ -149,7 +149,7 @@ as the sender named it; 👀 on the message."
     (should (= (length (agent-workspace-telegram-test-files--sent)) 1))))
 
 (ert-deftest agent-workspace-telegram-files/a-photo-without-a-caption ()
-  "Its largest size, whatever their order."
+  "Its largest size, not the first; nothing written with it, said."
   (agent-workspace-telegram-test-files
     (agent-workspace-telegram-test-files--photo 'jpeg :thread (agent-workspace-telegram-test-crew-thread "ken"))
     (pcase-let ((`((,name ,text)) (agent-workspace-telegram-test-files--wait-sent)))
