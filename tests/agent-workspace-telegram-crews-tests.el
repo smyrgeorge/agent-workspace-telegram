@@ -56,15 +56,19 @@
 
 (ert-deftest agent-workspace-telegram-crews/a-hand-answered-from-telegram ()
   "In its topic, its options (not Go to it) as buttons; a press answers it,
-with its key; the message settled."
+with its key: its popup says so, no message sent for it; the message
+settled."
   (agent-workspace-telegram-test-crews
     (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
-    (let ((hand (agent-workspace-telegram-test-crews--hand "ada")))
+    (let ((hand (agent-workspace-telegram-test-crews--hand "ada"))
+          (sent (length agent-workspace-telegram-test-bot-sent)))
       (should (equal (plist-get hand :text) "ada (builder) wants to run npm install"))
       (should (equal (mapcar (lambda (b) (plist-get b :text))
                              (car (plist-get (plist-get hand :reply_markup) :inline_keyboard)))
                      '("Allow" "Reject")))
-      (agent-workspace-telegram-test-crews--press hand "Allow"))
+      (agent-workspace-telegram-test-crews--press hand "Allow")
+      (should (equal (agent-workspace-telegram-test-crews--popup) "Answered: Allow"))
+      (should (= (length agent-workspace-telegram-test-bot-sent) sent)))
     (should (member '(answer "ada" "Allow") agent-workspace-telegram-test-crew-done))
     (agent-workspace-telegram-test-wait (lambda () (string-search "✓ Allow" (or (agent-workspace-telegram-test-crews--edited) ""))) "settled")))
 
@@ -106,16 +110,6 @@ the message above them. A press on it answers it with its whole label."
 (defun agent-workspace-telegram-test-crews--popup ()
   "The text of the last press's popup."
   (plist-get (car (last (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery"))) :text))
-
-(ert-deftest agent-workspace-telegram-crews/a-press-says-it-answered ()
-  "A press that answers: its popup says so, no message sent for it."
-  (agent-workspace-telegram-test-crews
-    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
-    (let ((hand (agent-workspace-telegram-test-crews--hand "ada"))
-          (sent (length agent-workspace-telegram-test-bot-sent)))
-      (agent-workspace-telegram-test-crews--press hand "Allow")
-      (should (equal (agent-workspace-telegram-test-crews--popup) "Answered: Allow"))
-      (should (= (length agent-workspace-telegram-test-bot-sent) sent)))))
 
 (defun agent-workspace-telegram-test-crews--asking (name text)
   "The message in agent NAME's topic saying TEXT: its params, waited for."
@@ -219,7 +213,7 @@ once each."
 
 (ert-deftest agent-workspace-telegram-crews/words-for-a-question-under-a-permission ()
   "ada asks a question, then a permission: your words answer the question,
-the permission left waiting; the question gone, a reply to it says so."
+the permission left waiting."
   (agent-workspace-telegram-test-crews
     (agent-workspace-telegram-test-crew-raise "ada" "q-1" "asks: Which branch?" :kind 'question :options '("Go to it") :takes-text t)
     (agent-workspace-telegram-test-crew-raise "ada" "req-2" "wants to run npm test" :kind 'permission)
@@ -302,8 +296,9 @@ as buttons in its topic, your own words asked for; a press answers it."
     (agent-workspace-telegram-test-wait (lambda () (string-search "✓ Rebuild" (or (agent-workspace-telegram-test-crews--edited) ""))) "settled")))
 
 (ert-deftest agent-workspace-telegram-crews/a-question-in-words-or-in-emacs ()
-  "A text field alone: write your answer; several questions (Go to it
-alone, no words): in Emacs; a question with no free answer: its buttons
+  "A question your words answer, without options (a text field alone, or
+Qwen Code's, asked as a permission): write your answer; Go to it alone, no
+words: in Emacs, no buttons; a question with no free answer: its buttons
 alone."
   (agent-workspace-telegram-test-crews
     (agent-workspace-telegram-test-crew-raise "ada" "q-1" "asks: Which branch?" :kind 'question :options '("Go to it") :takes-text t)
@@ -311,39 +306,15 @@ alone."
       (should (equal (plist-get hand :text) "ada (builder) asks: Which branch?\n\nWrite your answer here."))
       (should-not (plist-get hand :reply_markup)))
     (agent-workspace-telegram-test-crew-raise "ken" "q-2" "asks: Two things" :kind 'question :options '("Go to it"))
-    (should (equal (plist-get (agent-workspace-telegram-test-crews--hand "ken") :text) "ken (reviewer) asks: Two things\n\nAnswer it in Emacs."))
+    (let ((hand (agent-workspace-telegram-test-crews--hand "ken")))
+      (should (equal (plist-get hand :text) "ken (reviewer) asks: Two things\n\nAnswer it in Emacs."))
+      (should-not (plist-get hand :reply_markup)))
     (clrhash agent-workspace-telegram--hands)
     (plist-put (agent-workspace-telegram-test-crew-agent "ken") :state 'working)
     (agent-workspace-telegram-test-crew-raise "ken" "q-3" "asks: Yes or no?" :kind 'question :options '("Yes" "No"))
     (agent-workspace-telegram-test-wait (lambda () (seq-find (lambda (params) (equal (plist-get params :text) "ken (reviewer) asks: Yes or no?"))
                                               (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crews--group (agent-workspace-telegram-test-crew-thread "ken"))))
                          "its buttons alone")))
-
-(ert-deftest agent-workspace-telegram-crews/a-question-asked-as-a-permission-in-words ()
-  "A question the agent workspace says takes your words, its form without
-a free answer (Qwen Code's, asked as a permission): write your answer."
-  (agent-workspace-telegram-test-crews
-    (agent-workspace-telegram-test-crew-raise "ada" "q-1" "asks: Which branch?" :kind 'question :options '("Go to it") :takes-text t)
-    (should (equal (plist-get (agent-workspace-telegram-test-crews--hand "ada") :text)
-                   "ada (builder) asks: Which branch?\n\nWrite your answer here."))))
-
-(ert-deftest agent-workspace-telegram-crews/lowered-in-emacs-first ()
-  (agent-workspace-telegram-test-crews
-    (agent-workspace-telegram-test-crew-raise "ken" "req-1" "wants to run rm -rf build")
-    (agent-workspace-telegram-test-crews--hand "ken")
-    (let ((ken (agent-workspace-telegram-test-crew-agent "ken")))
-      (plist-put ken :state 'working)
-      (run-hook-with-args 'agent-workspace-state-change-functions ken 'hand 'working))
-    (agent-workspace-telegram-test-wait (lambda () (string-search "answered in Emacs" (or (agent-workspace-telegram-test-crews--edited) ""))) "said")))
-
-(ert-deftest agent-workspace-telegram-crews/only-go-to-it-in-emacs ()
-  "A hand whose only option is Go to it: said, to answer in Emacs."
-  (agent-workspace-telegram-test-crews
-    (cl-letf (((symbol-function 'agent-workspace-hand-options) (lambda (&rest _) (list (cons "Go to it" #'ignore)))))
-      (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants an answer")
-      (let ((hand (agent-workspace-telegram-test-crews--hand "ada")))
-        (should (equal (plist-get hand :text) "ada (builder) wants an answer\n\nAnswer it in Emacs."))
-        (should-not (plist-get hand :reply_markup))))))
 
 (ert-deftest agent-workspace-telegram-crews/here-or-not-linked-nothing ()
   "Here (a turn not from Telegram): nothing; away, the crew not linked:
@@ -522,7 +493,8 @@ agent's added."
 (ert-deftest agent-workspace-telegram-crews/a-short-command-as-it-is ()
   "Commands with Markdown in them, in ada's topic, the Requests topic and
 General: whole and unchanged, as is a long option with the command in it;
-so when sent again, and once answered."
+so when sent again, and once answered (in Requests, its list of options
+gone then)."
   (dolist (place '(topic requests general))
     (dolist (command agent-workspace-telegram-test-crews--marked)
       (agent-workspace-telegram-test-crews
@@ -563,7 +535,9 @@ so when sent again, and once answered."
                 (let ((edit (car (last (agent-workspace-telegram-test-bot-calls-of "editMessageText")))))
                   (should (agent-workspace-telegram-test-crews--shows-p edit command))
                   (should (string-search (concat "✓ " (agent-workspace-telegram-bot--escape always))
-                                         (plist-get edit :text))))))))))))
+                                         (plist-get edit :text)))
+                  (when (eq place 'requests)
+                    (should-not (string-search "\n\n• " (plist-get edit :text)))))))))))))
 
 (ert-deftest agent-workspace-telegram-crews/a-command-as-it-is-moved-and-answered-in-emacs ()
   "Its message moved to General: its command as it is; answered in Emacs
