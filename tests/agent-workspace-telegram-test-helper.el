@@ -13,7 +13,8 @@
 ;; through `agent-workspace-telegram-bot-http-function' (METHOD PARAMS
 ;; CALLBACK), bound here to `agent-workspace-telegram-test-bot-http', which
 ;; answers them as Telegram does, later (as curl would): getMe, getUpdates
-;; (held until an update is fed: long polling), sendMessage,
+;; (held until an update is fed: long polling; answered at once with no timeout,
+;; an update kept until a call asks for those after it), sendMessage,
 ;; editMessageText, editMessageCaption, editMessageReplyMarkup,
 ;; answerCallbackQuery,
 ;; sendDocument, sendPhoto, setMyCommands, deleteMyCommands, getFile,
@@ -229,7 +230,11 @@ once each, unless REPLY is a function.")
 
 (defvar agent-workspace-telegram-test-bot--update-id 100 "The last update's id.")
 (defvar agent-workspace-telegram-test-bot--message-id 1000 "The last message's id.")
-(defvar agent-workspace-telegram-test-bot--date 1800000000 "The last message's date.")
+(defvar agent-workspace-telegram-test-bot--date 0 "The last message's date.")
+(defun agent-workspace-telegram-test-bot--now ()
+  "A message's date: now, after the last one's."
+  (setq agent-workspace-telegram-test-bot--date
+        (max (1+ agent-workspace-telegram-test-bot--date) (ceiling (float-time)))))
 
 (defvar agent-workspace-telegram-test-bot--run 0
   "How many times the stand-in was emptied: each test's calls have their own.")
@@ -259,7 +264,7 @@ next one, would post and delete messages there."
   (append (list :message_id (cl-incf agent-workspace-telegram-test-bot--message-id)
                 :from agent-workspace-telegram-test-bot-me
                 :chat (agent-workspace-telegram-test-bot--chat params)
-                :date (cl-incf agent-workspace-telegram-test-bot--date))
+                :date (agent-workspace-telegram-test-bot--now))
           extra
           (and (plist-get params :message_thread_id)
                (list :message_thread_id (plist-get params :message_thread_id) :is_topic_message t))
@@ -272,8 +277,7 @@ next one, would post and delete messages there."
   (setq agent-workspace-telegram-test-bot-updates
         (seq-filter (lambda (update) (>= (plist-get update :update_id) (or offset 0)))
                     agent-workspace-telegram-test-bot-updates))
-  (prog1 agent-workspace-telegram-test-bot-updates
-    (setq agent-workspace-telegram-test-bot-updates nil)))
+  agent-workspace-telegram-test-bot-updates)
 
 (defun agent-workspace-telegram-test-bot--too-long (params)
   "Telegram's refusal of PARAMS' text or caption, if it's too long; else nil."
@@ -304,7 +308,11 @@ next one, would post and delete messages there."
      (agent-workspace-telegram-test-bot--ok t))
     ("getUpdates"
      (let ((updates (agent-workspace-telegram-test-bot--take-updates (plist-get params :offset))))
-       (if updates (agent-workspace-telegram-test-bot--ok updates) 'hold)))
+       ;; The one waiting, if any, is over: one call at a time.
+       (setq agent-workspace-telegram-test-bot--polling nil)
+       (if (or updates (eql (plist-get params :timeout) 0))
+           (agent-workspace-telegram-test-bot--ok updates)
+         'hold)))
     ((or "sendMessage" "sendDocument" "sendPhoto")
      (let ((message (agent-workspace-telegram-test-bot--message
                      params
@@ -382,7 +390,7 @@ update."
          (append (list :message_id (cl-incf agent-workspace-telegram-test-bot--message-id)
                        :from from
                        :chat (or chat (list :id (plist-get from :id) :type "private" :first_name (plist-get from :first_name)))
-                       :date (cl-incf agent-workspace-telegram-test-bot--date))
+                       :date (agent-workspace-telegram-test-bot--now))
                  extra
                  (and text (list :text text))
                  (and thread (list :message_thread_id thread :is_topic_message t))
@@ -425,7 +433,7 @@ one it was sent to, if any). The update."
 \(member, administrator, left, kicked), by FROM. The update."
   (agent-workspace-telegram-test-bot-feed
    (list :my_chat_member
-         (list :chat chat :from from :date (cl-incf agent-workspace-telegram-test-bot--date)
+         (list :chat chat :from from :date (agent-workspace-telegram-test-bot--now)
                :old_chat_member (list :user agent-workspace-telegram-test-bot-me :status old)
                :new_chat_member (list :user agent-workspace-telegram-test-bot-me :status status)))))
 
@@ -525,6 +533,8 @@ offset past the last one (set as each is handled, in the same turn)."
 (defvar agent-workspace-telegram-bot-ignored)
 (defvar agent-workspace-telegram-bot-qrencode-program)
 (defvar agent-workspace-telegram-bot--ignored-chats)
+(defvar agent-workspace-telegram-bot--under-way)
+(defvar agent-workspace-telegram-bot--late)
 (defvar agent-workspace-telegram-groups--links)
 (defvar agent-workspace-telegram-groups--read)
 (defvar agent-workspace-telegram-groups-file)
@@ -574,8 +584,8 @@ pairing's code, from the link *Telegram bot* shows (not popped up)."
 (defun agent-workspace-telegram-test-bot--reset-module ()
   "The bot module's state (agent-workspace-telegram-bot.el) emptied, if it's
 loaded: not polling, no pairing (its file gone), no message sent."
-  (when (fboundp 'agent-workspace-telegram-bot-stop)
-    (agent-workspace-telegram-bot-stop)
+  (when (fboundp 'agent-workspace-telegram-bot--unneeded)
+    (agent-workspace-telegram-bot--unneeded)
     (when (timerp agent-workspace-telegram-bot--queue-timer) (cancel-timer agent-workspace-telegram-bot--queue-timer))
     (when (file-exists-p agent-workspace-telegram-bot-file) (delete-file agent-workspace-telegram-bot-file))
     (agent-workspace-telegram-bot--clear-queue)
@@ -587,6 +597,9 @@ loaded: not polling, no pairing (its file gone), no message sent."
           agent-workspace-telegram-bot--queue nil
           agent-workspace-telegram-bot--sent-times nil
           agent-workspace-telegram-bot--queue-timer nil
+          ;; The stand-in, emptied, answers none of them.
+          agent-workspace-telegram-bot--under-way 0
+          agent-workspace-telegram-bot--late nil
           agent-workspace-telegram-bot-ignored nil
           agent-workspace-telegram-bot--ignored-chats nil)
     (clrhash agent-workspace-telegram-bot--handles)
@@ -631,6 +644,9 @@ loaded: not polling, no pairing (its file gone), no message sent."
 ;; that isn't a :worker, refused.
 
 (defvar agent-workspace-telegram-test-crew-agents nil "The stand-in crew's agents, in order.")
+
+(defvar agent-workspace-telegram-test-crew-open t
+  "Non-nil while the stand-in crew is open.")
 
 (defvar agent-workspace-telegram-test-crew-done nil
   "What the crew was asked, the latest first: (send NAME TEXT ARGS...),
@@ -744,10 +760,11 @@ not linked yet (`agent-workspace-telegram-test-crew-link')."
      (let ((agent-workspace-telegram-test-crew-agents
             (list (list :name "ada" :role "builder" :colour "blue" :project "/proj/" :state 'desk)
                   (list :name "ken" :role "reviewer" :colour "magenta" :project "/proj/" :state 'desk)))
+           (agent-workspace-telegram-test-crew-open t)
            (agent-workspace-telegram-test-crew-done nil)
            (agent-workspace-telegram-test-crew-full nil)
            (inhibit-message t))
-       (cl-letf (((symbol-function 'agent-workspace-crews) (lambda () '("/proj/")))
+       (cl-letf (((symbol-function 'agent-workspace-crews) (lambda () (and agent-workspace-telegram-test-crew-open (list "/proj/"))))
                  ((symbol-function 'agent-workspace-agents)
                   (lambda (&optional project) (and (equal project "/proj/") agent-workspace-telegram-test-crew-agents)))
                  ;; Its roles' order: as they were made (ada the builder
@@ -898,6 +915,19 @@ not linked yet (`agent-workspace-telegram-test-crew-link')."
          (provide 'agent-workspace-core)
          ,@body))))
 
+(defun agent-workspace-telegram-test-crew-opens ()
+  "The stand-in crew opens, the hooks told of each agent as a saved crew's."
+  (setq agent-workspace-telegram-test-crew-open t)
+  (dolist (agent agent-workspace-telegram-test-crew-agents)
+    (run-hook-with-args 'agent-workspace-change-functions agent 'created)))
+
+(defun agent-workspace-telegram-test-crew-closes ()
+  "The stand-in crew closes, the hooks told as agent-workspace does."
+  (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
+  (setq agent-workspace-telegram-test-crew-open nil)
+  (dolist (agent agent-workspace-telegram-test-crew-agents)
+    (run-hook-with-args 'agent-workspace-change-functions agent 'closed)))
+
 (defun agent-workspace-telegram-test-crew-link ()
   "The stand-in crew linked to `agent-workspace-telegram-test-group': each agent's
 topic made."
@@ -1031,11 +1061,9 @@ after.  A method or URL the stand-in doesn't know fails the test."
            (agent-workspace-telegram-test-bot--reset))))))
 
 ;; ====== THE MODE ======
-;; On, as a user turns it on: its hooks added.  The bot it would start once
-;; Emacs is idle isn't set up yet: no start waits.
+;; On, as a user turns it on: its hooks added.  No crew is open: the bot doesn't
+;; start.
 (agent-workspace-telegram-mode 1)
-(when (timerp agent-workspace-telegram--start-timer)
-  (cancel-timer agent-workspace-telegram--start-timer))
 
 (provide 'agent-workspace-telegram-test-helper)
 

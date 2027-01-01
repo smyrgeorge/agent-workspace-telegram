@@ -32,6 +32,14 @@
 ;; `agent-workspace-telegram-bot-file' (no secret).  Anyone else writing to it
 ;; is ignored, never answered.
 ;;
+;; WHEN IT RUNS: while something needs it (`agent-workspace-telegram-bot-need'):
+;; a crew open in this Emacs, its pairing, a question of the agent command.
+;; None left: stopped, once what was being sent is.  In one Emacs at a time
+;; (agent-workspace-telegram-bot-lock.el): while another runs it, looked at
+;; again every `agent-workspace-telegram-bot--held-every' seconds.  Sending
+;; needs none of it.  What you wrote before it started isn't passed on: you're
+;; told so, there.
+;;
 ;; RECEIVING: long polling (getUpdates,
 ;; `agent-workspace-telegram-bot-poll-timeout'), a call at a time, again as soon
 ;; as one answers; the network down: again after a while, longer each time
@@ -66,6 +74,9 @@
 (require 'seq)
 (require 'subr-x)
 (require 'agent-workspace-telegram-bot-http)
+(require 'agent-workspace-telegram-bot-lock)
+
+(declare-function agent-workspace-crews "agent-workspace-core")
 
 ;; Defined by later parts, loaded after this one.
 (declare-function agent-workspace-telegram-crew-talk--about "agent-workspace-telegram-crew-talk")
@@ -86,6 +97,31 @@ first.")
 (defvar agent-workspace-telegram-bot--offset 0 "The next update's id (getUpdates' offset).")
 (defvar agent-workspace-telegram-bot--failures 0 "Calls failed in a row (the network down).")
 (defvar agent-workspace-telegram-bot--poll-timer nil "The next poll, when waiting to retry.")
+
+(defvar agent-workspace-telegram-bot--poll-call nil
+  "The getUpdates waiting for an update, its curl's process, or nil.")
+(defvar agent-workspace-telegram-bot--started 0
+  "When the bot last started (`float-time', whole seconds, as Telegram's dates).")
+
+(defvar agent-workspace-telegram-bot--needs nil
+  "What needs the bot to run: `crews', `setup', (ask . DIR)...")
+(defvar agent-workspace-telegram-bot--crews-timer nil "The next look at the crews open.")
+(defvar agent-workspace-telegram-bot--held-timer nil
+  "The next looks at the lock, while another Emacs runs the bot needed here.")
+(defconst agent-workspace-telegram-bot--held-every 60
+  "Seconds between two looks at the lock another Emacs has.")
+(defvar agent-workspace-telegram-bot--finish-timer nil
+  "The looks at what's still to send, while the bot is stopping.")
+(defvar agent-workspace-telegram-bot--finish-last nil
+  "Non-nil while the bot, stopping, makes its last call.")
+(defconst agent-workspace-telegram-bot--finish-most 60
+  "Seconds the bot, stopping, polls on at most for what's still to send.
+The rate's minute (`agent-workspace-telegram-bot-rate-window'): a crew
+closing may send more than it lets go at once.")
+
+(defvar agent-workspace-telegram-bot--late nil
+  "Your messages from before the bot started, to tell you of.
+\(CHAT THREAD WHAT) each, the latest first: CHAT nil in your chat with it.")
 
 (defvar agent-workspace-telegram-bot--next 0 "The last handle given.")
 (defvar agent-workspace-telegram-bot--handles (make-hash-table)
@@ -378,36 +414,72 @@ said, the others told still.  Whoever keeps your presence calls it."
   agent-workspace-telegram-bot--polling)
 
 (defun agent-workspace-telegram-bot-start ()
-  "Start polling, if the bot is set up (its token there)."
+  "Start polling, if the bot is set up (its token there).
+Not while another Emacs runs it: said.  Non-nil if it polls."
   (interactive)
-  (when (and (not agent-workspace-telegram-bot--polling) (agent-workspace-telegram-bot--token-get))
-    (setq agent-workspace-telegram-bot--polling t
-          agent-workspace-telegram-bot--failures 0)
-    (agent-workspace-telegram-bot--poll)
-    (when (agent-workspace-telegram-bot-paired-p)
-      (run-hooks 'agent-workspace-telegram-bot-started-functions))))
+  (agent-workspace-telegram-bot--finish-cancel)
+  (when (agent-workspace-telegram-bot--token-get)
+    (condition-case err
+        (if-let* ((pid (agent-workspace-telegram-bot--lock-take)))
+            (agent-workspace-telegram-bot--held pid)
+          (agent-workspace-telegram-bot--held-end)
+          (unless agent-workspace-telegram-bot--polling
+            (setq agent-workspace-telegram-bot--polling t
+                  agent-workspace-telegram-bot--failures 0
+                  agent-workspace-telegram-bot--started (floor (float-time)))
+            (agent-workspace-telegram-bot--poll)
+            (when (agent-workspace-telegram-bot-paired-p)
+              (run-hooks 'agent-workspace-telegram-bot-started-functions))))
+      (file-error (message "Telegram bot: not started, its lock can't be made: %s" (error-message-string err)))))
+  agent-workspace-telegram-bot--polling)
 
 (defun agent-workspace-telegram-bot-stop ()
-  "Stop polling: an answer still on its way is dropped."
+  "Stop polling: an answer still on its way is dropped.
+Another Emacs may run the bot then."
   (interactive)
+  (agent-workspace-telegram-bot--halt)
+  (agent-workspace-telegram-bot--held-end)
+  (agent-workspace-telegram-bot--lock-release))
+
+(defun agent-workspace-telegram-bot--halt ()
+  "Poll no more, the lock kept."
+  (agent-workspace-telegram-bot--finish-end)
   (setq agent-workspace-telegram-bot--polling nil)
+  (agent-workspace-telegram-bot--poll-end))
+
+(defun agent-workspace-telegram-bot--poll-end ()
+  "The poll under way, or the next one waiting, called off.
+Its curl stopped: left waiting at Telegram, it would be in the way of the
+next one, this Emacs's or another's."
   (cl-incf agent-workspace-telegram-bot--generation)
   (when (timerp agent-workspace-telegram-bot--poll-timer)
     (cancel-timer agent-workspace-telegram-bot--poll-timer)
-    (setq agent-workspace-telegram-bot--poll-timer nil)))
+    (setq agent-workspace-telegram-bot--poll-timer nil))
+  (let ((call agent-workspace-telegram-bot--poll-call))
+    (setq agent-workspace-telegram-bot--poll-call nil)
+    (when (processp call)
+      (delete-process call))))
 
 (defun agent-workspace-telegram-bot--poll ()
   "Ask for the updates after the last one, waiting for some (long polling)."
   (setq agent-workspace-telegram-bot--poll-timer nil)
+  (agent-workspace-telegram-bot--updates agent-workspace-telegram-bot-poll-timeout
+                                         #'agent-workspace-telegram-bot--polled))
+
+(defun agent-workspace-telegram-bot--updates (timeout then)
+  "Ask for the updates after the last one, waiting TIMEOUT seconds for some.
+THEN gets the answer, unless polling stopped meanwhile."
   (when agent-workspace-telegram-bot--polling
     (let ((generation agent-workspace-telegram-bot--generation))
-      (agent-workspace-telegram-bot-call
-       "getUpdates" (list :offset agent-workspace-telegram-bot--offset
-                          :timeout agent-workspace-telegram-bot-poll-timeout
-                          :allowed_updates ["message" "callback_query" "my_chat_member"])
-       (lambda (answer)
-         (when (and agent-workspace-telegram-bot--polling (= generation agent-workspace-telegram-bot--generation))
-           (agent-workspace-telegram-bot--polled answer)))))))
+      (setq agent-workspace-telegram-bot--poll-call
+            (agent-workspace-telegram-bot-call
+             "getUpdates" (list :offset agent-workspace-telegram-bot--offset
+                                :timeout timeout
+                                :allowed_updates ["message" "callback_query" "my_chat_member"])
+             (lambda (answer)
+               (when (and agent-workspace-telegram-bot--polling (= generation agent-workspace-telegram-bot--generation))
+                 (setq agent-workspace-telegram-bot--poll-call nil)
+                 (funcall then answer))))))))
 
 (defun agent-workspace-telegram-bot--poll-later (seconds)
   "The next poll in SECONDS: Telegram out of reach meanwhile."
@@ -432,7 +504,13 @@ said, the others told still.  Whoever keeps your presence calls it."
           (agent-workspace-telegram-bot--update update)
         (error (message "Telegram bot: an update not handled: %s"
                         (agent-workspace-telegram-bot-redact (error-message-string err))))))
-    (agent-workspace-telegram-bot--poll-later 0))
+    ;; As many as an answer holds: more to come.
+    (when (< (length (plist-get answer :result)) 100)
+      (with-demoted-errors "Telegram bot: what wasn't delivered, not said: %S"
+        (agent-workspace-telegram-bot--late-tell)))
+    ;; Stopped by what one of them asked.
+    (when agent-workspace-telegram-bot--polling
+      (agent-workspace-telegram-bot--poll-later 0)))
    ((eql (plist-get answer :error_code) 401)
     (agent-workspace-telegram-bot-stop)
     (setq agent-workspace-telegram-bot--token nil)
@@ -515,6 +593,8 @@ someone else's.  In a group not linked, yours only for /link
       (agent-workspace-telegram-bot--ignore from text chat))
      ;; Telegram's own (a member added, a topic made...): nothing to it.
      ((not (agent-workspace-telegram-bot--content-p message)))
+     ((agent-workspace-telegram-bot--late-p message)
+      (agent-workspace-telegram-bot--late-keep message))
      ((equal chat-id (agent-workspace-telegram-bot-chat))
       (agent-workspace-telegram-bot--yours message nil))
      ((agent-workspace-telegram-bot-group-p chat-id)
@@ -525,6 +605,47 @@ someone else's.  In a group not linked, yours only for /link
         (unless (run-hook-with-args-until-success 'agent-workspace-telegram-bot-unlinked-message-functions message)
           (agent-workspace-telegram-bot--ignore-chat chat))))
      (t (agent-workspace-telegram-bot--ignore-chat chat)))))
+
+;; WHAT YOU WROTE WHILE IT DIDN'T RUN: Telegram keeps it for a day.  By then an
+;; agent may be at something else: nothing is done with it, and you're told so,
+;; where you wrote it.
+(defun agent-workspace-telegram-bot--late-p (message)
+  "Non-nil if MESSAGE, yours, is from before the bot started.
+In a group not linked, a command alone: the bot doesn't answer anything else
+there."
+  (let ((chat (plist-get message :chat)))
+    (and (< (or (plist-get message :date) agent-workspace-telegram-bot--started)
+            agent-workspace-telegram-bot--started)
+         (or (equal (plist-get chat :id) (agent-workspace-telegram-bot-chat))
+             (agent-workspace-telegram-bot-group-p (plist-get chat :id))
+             (string-prefix-p "/" (or (plist-get message :text) ""))))))
+
+(defun agent-workspace-telegram-bot--late-keep (message)
+  "MESSAGE, from before the bot started, kept to tell you of it."
+  (let ((chat (plist-get (plist-get message :chat) :id))
+        (text (or (plist-get message :text) (plist-get message :caption))))
+    (push (list (unless (equal chat (agent-workspace-telegram-bot-chat)) chat)
+                (plist-get message :message_thread_id)
+                (cond (text (truncate-string-to-width (string-join (split-string text) " ") 200 nil nil "…"))
+                      ((plist-get message :voice) "a voice note")
+                      ((plist-get message :photo) "a photo")
+                      (t "a message without text")))
+          agent-workspace-telegram-bot--late)))
+
+(defun agent-workspace-telegram-bot--late-tell ()
+  "Tell you, once in each chat or topic, what wasn't delivered there."
+  (let ((places (seq-group-by (lambda (late) (list (nth 0 late) (nth 1 late)))
+                              (reverse agent-workspace-telegram-bot--late))))
+    (setq agent-workspace-telegram-bot--late nil)
+    (pcase-dolist (`((,chat ,thread) . ,late) places)
+      (let ((more (- (length late) 20)))
+        (agent-workspace-telegram-bot-send
+         (concat "Not delivered: the bot wasn't running in Emacs when you sent this.\n\n"
+                 (mapconcat (lambda (each) (concat "• " (agent-workspace-telegram-bot-literal (nth 2 each))))
+                            (seq-take late 20) "\n")
+                 (if (> more 0) (format "\n• and %d more" more) "")
+                 "\n\nSend it again if it still holds.")
+         :chat chat :thread thread)))))
 
 (defun agent-workspace-telegram-bot--yours (message group)
   "Your MESSAGE, in your chat with the bot (GROUP nil)
@@ -569,8 +690,7 @@ code dropped.  The code expired: dropped."
   (let ((waiting agent-workspace-telegram-bot--code))
     (cond
      ((time-less-p (plist-get waiting :until) nil)
-      (setq agent-workspace-telegram-bot--code nil)
-      (message "Telegram bot: the pairing's code expired: M-x agent-workspace-telegram-bot-setup"))
+      (agent-workspace-telegram-bot--code-expired waiting))
      ((equal code (plist-get waiting :code))
       (agent-workspace-telegram-bot--pair from chat-id))
      (t
@@ -580,12 +700,23 @@ code dropped.  The code expired: dropped."
         (if (< tries agent-workspace-telegram-bot-pairing-tries)
             (message "Telegram bot: a wrong pairing code from %s (%d of %d)"
                      (car wrong) tries agent-workspace-telegram-bot-pairing-tries)
-          (setq agent-workspace-telegram-bot--code nil)
+          (agent-workspace-telegram-bot--code-drop)
           (display-warning
            'telegram
            (format "The bot's pairing code was dropped after %d wrong ones (from %s): M-x agent-workspace-telegram-bot-setup makes a new one"
                    tries (string-join (delete-dups (reverse wrong)) "; "))
            :warning)))))))
+
+(defun agent-workspace-telegram-bot--code-drop ()
+  "The pairing's code no longer waits: nothing of it needs the bot."
+  (setq agent-workspace-telegram-bot--code nil)
+  (agent-workspace-telegram-bot-release 'setup))
+
+(defun agent-workspace-telegram-bot--code-expired (code)
+  "CODE, a pairing's, expired: dropped and said, if it still waits."
+  (when (and code (eq code agent-workspace-telegram-bot--code))
+    (agent-workspace-telegram-bot--code-drop)
+    (message "Telegram bot: the pairing's code expired: M-x agent-workspace-telegram-bot-setup")))
 
 (defun agent-workspace-telegram-bot--pair (from chat-id)
   "You (FROM, in CHAT-ID) sent the pairing's code:
@@ -598,7 +729,10 @@ paired, the window showing its QR code closed."
   (agent-workspace-telegram-bot--close-setup)
   (agent-workspace-telegram-bot-say "Paired. Your crews' agents reach you in their groups: M-x agent-workspace-telegram-crew-link in Emacs links a crew to one.")
   (message "Telegram bot: paired with %s" (or (plist-get from :first_name) "you"))
-  (run-hooks 'agent-workspace-telegram-bot-paired-functions))
+  (run-hooks 'agent-workspace-telegram-bot-paired-functions)
+  ;; A crew open already needs it from now on.
+  (agent-workspace-telegram-bot--crews-look)
+  (agent-workspace-telegram-bot-release 'setup))
 
 (defun agent-workspace-telegram-bot--close-setup ()
   "*Telegram bot* (the pairing's QR code and link), its code spent: closed."
@@ -1705,8 +1839,10 @@ said, unless its QUIET (`agent-workspace-telegram-bot--quiet-p') or it says
 it's so already (`agent-workspace-telegram-bot--so-already-p')."
   (pcase-let* ((`(,method ,params ,done ,quiet ,still ,tries) call)
                (again (lambda (seconds tries)
+                        (cl-incf agent-workspace-telegram-bot--under-way)
                         (run-at-time seconds nil
                                      (lambda ()
+                                       (cl-decf agent-workspace-telegram-bot--under-way)
                                        (when (= sending agent-workspace-telegram-bot--sending)
                                          (agent-workspace-telegram-bot--enqueue method params done quiet still tries)))))))
     (cond ((eql (plist-get answer :error_code) 429)
@@ -1733,13 +1869,15 @@ it's so already (`agent-workspace-telegram-bot--so-already-p')."
   "Set up the bot, Emacs's line to you (see agent-workspace-telegram.el):
 its TOKEN \(from @BotFather in Telegram: /newbot) checked and kept
 \(`agent-workspace-telegram-bot-token-save-function'); then a link to open (or
-its QR code to scan) and Start in Telegram, which pairs you."
-  (interactive (list (funcall agent-workspace-telegram-bot-token-read-function
+its QR code to scan) and Start in Telegram, which pairs you.  The bot runs until
+then, a crew open or not; refused while another Emacs runs it."
+  (interactive (list (funcall (progn (agent-workspace-telegram-bot--elsewhere-check)
+                                     agent-workspace-telegram-bot-token-read-function)
                               "Your bot's token (in Telegram, @BotFather: /newbot, then its token): " nil)))
   (let ((token (string-trim token)))
     (unless (string-match-p "\\`[0-9]+:[A-Za-z0-9_-]\\{30,\\}\\'" token)
       (user-error "Not a bot's token (digits, a colon, then letters): @BotFather gives it"))
-    (agent-workspace-telegram-bot-stop)
+    (agent-workspace-telegram-bot--elsewhere-check)
     (let ((agent-workspace-telegram-bot--token token))
       (agent-workspace-telegram-bot-call
        "getMe" nil
@@ -1793,10 +1931,20 @@ bot /start CODE."
          (link (format "https://t.me/%s?start=%s" name code))
          (qr (agent-workspace-telegram-bot--qr link)))
     (funcall agent-workspace-telegram-bot-token-save-function :host "api.telegram.org" :user name :secret token)
+    ;; With the token before: started again with this one.
+    (agent-workspace-telegram-bot--halt)
     (setq agent-workspace-telegram-bot--token token
           agent-workspace-telegram-bot--code (list :code code :until (time-add nil (* 60 10)) :wrong nil))
     (agent-workspace-telegram-bot--save-pairing (list :bot name :bot-id (plist-get bot :id)))
-    (agent-workspace-telegram-bot-start)
+    (run-at-time (* 60 10) nil #'agent-workspace-telegram-bot--code-expired agent-workspace-telegram-bot--code)
+    (if (agent-workspace-telegram-bot-need 'setup)
+        (agent-workspace-telegram-bot--show-setup name link qr)
+      ;; Another Emacs started it meanwhile: said.
+      (agent-workspace-telegram-bot--code-drop))))
+
+(defun agent-workspace-telegram-bot--show-setup (name link qr)
+  "The pairing's window: bot NAME's LINK, and its QR code QR, if any."
+  (let ((code (plist-get agent-workspace-telegram-bot--code :code)))
     (with-current-buffer (get-buffer-create "*Telegram bot*")
       (let ((inhibit-read-only t))
         (erase-buffer)
@@ -1822,7 +1970,7 @@ its token no longer kept, who it talks to deleted, polling stopped.  Revoke the
 token in Telegram too (@BotFather: /revoke)."
   (interactive)
   (when (y-or-n-p "Forget the Telegram bot (its token, who it talks to)? ")
-    (agent-workspace-telegram-bot-stop)
+    (agent-workspace-telegram-bot--unneeded)
     (agent-workspace-telegram-bot--clear-queue)
     (when-let* ((bot (plist-get (agent-workspace-telegram-bot-pairing) :bot)))
       (funcall agent-workspace-telegram-bot-token-delete-function :host "api.telegram.org" :user bot))
@@ -1834,14 +1982,133 @@ token in Telegram too (@BotFather: /revoke)."
           agent-workspace-telegram-bot--code nil)
     (message "Telegram bot forgotten: revoke its token in Telegram too (@BotFather: /revoke)")))
 
-;; STARTING
-(defun agent-workspace-telegram-bot-start-idle ()
-  "Start polling once Emacs is idle a while, if the bot is set up and paired.
-The timer waiting for it, returned: `agent-workspace-telegram-mode'
-starts the bot so."
-  (run-with-idle-timer 3 nil (lambda ()
-                               (when (agent-workspace-telegram-bot-paired-p)
-                                 (agent-workspace-telegram-bot-start)))))
+;; WHEN IT RUNS
+;; What needs the bot is kept, not who started it: several things can at once
+;; (a crew, and an agent's question), and it stops with the last.
+(defun agent-workspace-telegram-bot-need (what)
+  "WHAT needs the bot, until `agent-workspace-telegram-bot-release' is told so.
+It's started if it isn't running.  Non-nil if it polls; nil: not set up,
+or another Emacs runs it (started here once that one no longer does).
+WHAT: `crews', `setup', (ask . DIR)."
+  (cl-pushnew what agent-workspace-telegram-bot--needs :test #'equal)
+  (agent-workspace-telegram-bot-start))
+
+(defun agent-workspace-telegram-bot-release (what)
+  "WHAT no longer needs the bot: stopped if nothing else does.
+Once what's being sent is (`agent-workspace-telegram-bot--finish')."
+  (when (member what agent-workspace-telegram-bot--needs)
+    (setq agent-workspace-telegram-bot--needs (delete what agent-workspace-telegram-bot--needs))
+    (unless agent-workspace-telegram-bot--needs
+      (agent-workspace-telegram-bot--held-end)
+      (when agent-workspace-telegram-bot--polling
+        (agent-workspace-telegram-bot--finish)))))
+
+(defun agent-workspace-telegram-bot--unneeded ()
+  "Nothing needs the bot any more, whatever did: stopped now."
+  (setq agent-workspace-telegram-bot--needs nil)
+  (when (timerp agent-workspace-telegram-bot--crews-timer)
+    (cancel-timer agent-workspace-telegram-bot--crews-timer))
+  (setq agent-workspace-telegram-bot--crews-timer nil)
+  (agent-workspace-telegram-bot-stop))
+
+;; A CREW OPEN
+(defun agent-workspace-telegram-bot--crews-h (_agent what)
+  "An agent's crew may have opened or closed: WHAT says so.
+In `agent-workspace-change-functions'."
+  (when (memq what '(created closed forgotten))
+    (agent-workspace-telegram-bot-crews-look-soon)))
+
+(defun agent-workspace-telegram-bot-crews-look-soon ()
+  "Look at the crews open once what changes them is over.
+A saved crew's agents come one by one: the bot started at the first would
+take the others' messages for those of agents gone."
+  (unless (timerp agent-workspace-telegram-bot--crews-timer)
+    (setq agent-workspace-telegram-bot--crews-timer
+          (run-at-time 0 nil #'agent-workspace-telegram-bot--crews-look))))
+
+(defun agent-workspace-telegram-bot--crews-look ()
+  "The bot needed while a crew is open in this Emacs, once it's paired.
+Stopped by hand, it stays so until a crew opens with none open before."
+  (setq agent-workspace-telegram-bot--crews-timer nil)
+  (if (and (featurep 'agent-workspace-core) (fboundp 'agent-workspace-crews) (agent-workspace-crews)
+           (agent-workspace-telegram-bot-paired-p))
+      (unless (memq 'crews agent-workspace-telegram-bot--needs)
+        (agent-workspace-telegram-bot-need 'crews))
+    (agent-workspace-telegram-bot-release 'crews)))
+
+;; ANOTHER EMACS RUNS IT
+(defun agent-workspace-telegram-bot-elsewhere ()
+  "The pid of the other Emacs that runs the bot, or nil."
+  (unless agent-workspace-telegram-bot--polling
+    (agent-workspace-telegram-bot--lock-holder (agent-workspace-telegram-bot--lock-file))))
+
+(defun agent-workspace-telegram-bot--elsewhere-check ()
+  "A user error if another Emacs runs the bot, saying which."
+  (when-let* ((pid (agent-workspace-telegram-bot-elsewhere)))
+    (user-error "Another Emacs (pid %d) runs the Telegram bot: set it up there, or close its crews first" pid)))
+
+(defun agent-workspace-telegram-bot--held (pid)
+  "The bot not started, as the Emacs of PID runs it: said once.
+Needed here: looked at again until it can start."
+  (agent-workspace-telegram-bot--halt)
+  (unless agent-workspace-telegram-bot--held-timer
+    (message "Telegram bot: not started, another Emacs (pid %d) runs it%s" pid
+             (if agent-workspace-telegram-bot--needs ": it starts here once that one stops it" ""))
+    (when agent-workspace-telegram-bot--needs
+      (setq agent-workspace-telegram-bot--held-timer
+            (run-at-time agent-workspace-telegram-bot--held-every agent-workspace-telegram-bot--held-every
+                         #'agent-workspace-telegram-bot-start)))))
+
+(defun agent-workspace-telegram-bot--held-end ()
+  "The other Emacs's lock looked at no more."
+  (when (timerp agent-workspace-telegram-bot--held-timer)
+    (cancel-timer agent-workspace-telegram-bot--held-timer))
+  (setq agent-workspace-telegram-bot--held-timer nil))
+
+;; STOPPING
+(defun agent-workspace-telegram-bot--finish ()
+  "Stop the bot once what's being sent is, or after a while.
+`agent-workspace-telegram-bot--finish-most' at most; what's left then is
+sent all the same, as sending doesn't need it."
+  (unless agent-workspace-telegram-bot--finish-timer
+    (setq agent-workspace-telegram-bot--finish-timer
+          (run-at-time 0.2 0.2 #'agent-workspace-telegram-bot--finish-look
+                       (+ (float-time) agent-workspace-telegram-bot--finish-most)))))
+
+(defun agent-workspace-telegram-bot--finish-look (until)
+  "The bot stopped if nothing is being sent, or it's past UNTIL.
+Its last call first: Telegram forgets the updates handled as it's asked for
+those after them, and would give them again at the next start (as from before
+it) otherwise.  What it answers is left there, for then."
+  (when (or (> (float-time) until)
+            (and (null agent-workspace-telegram-bot--queue) (<= agent-workspace-telegram-bot--under-way 0)))
+    (agent-workspace-telegram-bot--finish-end)
+    (agent-workspace-telegram-bot--poll-end)
+    (setq agent-workspace-telegram-bot--finish-last t)
+    (agent-workspace-telegram-bot--updates 0 (lambda (_answer) (agent-workspace-telegram-bot-stop)))))
+
+(defun agent-workspace-telegram-bot--finish-end ()
+  "The bot no longer stopping: stopped, or needed again."
+  (when (timerp agent-workspace-telegram-bot--finish-timer)
+    (cancel-timer agent-workspace-telegram-bot--finish-timer))
+  (setq agent-workspace-telegram-bot--finish-timer nil
+        agent-workspace-telegram-bot--finish-last nil))
+
+(defun agent-workspace-telegram-bot--finish-cancel ()
+  "The bot, if it was stopping, goes on: polling again if it no longer was."
+  (let ((last agent-workspace-telegram-bot--finish-last))
+    (agent-workspace-telegram-bot--finish-end)
+    (when last
+      (agent-workspace-telegram-bot--poll-end)
+      (agent-workspace-telegram-bot--poll))))
+
+(defun agent-workspace-telegram-bot--quit-h ()
+  "Emacs quits: the bot stopped, its lock released.  In `kill-emacs-hook'."
+  (agent-workspace-telegram-bot-stop))
+
+;; Loaded again into an Emacs with a crew open: needed from now on.
+(when agent-workspace-telegram-mode
+  (agent-workspace-telegram-bot-crews-look-soon))
 
 (provide 'agent-workspace-telegram-bot)
 

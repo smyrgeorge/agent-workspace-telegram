@@ -7,7 +7,8 @@
 ;; ada's session: send (to ada's topic, a reply there to ada; a file of the
 ;; project or the temp folder, not another; nothing while quiet; at most a few a
 ;; minute), ask (while away: options, several, a text written in the topic, no
-;; answer in time; while here: refused), presence; anyone but a linked crew's
+;; answer in time; while here: refused), both with no crew open (ask runs the bot
+;; while it waits; refused while another Emacs runs it), presence; anyone but a linked crew's
 ;; agent refused; what a crew's agent is told (how to answer a message from
 ;; Telegram, marked [Telegram]: short).  The script itself through emacsclient
 ;; to this test's Emacs: its output, its exit status, a wrong use, no Emacs.
@@ -214,6 +215,74 @@ refused, exit 1 with Telegram's reason."
       (pcase-let ((`(,status ,_ ,err) (agent-workspace-telegram-test-agent--answer dir)))
         (should (= status 1))
         (should (string-search "ask them the usual way" err))))))
+
+;; ====== WITH NO CREW OPEN ======
+
+(defmacro agent-workspace-telegram-test-agent-alone (&rest body)
+  "BODY as `agent-workspace-telegram-test-agent', no crew open, the bot stopped.
+Its token not read yet."
+  (declare (indent 0))
+  `(agent-workspace-telegram-test-agent
+     (agent-workspace-telegram-bot-stop)
+     (setq agent-workspace-telegram-test-crew-open nil
+           agent-workspace-telegram-bot--token nil
+           agent-workspace-telegram-test-bot-calls nil)
+     ,@body))
+
+(ert-deftest agent-workspace-telegram-agent/send-without-polling ()
+  "No crew open: sent, the token read for it, no getUpdates."
+  (agent-workspace-telegram-test-agent-alone
+    (let ((dir (agent-workspace-telegram-test-agent--request "send" :text "Done")))
+      (agent-workspace-telegram-agent-request dir)
+      (should (equal (agent-workspace-telegram-test-agent--answer dir) '(0 "sent\n" "")))
+      (should (equal agent-workspace-telegram-bot--token agent-workspace-telegram-test-bot-token))
+      (should-not (agent-workspace-telegram-bot-polling-p))
+      (should-not (agent-workspace-telegram-test-bot-calls-of "getUpdates")))))
+
+(ert-deftest agent-workspace-telegram-agent/ask-runs-the-bot-until-over ()
+  "No crew open: the bot runs while the question waits; answered, out of
+time or given up (its folder gone), it stops, the answer forgotten by
+Telegram; another question still waiting, it goes on."
+  (agent-workspace-telegram-test-agent-alone
+    (let ((stopped (lambda ()
+                     (agent-workspace-telegram-test-wait
+                      (lambda () (not (agent-workspace-telegram-bot-polling-p))) "stopped")
+                     (should-not agent-workspace-telegram-test-bot-updates)))
+          (dir (agent-workspace-telegram-test-agent--request "ask" :text "Deploy now?" :options '("yes" "later"))))
+      (agent-workspace-telegram-agent-request dir)
+      (should (agent-workspace-telegram-bot-polling-p))
+      (agent-workspace-telegram-test-agent--last)
+      (agent-workspace-telegram-test-agent--press "later")
+      (should (equal (agent-workspace-telegram-test-agent--answer dir) '(0 "later\n" "")))
+      (funcall stopped)
+      (agent-workspace-telegram-agent-request
+       (agent-workspace-telegram-test-agent--request "ask" :text "There?" :timeout 0))
+      (funcall stopped)
+      (let ((agent-workspace-telegram--agent-ask-look 0.05)
+            (one (agent-workspace-telegram-test-agent--request "ask" :text "One?"))
+            (two (agent-workspace-telegram-test-agent--request "ask" :text "Two?")))
+        (agent-workspace-telegram-agent-request one)
+        (agent-workspace-telegram-agent-request two)
+        (delete-directory one t)
+        (agent-workspace-telegram-test-wait (lambda () (= (length agent-workspace-telegram-bot--needs) 1)) "given up")
+        (agent-workspace-telegram-test-settle 0.5)
+        (should (agent-workspace-telegram-bot-polling-p))
+        (delete-directory two t)
+        (funcall stopped)))))
+
+(ert-deftest agent-workspace-telegram-agent/ask-refused-while-another-emacs-runs-it ()
+  "Another Emacs runs the bot: ask refused, saying why; send still sent."
+  (agent-workspace-telegram-test-agent-alone
+    (cl-letf (((symbol-function 'agent-workspace-telegram-bot--lock-holder) (lambda (_file) 4321)))
+      (let ((dir (agent-workspace-telegram-test-agent--request "ask" :text "Deploy?")))
+        (agent-workspace-telegram-agent-request dir)
+        (pcase-let ((`(,status ,_ ,err) (agent-workspace-telegram-test-agent--answer dir)))
+          (should (= status 1))
+          (should (string-search "Another Emacs (pid 4321) runs" err))))
+      (should-not agent-workspace-telegram-bot--needs)
+      (let ((dir (agent-workspace-telegram-test-agent--request "send" :text "Done")))
+        (agent-workspace-telegram-agent-request dir)
+        (should (= (car (agent-workspace-telegram-test-agent--answer dir)) 0))))))
 
 ;; ====== PRESENCE, NOT SET UP, CONTEXT ======
 

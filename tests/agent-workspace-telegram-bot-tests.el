@@ -9,7 +9,8 @@
 ;; on a refused token), sending (HTML, long text cut, a file, buttons and their
 ;; presses (a popup), a reply traced to what it's about, an edit, answered
 ;; elsewhere, a message in several parts), the rate, Telegram out of reach or
-;; refusing what waits for you, forgetting it.  curl: its configuration on its
+;; refusing what waits for you, forgetting it; when it runs (a crew open, being
+;; paired), what you wrote while it didn't.  curl: its configuration on its
 ;; stdin, the token on no command line.
 
 ;;; Code:
@@ -122,6 +123,8 @@ then pairs no one."
   (agent-workspace-telegram-test-with
     (let ((code (agent-workspace-telegram-test-bot-setup-code))
           said warned)
+      ;; It polls on without the code.
+      (agent-workspace-telegram-bot-need 'test)
       (agent-workspace-telegram-test-wait #'agent-workspace-telegram-test-bot-polling-p "polling")
       (cl-letf (((symbol-function 'message)
                  (lambda (format &rest args) (push (apply #'format format args) said)))
@@ -1261,19 +1264,254 @@ write, not kept, said."
                     :type 'user-error))
     (should (equal created '(("~/no-such-authinfo"))))))
 
-(ert-deftest agent-workspace-telegram-bot/started-once-idle-if-set-up ()
-  "As the mode starts it: once Emacs is idle, if the bot is set up and
-paired."
-  (agent-workspace-telegram-test-with
+;; ====== WHEN IT RUNS ======
+
+(defun agent-workspace-telegram-test-bot--stopped ()
+  "Wait until the bot is stopped, its lock released."
+  (agent-workspace-telegram-test-wait (lambda () (not (agent-workspace-telegram-bot-polling-p))) "stopped")
+  (should-not (file-exists-p (agent-workspace-telegram-bot--lock-file))))
+
+(ert-deftest agent-workspace-telegram-bot/no-poll-without-a-crew ()
+  "The mode on, paired, no crew open: no getUpdates, however long Emacs is
+idle; no timer waits to start it."
+  (agent-workspace-telegram-test-crew
+    (agent-workspace-telegram-bot-stop)
+    (setq agent-workspace-telegram-test-crew-open nil
+          agent-workspace-telegram-test-bot-calls nil)
     (let ((timer-idle-list nil))
-      (agent-workspace-telegram-bot-start-idle)
-      (timer-event-handler (car timer-idle-list))
-      (should-not (agent-workspace-telegram-bot-polling-p))
-      (agent-workspace-telegram-test-bot-paired)
+      (agent-workspace-telegram-mode 1)
+      (agent-workspace-telegram-test-settle 0.1)
+      (should-not timer-idle-list))
+    (should-not (agent-workspace-telegram-bot-polling-p))
+    (should-not (agent-workspace-telegram-test-bot-calls-of "getUpdates"))))
+
+(ert-deftest agent-workspace-telegram-bot/runs-from-the-first-crew-to-the-last ()
+  "Started as a crew opens, once for all its agents; one of two closed, it
+goes on; the last one's last agent gone, it stops."
+  (agent-workspace-telegram-test-crew
+    (agent-workspace-telegram-bot-stop)
+    (let ((crews '("/proj/" "/other/"))
+          (starts 0)
+          (ada (agent-workspace-telegram-test-crew-agent "ada")))
+      (cl-letf (((symbol-function 'agent-workspace-crews) (lambda () crews)))
+        (add-hook 'agent-workspace-telegram-bot-started-functions (lambda () (cl-incf starts)))
+        (unwind-protect
+            (progn
+              (agent-workspace-telegram-test-crew-opens)
+              ;; Not at the first agent's: the others are still to come.
+              (should-not (agent-workspace-telegram-bot-polling-p))
+              (agent-workspace-telegram-test-wait #'agent-workspace-telegram-bot-polling-p "started")
+              (setq crews '("/other/"))
+              (run-hook-with-args 'agent-workspace-change-functions ada 'closed)
+              (agent-workspace-telegram-test-settle 0.5)
+              (should (agent-workspace-telegram-bot-polling-p))
+              (should (= starts 1))
+              (setq crews nil)
+              (run-hook-with-args 'agent-workspace-change-functions ada 'forgotten)
+              (agent-workspace-telegram-test-bot--stopped))
+          (setq agent-workspace-telegram-bot-started-functions
+                (seq-filter #'symbolp agent-workspace-telegram-bot-started-functions)))))))
+
+(ert-deftest agent-workspace-telegram-bot/mode-on-with-a-crew-open ()
+  "The mode turned on with a crew open: started at once."
+  (agent-workspace-telegram-test-crew
+    (agent-workspace-telegram-bot-stop)
+    (agent-workspace-telegram-mode 1)
+    (agent-workspace-telegram-test-wait #'agent-workspace-telegram-bot-polling-p "started")))
+
+(ert-deftest agent-workspace-telegram-bot/stops-once-the-closing-is-sent ()
+  "A crew closing with more to send than the rate lets go at once: the bot
+stops once Telegram has all of it, each agent's topic closed."
+  (agent-workspace-telegram-test-crew
+    (agent-workspace-telegram-test-crew-link)
+    (agent-workspace-telegram-bot--crews-look)
+    (let ((agent-workspace-telegram-bot-rate 1)
+          (agent-workspace-telegram-bot-rate-window 0.3))
+      (agent-workspace-telegram-test-crew-closes)
+      (agent-workspace-telegram-test-bot--stopped)
+      (should (= (length (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")) 2))
+      (should-not agent-workspace-telegram-bot--queue))))
+
+(ert-deftest agent-workspace-telegram-bot/stops-after-a-while-whatever-is-left ()
+  "Telegram out of reach: the bot stops all the same, past its limit."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (agent-workspace-telegram-bot-need 'crews)
+    (agent-workspace-telegram-test-settle)
+    (cl-incf agent-workspace-telegram-bot--under-way)
+    (agent-workspace-telegram-bot-release 'crews)
+    (agent-workspace-telegram-test-settle 0.5)
+    (should (agent-workspace-telegram-bot-polling-p))
+    (agent-workspace-telegram-bot--finish-look (- (float-time) 1))
+    (agent-workspace-telegram-test-bot--stopped)))
+
+(ert-deftest agent-workspace-telegram-bot/opened-again-nothing-twice ()
+  "Closed and opened again in one Emacs, twice, its Agents topic on: polling
+each time, one message an agent, each agent's topic made once.  Opened
+again before it stopped: it goes on."
+  (agent-workspace-telegram-test-crew
+    (let ((agent-workspace-telegram-crew-agents t)
+          (agent-workspace-telegram-crew-activity t)
+          (agent-workspace-telegram-crew-requests t)
+          (chat (plist-get agent-workspace-telegram-test-group :id)))
+      (agent-workspace-telegram-test-crew-link)
+      (agent-workspace-telegram-test-presence-set 'away)
+      (agent-workspace-telegram-bot--crews-look)
+      (agent-workspace-telegram-test-settle 0.3)
+      (let ((sent (length (agent-workspace-telegram-test-bot-sent-to chat)))
+            (topics (length (agent-workspace-telegram-test-bot-calls-of "createForumTopic")))
+            (agent-workspace-telegram-bot-rate 1000))
+        (should (> sent 0))
+        (dotimes (_ 2)
+          (agent-workspace-telegram-test-crew-closes)
+          (agent-workspace-telegram-test-bot--stopped)
+          (agent-workspace-telegram-test-crew-opens)
+          (agent-workspace-telegram-test-wait #'agent-workspace-telegram-test-bot-polling-p "polling again")
+          (agent-workspace-telegram-test-settle 0.3)
+          (should (= (length (agent-workspace-telegram-test-bot-sent-to chat)) sent))
+          (should (= (length (agent-workspace-telegram-test-bot-calls-of "createForumTopic")) topics)))
+        (agent-workspace-telegram-test-crew-closes)
+        (agent-workspace-telegram-test-crew-opens)
+        (agent-workspace-telegram-test-settle 0.6)
+        (should (agent-workspace-telegram-bot-polling-p))
+        (should (agent-workspace-telegram-test-bot-polling-p))
+        (should (= (length (agent-workspace-telegram-test-bot-sent-to chat)) sent))))))
+
+(ert-deftest agent-workspace-telegram-bot/needed-again-at-its-last-call ()
+  "Needed again while it makes its last call: it polls on, not stopped."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (agent-workspace-telegram-bot-need 'crews)
+    (agent-workspace-telegram-test-settle)
+    (agent-workspace-telegram-bot-release 'crews)
+    (agent-workspace-telegram-bot--finish-look (+ (float-time) 60))
+    (should agent-workspace-telegram-bot--finish-last)
+    (should (agent-workspace-telegram-bot-need 'crews))
+    (agent-workspace-telegram-test-settle 0.5)
+    (should (agent-workspace-telegram-bot-polling-p))
+    (should (agent-workspace-telegram-test-bot-polling-p))))
+
+(ert-deftest agent-workspace-telegram-bot/a-poll-called-off-stops-its-curl ()
+  "Stopped, the curl waiting at Telegram is stopped too."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (agent-workspace-telegram-bot-stop)
+    (let* ((process (make-process :name "stand-in-curl" :command '("sleep" "30") :noquery t))
+           (agent-workspace-telegram-bot-http-function (lambda (&rest _) process)))
+      (agent-workspace-telegram-bot-start)
+      (should (process-live-p process))
       (agent-workspace-telegram-bot-stop)
-      (agent-workspace-telegram-bot-start-idle)
-      (timer-event-handler (car timer-idle-list))
+      (should-not (process-live-p process)))))
+
+(ert-deftest agent-workspace-telegram-bot/pairing-without-a-crew ()
+  "No crew open: it runs until you're paired, then stops, what you sent
+forgotten by Telegram; with one open by then, it goes on."
+  (agent-workspace-telegram-test-with
+    (let ((code (agent-workspace-telegram-test-bot-setup-code))
+          (inhibit-message t))
+      (agent-workspace-telegram-test-wait #'agent-workspace-telegram-test-bot-polling-p "polling")
+      (agent-workspace-telegram-test-bot-message (concat "/start " code))
+      (agent-workspace-telegram-test-wait #'agent-workspace-telegram-bot-paired-p "paired")
+      (agent-workspace-telegram-test-bot--stopped)
+      (should-not agent-workspace-telegram-test-bot-updates)
+      (should (equal (length (agent-workspace-telegram-test-bot--sent-texts)) 1))))
+  (agent-workspace-telegram-test-crew
+    (let ((code (agent-workspace-telegram-test-bot-setup-code)))
+      (agent-workspace-telegram-test-bot-message (concat "/start " code))
+      (agent-workspace-telegram-test-wait #'agent-workspace-telegram-bot-paired-p "paired")
+      (agent-workspace-telegram-test-settle 0.5)
+      (should (equal agent-workspace-telegram-bot--needs '(crews)))
       (should (agent-workspace-telegram-bot-polling-p)))))
+
+(ert-deftest agent-workspace-telegram-bot/pairing-given-up ()
+  "No one sent the code in its 10 minutes: dropped, the bot stopped."
+  (agent-workspace-telegram-test-with
+    (let ((inhibit-message t))
+      (agent-workspace-telegram-test-bot-setup-code)
+      (should (agent-workspace-telegram-bot-polling-p))
+      (agent-workspace-telegram-bot--code-expired agent-workspace-telegram-bot--code)
+      (should-not agent-workspace-telegram-bot--code)
+      (agent-workspace-telegram-test-bot--stopped))))
+
+;; ====== WHAT YOU WROTE WHILE IT DIDN'T RUN ======
+
+(ert-deftest agent-workspace-telegram-bot/written-before-it-started ()
+  "A message and a command from before the start: neither passed on nor run,
+told once in each place, with what they said; written after, handled.
+Started once more: not told again."
+  (agent-workspace-telegram-test-crew
+    (agent-workspace-telegram-test-crew-link)
+    (agent-workspace-telegram-bot-stop)
+    (let* ((chat (plist-get agent-workspace-telegram-test-group :id))
+           (thread (agent-workspace-telegram-test-crew-thread "ada"))
+           (before (list :date (- (floor (float-time)) 3600)))
+           (told (lambda ()
+                   (seq-filter (lambda (params) (string-prefix-p "Not delivered" (or (plist-get params :text) "")))
+                               (reverse agent-workspace-telegram-test-bot-sent)))))
+      ;; EXTRA comes after the stand-in's own date: put first here.
+      (cl-letf (((symbol-function 'agent-workspace-telegram-test-bot--now) (lambda () (plist-get before :date))))
+        (agent-workspace-telegram-test-bot-message "deploy **it** now" :chat agent-workspace-telegram-test-group :thread thread)
+        (agent-workspace-telegram-test-bot-message "/sleep" :chat agent-workspace-telegram-test-group :thread thread)
+        (agent-workspace-telegram-test-bot-message nil :voice 3)
+        ;; In a group not linked: a command alone.
+        (agent-workspace-telegram-test-bot-message "lunch?" :chat agent-workspace-telegram-test-other-group)
+        (agent-workspace-telegram-test-bot-message "/link" :chat agent-workspace-telegram-test-other-group))
+      (agent-workspace-telegram-bot-start)
+      (agent-workspace-telegram-test-bot-handled)
+      (agent-workspace-telegram-test-wait (lambda () (= (length (funcall told)) 3)) "told")
+      (should-not (assq 'send agent-workspace-telegram-test-crew-done))
+      (should-not (assq 'sleep agent-workspace-telegram-test-crew-done))
+      (should-not (agent-workspace-telegram-test-bot-calls-of "getFile"))
+      (pcase-let ((`(,topic ,yours ,other) (funcall told)))
+        (should (equal (plist-get topic :chat_id) chat))
+        (should (equal (plist-get topic :message_thread_id) thread))
+        (should (string-search "• deploy **it** now\n• /sleep\n" (plist-get topic :text)))
+        (should (string-search "Send it again" (plist-get topic :text)))
+        (should (equal (plist-get yours :chat_id) 4242))
+        (should (string-search "• a voice note" (plist-get yours :text)))
+        (should (string-search "• /link\n" (plist-get other :text)))
+        (should-not (string-search "lunch" (plist-get other :text))))
+      (agent-workspace-telegram-test-bot-message "and now?" :chat agent-workspace-telegram-test-group :thread thread)
+      (agent-workspace-telegram-test-wait (lambda () (assq 'send agent-workspace-telegram-test-crew-done)) "to ada")
+      (agent-workspace-telegram-bot-stop)
+      (agent-workspace-telegram-bot-start)
+      (agent-workspace-telegram-test-settle 0.1)
+      (should (= (length (funcall told)) 3)))))
+
+(ert-deftest agent-workspace-telegram-bot/a-hundred-written-before-told-once ()
+  "More of them than an answer holds: told once all the same, cut short."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let ((late (lambda (n)
+                  (list :ok t
+                        :result (cl-loop for i from 1 to n
+                                         collect (list :update_id i
+                                                       :message (list :message_id i :from agent-workspace-telegram-test-you
+                                                                      :chat '(:id 4242 :type "private") :date 1 :text "hi")))))))
+      (agent-workspace-telegram-bot--polled (funcall late 100))
+      (should agent-workspace-telegram-bot--late)
+      (agent-workspace-telegram-bot--polled (funcall late 5))
+      (agent-workspace-telegram-test-bot--wait-sent 1)
+      (agent-workspace-telegram-test-settle 0.1)
+      (should (= (length (agent-workspace-telegram-test-bot--sent-texts)) 1))
+      (should (string-search "• and 85 more" (car (agent-workspace-telegram-test-bot--sent-texts)))))))
+
+(ert-deftest agent-workspace-telegram-bot/written-while-out-of-reach-delivered ()
+  "Written while the network is down, the bot running: passed on."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (let* ((agent-workspace-telegram-bot-retries '(0.05))
+           (got nil)
+           (agent-workspace-telegram-bot-message-functions
+            (list (lambda (message _about) (push (plist-get message :text) got) t))))
+      (agent-workspace-telegram-bot--poll-end)
+      (push '("getUpdates" . network-error) agent-workspace-telegram-test-bot-replies)
+      (push '("getUpdates" . network-error) agent-workspace-telegram-test-bot-replies)
+      (setq agent-workspace-telegram-test-bot--polling nil)
+      (agent-workspace-telegram-test-bot-message "still there?")
+      (agent-workspace-telegram-bot--poll)
+      (agent-workspace-telegram-test-wait (lambda () got) "delivered")
+      (should (equal got '("still there?"))))))
 
 ;; ====== CURL ======
 

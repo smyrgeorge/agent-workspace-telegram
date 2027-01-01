@@ -33,10 +33,12 @@
 ;; (emacsclient --eval "(agent-workspace-telegram-agent-request DIR)", nothing
 ;; quoted but the folder).  Emacs answers at once (presence), once Telegram has
 ;; the message (send), or once you answered (ask): out (what it prints), err
-;; (why not), then status (last: the agent command waits for it).  The bot's
-;; token never leaves Emacs.  Only a crew's agent sends or asks, its crew linked
-;; to a group (agent-workspace-telegram-groups.el): in its topic there, your
-;; reply to it as yours there; it's told about it then
+;; (why not), then status (last: the agent command waits for it).  send needs no
+;; bot running; ask runs it until it's answered, out of time or given up (its
+;; folder gone), and is refused while another Emacs runs it: your answer would
+;; go there.  The bot's token never leaves Emacs.  Only a crew's agent sends or
+;; asks, its crew linked to a group (agent-workspace-telegram-groups.el): in its
+;; topic there, your reply to it as yours there; it's told about it then
 ;; (`agent-workspace-context-functions').  Anyone else (another session, a
 ;; script): refused; presence for all.
 
@@ -116,6 +118,9 @@ AGENT nil: not a linked crew's agent."
                  (format-time-string "%H:%M" (plist-get (agent-workspace-telegram-presence-info) :until))))
         ((and (eq op 'ask) (eq (agent-workspace-telegram-presence) 'here))
          "The user is at Emacs: ask them the usual way (AskUserQuestion, or a question on your canvas)")
+        ((and (eq op 'ask) (agent-workspace-telegram-bot-elsewhere))
+         (format "Another Emacs (pid %d) runs the user's Telegram bot, and would get their answer: ask them the usual way"
+                 (agent-workspace-telegram-bot-elsewhere)))
         ((and (memq op '(send ask))
               (>= (length (seq-filter (lambda (time) (> time (- (float-time) 60))) agent-workspace-telegram--agent-sent))
                   agent-workspace-telegram-agent-rate))
@@ -173,44 +178,66 @@ answered, or waiting for the user's answer.  Returns at once."
   t)
 
 ;; ASK
+(defconst agent-workspace-telegram--agent-ask-look 5
+  "Seconds between two looks at whether a question's asker still waits.")
+
 (defun agent-workspace-telegram--agent-ask (dir question options multiple timeout from)
   "Ask QUESTION with OPTIONS (several with MULTIPLE)
 or for your reply's text, FROM who asks
 \(`agent-workspace-telegram--agent-where'): the answer into DIR once given; none
-in TIMEOUT seconds, the message says so."
+in TIMEOUT seconds, or DIR gone (given up), the message says so.  The bot runs
+until then."
   (let* ((picked nil)
          (answered nil)
          (handle nil)
+         (timers nil)
+         (over (lambda ()
+                 (setq answered t)
+                 (mapc #'cancel-timer timers)
+                 (agent-workspace-telegram-bot-release (cons 'ask dir))))
+         (unanswered (lambda (how)
+                       (unless answered
+                         (funcall over)
+                         (agent-workspace-telegram-bot-answered handle how))))
          (answer (lambda (lines shown)
                    (unless answered
-                     (setq answered t)
+                     (funcall over)
                      (agent-workspace-telegram-bot-settled handle shown)
                      (agent-workspace-telegram--agent-done dir 0 (concat (string-join lines "\n") "\n"))))))
-    (setq handle
-          (apply
-           #'agent-workspace-telegram-bot-send
-           (concat question
-                   (cond ((not options) "\n\nReply to this message with your answer.")
-                         (multiple "\n\nPick, then Done.")
-                         (t "")))
-           :buttons (and options (append (mapcar (lambda (option) (list (cons option option))) options)
-                                         (and multiple (list (list (cons "Done" :done))))))
-           :about (list :agent-ask (lambda (text) (funcall answer (list text) text)))
-           :takes-text (not options)
-           :still (lambda () (not answered))
-           :callback (lambda (value _about)
-                       (cond ((not multiple) (funcall answer (list value) value))
-                             ((eq value :done)
-                              (if picked (funcall answer picked (string-join picked ", "))
-                                (agent-workspace-telegram-bot-say "Pick one first.")))
-                             (t (setq picked (if (member value picked) (delete value picked)
-                                               (append picked (list value)))))))
-           from))
-    (run-at-time timeout nil
-                 (lambda ()
-                   (unless answered
-                     (setq answered t)
-                     (agent-workspace-telegram-bot-answered handle "not answered in time"))))))
+    (if (not (agent-workspace-telegram-bot-need (cons 'ask dir)))
+        (progn
+          (funcall over)
+          (agent-workspace-telegram--agent-done dir 1 nil "The Telegram bot didn't start: ask the user the usual way"))
+      (condition-case err
+          (progn
+            (setq handle
+                  (apply
+                   #'agent-workspace-telegram-bot-send
+                   (concat question
+                           (cond ((not options) "\n\nReply to this message with your answer.")
+                                 (multiple "\n\nPick, then Done.")
+                                 (t "")))
+                   :buttons (and options (append (mapcar (lambda (option) (list (cons option option))) options)
+                                                 (and multiple (list (list (cons "Done" :done))))))
+                   :about (list :agent-ask (lambda (text) (funcall answer (list text) text)))
+                   :takes-text (not options)
+                   :still (lambda () (not answered))
+                   :callback (lambda (value _about)
+                               (cond ((not multiple) (funcall answer (list value) value))
+                                     ((eq value :done)
+                                      (if picked (funcall answer picked (string-join picked ", "))
+                                        (agent-workspace-telegram-bot-say "Pick one first.")))
+                                     (t (setq picked (if (member value picked) (delete value picked)
+                                                       (append picked (list value)))))))
+                   from))
+            (setq timers
+                  (list (run-at-time timeout nil unanswered "not answered in time")
+                        (run-at-time agent-workspace-telegram--agent-ask-look agent-workspace-telegram--agent-ask-look
+                                     (lambda ()
+                                       (unless (file-directory-p dir)
+                                         (funcall unanswered "no longer asked")))))))
+        (error (funcall over)
+               (agent-workspace-telegram--agent-done dir 1 nil (error-message-string err)))))))
 
 (defun agent-workspace-telegram--agent-reply-h (message about)
   "Your MESSAGE replying to the agent command's question: its answer.

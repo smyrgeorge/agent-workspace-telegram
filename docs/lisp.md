@@ -7,10 +7,10 @@ here are its interface, their names and arguments kept: your own code may call t
 
 | Command | What it does |
 |---|---|
-| `agent-workspace-telegram-mode` | A global minor mode: its parts loaded and tied to Agent workspace, the bot started once Emacs is idle. Off: the bot stopped, untied |
+| `agent-workspace-telegram-mode` | A global minor mode: its parts loaded and tied to Agent workspace, the bot run while a crew is open ([When it runs](the-bot.md#when-it-runs)). Off: the bot stopped, untied |
 | `agent-workspace-telegram-bot-setup` | Set the bot up, or again: its token checked and kept, then paired with you |
 | `agent-workspace-telegram-bot-forget` | Forget the bot: its token deleted where it's kept, its pairing gone |
-| `agent-workspace-telegram-bot-start`, `agent-workspace-telegram-bot-stop` | Start or stop polling Telegram |
+| `agent-workspace-telegram-bot-start`, `agent-workspace-telegram-bot-stop` | Start or stop polling Telegram by hand. Not started while another Emacs runs it. Started so, it runs until you stop it, or the last crew closes |
 | `agent-workspace-telegram-crew-link` | Link a crew to a Telegram group in one tap: a QR code and a link |
 | `agent-workspace-telegram-crew-unlink` | Unlink a crew from its group |
 

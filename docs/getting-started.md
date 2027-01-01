@@ -63,8 +63,8 @@ Then, once:
    the crew's project, `M-x agent-workspace-telegram-crew-link`, then scan its QR code (or open its link), pick the group
    and confirm the bot as its admin. Each agent gets a topic there ([A crew in a group](groups.md)).
 
-The bot runs while the mode is on: it starts polling Telegram once Emacs is idle after starting. Your presence (at
-Emacs or away) decides what reaches you by itself: tell the package where you keep it ([Your
+With the mode on, the bot runs while a crew is open in this Emacs, and in one Emacs at a time ([When it
+runs](the-bot.md#when-it-runs)). Your presence (at Emacs or away) decides what reaches you by itself: tell the package where you keep it ([Your
 presence](the-bot.md#your-presence)).
 
 What the group holds:

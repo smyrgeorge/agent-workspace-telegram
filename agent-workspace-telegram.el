@@ -33,8 +33,8 @@
 ;; (github.com/smyrgeorge/agent-workspace).
 ;;
 ;; This file holds its options, each section saying what it's about, and
-;; `agent-workspace-telegram-mode', which runs the bot and ties it to
-;; Agent workspace.  Its parts, in agent-workspace-telegram-parts.el's
+;; `agent-workspace-telegram-mode', which ties the bot to Agent workspace: it
+;; runs while a crew is open in this Emacs, in one Emacs at a time.  Its parts, in agent-workspace-telegram-parts.el's
 ;; order, are loaded as the mode starts: loading this file alone changes
 ;; nothing.
 ;;
@@ -72,9 +72,11 @@
 ;; 32 random characters, good for 10 minutes and
 ;; `agent-workspace-telegram-bot-pairing-tries' wrong ones (anyone may send
 ;; one: each said, with who; then dropped, M-x
-;; agent-workspace-telegram-bot-setup again).  It runs while
-;; `agent-workspace-telegram-mode' is on (polling Telegram: one call
-;; waiting at a time).  M-x agent-workspace-telegram-bot-forget undoes it
+;; agent-workspace-telegram-bot-setup again).  With
+;; `agent-workspace-telegram-mode' on, it runs (polling Telegram: one call
+;; waiting at a time) while a crew is open in this Emacs, and while it's being
+;; paired or an agent's question waits; in one Emacs at a time, as a lock
+;; beside `agent-workspace-telegram-bot-file' says.  M-x agent-workspace-telegram-bot-forget undoes it
 ;; (revoke the token in Telegram too).  Its calls go through curl, the
 ;; token on no command line (its stdin) and in nothing said ([redacted]).
 (defcustom agent-workspace-telegram-bot-file
@@ -618,8 +620,8 @@ nil: it's told only how to answer a message from Telegram."
 
 ;; ====== THE MODE ======
 
-(declare-function agent-workspace-telegram-bot-start-idle "agent-workspace-telegram-bot")
-(declare-function agent-workspace-telegram-bot-stop "agent-workspace-telegram-bot")
+(declare-function agent-workspace-telegram-bot-crews-look-soon "agent-workspace-telegram-bot")
+(declare-function agent-workspace-telegram-bot--unneeded "agent-workspace-telegram-bot")
 (declare-function agent-workspace-telegram-crew-talk--watch-sessions "agent-workspace-telegram-crew-talk")
 
 (defconst agent-workspace-telegram--mode-hooks
@@ -661,6 +663,9 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-crew-setting-functions agent-workspace-telegram-crew-threads--setting-h)
     (agent-workspace-closing-functions agent-workspace-telegram-crew-threads--forget)
     (agent-workspace-context-functions agent-workspace-telegram-agent-context)
+    (agent-workspace-change-functions agent-workspace-telegram-bot--crews-h)
+    ;; After Agent workspace's own, which closes the crews.
+    (kill-emacs-hook agent-workspace-telegram-bot--quit-h 90)
     ;; Its own: what its parts tell each other.
     (agent-workspace-telegram-bot-group-functions agent-workspace-telegram-group-crew)
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram-groups--command-h -60)
@@ -724,10 +729,8 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram--agent-reply-h))
   "The hooks the mode adds: ((HOOK FUNCTION DEPTH)...), in this order.
 Agent workspace's, agent-shell's for its sessions, `kill-emacs-hook' for
-its live messages; then its own, what its parts tell each other.")
-
-(defvar agent-workspace-telegram--start-timer nil
-  "The bot's start as the mode starts, waiting for Emacs to be idle.")
+its live messages and the bot's lock; then its own, what its parts tell
+each other.")
 
 (defun agent-workspace-telegram--mode-hooks-add ()
   "The mode's hooks added, those not there already."
@@ -735,30 +738,26 @@ its live messages; then its own, what its parts tell each other.")
     (add-hook hook function depth)))
 
 (defun agent-workspace-telegram--mode-start ()
-  "Its parts loaded, its hooks added, the bot started once Emacs is idle."
+  "Its parts loaded, its hooks added, the bot started if a crew is open."
   (require 'agent-workspace-telegram-parts)
   (agent-workspace-telegram--mode-hooks-add)
   (agent-workspace-telegram-crew-talk--watch-sessions)
-  (when (timerp agent-workspace-telegram--start-timer)
-    (cancel-timer agent-workspace-telegram--start-timer))
-  (setq agent-workspace-telegram--start-timer (agent-workspace-telegram-bot-start-idle)))
+  (agent-workspace-telegram-bot-crews-look-soon))
 
 (defun agent-workspace-telegram--mode-stop ()
   "What `agent-workspace-telegram--mode-start' did, undone: the bot stopped."
-  (when (timerp agent-workspace-telegram--start-timer)
-    (cancel-timer agent-workspace-telegram--start-timer))
-  (setq agent-workspace-telegram--start-timer nil)
-  (when (fboundp 'agent-workspace-telegram-bot-stop)
-    (agent-workspace-telegram-bot-stop))
+  (when (fboundp 'agent-workspace-telegram-bot--unneeded)
+    (agent-workspace-telegram-bot--unneeded))
   (pcase-dolist (`(,hook ,function) agent-workspace-telegram--mode-hooks)
     (remove-hook hook function)))
 
 ;;;###autoload
 (define-minor-mode agent-workspace-telegram-mode
-  "Run the bot, and tie the crews' Telegram groups to Agent workspace.
-Its parts are loaded as it starts; the bot, once set up and paired
-\(`agent-workspace-telegram-bot-setup'), starts polling Telegram once
-Emacs is idle, and the crews linked to a group
+  "Run the bot while a crew is open, its Telegram group tied to it.
+Its parts are loaded as it starts.  The bot, once set up and paired
+\(`agent-workspace-telegram-bot-setup'), polls Telegram from the first crew
+opened in this Emacs until the last one is closed, unless another Emacs
+runs it; the crews linked to a group
 \(`agent-workspace-telegram-crew-link') reach you there.  Off: the bot
 stopped, nothing of it tied to Agent workspace."
   :global t

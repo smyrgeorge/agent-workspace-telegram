@@ -30,31 +30,26 @@ Agent UI and agent-shell come with Agent workspace."
 
 (ert-deftest agent-workspace-telegram/mode-ties-and-unties ()
   "On (as the helper has it): each of its hooks on what isn't its own
-added, in its order.  Off: each removed, the bot stopped, its start
-waiting cancelled.  On again: added again, the bot's start waiting for
-Emacs to be idle."
+added, in its order.  Off: each removed, the bot stopped, whatever
+needed it.  On again: added again, the bot not started with no crew open."
   (agent-workspace-telegram-test-with
     (pcase-dolist (`(,hook ,function) agent-workspace-telegram--mode-hooks)
       (should (memq function (default-value hook))))
     (agent-workspace-telegram-test-bot-paired)
-    (should (agent-workspace-telegram-bot-polling-p))
+    (should (agent-workspace-telegram-bot-need 'crews))
     (unwind-protect
         (progn
           (agent-workspace-telegram-mode -1)
           (should-not (agent-workspace-telegram-bot-polling-p))
           (pcase-dolist (`(,hook ,function) agent-workspace-telegram--mode-hooks)
             (should-not (memq function (default-value hook))))
-          (let ((timer-idle-list nil))
-            (agent-workspace-telegram-mode 1)
-            (should (timerp agent-workspace-telegram--start-timer))
-            (pcase-dolist (`(,hook ,function) agent-workspace-telegram--mode-hooks)
-              (should (memq function (default-value hook))))
-            (should (memq agent-workspace-telegram--start-timer timer-idle-list))
-            (timer-event-handler agent-workspace-telegram--start-timer)
-            (should (agent-workspace-telegram-bot-polling-p))))
-      (agent-workspace-telegram-mode 1)
-      (when (timerp agent-workspace-telegram--start-timer)
-        (cancel-timer agent-workspace-telegram--start-timer)))))
+          (should-not agent-workspace-telegram-bot--needs)
+          (agent-workspace-telegram-mode 1)
+          (pcase-dolist (`(,hook ,function) agent-workspace-telegram--mode-hooks)
+            (should (memq function (default-value hook))))
+          (agent-workspace-telegram-test-settle)
+          (should-not (agent-workspace-telegram-bot-polling-p)))
+      (agent-workspace-telegram-mode 1))))
 
 (defvar agent-workspace-hand-functions)
 

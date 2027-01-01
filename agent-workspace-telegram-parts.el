@@ -36,6 +36,7 @@
                        load-path)))
   (require 'agent-workspace-telegram)
   (require 'agent-workspace-telegram-bot-http)
+  (require 'agent-workspace-telegram-bot-lock)
   (require 'agent-workspace-telegram-bot)
   (require 'agent-workspace-telegram-crews)
   (require 'agent-workspace-telegram-crew-questions)

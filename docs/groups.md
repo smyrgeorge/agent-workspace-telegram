@@ -18,8 +18,9 @@ By hand instead: add the bot to the group, make it an admin with **Manage Topics
 The bot hears you there, and you alone. Added to a group by anyone else, it leaves. @BotFather must let your bot join
 groups (`/setjoingroups`: Enable, its default).
 
-Each computer needs a bot of its own: Telegram gives a bot's messages to one program only, so two Emacs sharing a bot
-lose messages to each other.
+Each computer needs a bot of its own: Telegram gives a bot's messages to one program only, so two computers sharing a
+bot lose messages to each other. On one computer, the bot runs in one Emacs at a time, while a crew is open there
+([When it runs](the-bot.md#when-it-runs)).
 
 Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
 renamed, or given another role, renames its topic. A

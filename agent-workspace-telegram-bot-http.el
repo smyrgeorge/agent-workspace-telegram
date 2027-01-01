@@ -45,6 +45,9 @@
 (require 'subr-x)
 (require 'agent-workspace-telegram)
 
+;; Defined by a later part, loaded after this one.
+(declare-function agent-workspace-telegram-bot--token-get "agent-workspace-telegram-bot")
+
 (defvar agent-workspace-telegram-bot--token nil
   "The bot's token, read where it's kept once, held in memory only.")
 
@@ -143,10 +146,28 @@ to its :timeout."
     (process-send-eof process)
     process))
 
+(defvar agent-workspace-telegram-bot--under-way 0
+  "Calls under way: not answered yet, or waiting to be made again.
+Not getUpdates, which waits for an update.")
+
 (defun agent-workspace-telegram-bot-call (method params &optional callback)
   "Call the Bot API's METHOD with PARAMS (a plist; a file's value (:file PATH));
-CALLBACK, if any, gets the answer (a plist, or nil)."
-  (funcall agent-workspace-telegram-bot-http-function method params (or callback #'ignore)))
+CALLBACK, if any, gets the answer (a plist, or nil).  The bot needn't run: its
+token is read first if it wasn't yet."
+  (unless agent-workspace-telegram-bot--token
+    (agent-workspace-telegram-bot--token-get))
+  (let ((callback (or callback #'ignore)))
+    (if (equal method "getUpdates")
+        (funcall agent-workspace-telegram-bot-http-function method params callback)
+      (cl-incf agent-workspace-telegram-bot--under-way)
+      (condition-case err
+          (funcall agent-workspace-telegram-bot-http-function method params
+                   (lambda (answer)
+                     (cl-decf agent-workspace-telegram-bot--under-way)
+                     (funcall callback answer)))
+        ;; Not made (no curl): nothing will answer it.
+        (error (cl-decf agent-workspace-telegram-bot--under-way)
+               (signal (car err) (cdr err)))))))
 
 ;; DOWNLOADING
 ;; A file Telegram keeps (a voice note you sent): getFile gives its path, then

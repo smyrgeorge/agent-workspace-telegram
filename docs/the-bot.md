@@ -18,8 +18,8 @@ To set it up:
 3. Emacs shows a QR code and a link. Scan the code with your phone, or open the link, then press **Start** in
    Telegram. Its code is good for 10 minutes, and for 5 wrong tries: Emacs says who sent them.
 
-You're paired: the bot talks to you alone, and ignores anyone else. It runs while `agent-workspace-telegram-mode` is
-on, polling Telegram once Emacs is idle after starting.
+You're paired: the bot talks to you alone, and ignores anyone else. This works with no crew open: the bot runs until
+you're paired, or its code is no longer good.
 
 | Command | What |
 |---|---|
@@ -28,6 +28,24 @@ on, polling Telegram once Emacs is idle after starting.
 
 Its token is on no command line and in nothing Emacs says (`[redacted]`). It sends at most 20 messages a minute; more
 wait their turn.
+
+## When it runs
+
+With `agent-workspace-telegram-mode` on, the bot polls Telegram while a crew is open in this Emacs:
+
+- It starts with the first crew you open, and stops once the last one is closed, or its last agent is gone. What the
+  closing sends (topics closed, messages brought up to date) is sent first.
+- A crew asleep or paused is open.
+- With no crew open, it runs while you pair it, and while a question of the [agent command](#the-agent-command) waits.
+
+**In one Emacs at a time.** Telegram gives your messages to one caller only. The Emacs that runs the bot has a lock, a
+file beside `agent-workspace-telegram-bot-file` with its process id. In another Emacs, a crew you open works, but its
+bot doesn't start: Emacs says so once, with the process id of the one that runs it, and looks again every minute. It
+starts there once the first one has stopped the bot, or is gone. Until then, answer that crew in its Emacs.
+
+**What you wrote while it didn't run** isn't passed to an agent, and a command isn't run: Telegram keeps it for up to a
+day, and it may no longer hold. Once the bot starts, it says in that chat or topic what wasn't delivered. Send it again
+if you still want it. What you write while Emacs is only [out of reach](#while-telegram-is-out-of-reach) is delivered.
 
 ## How an agent's Markdown shows
 
@@ -115,5 +133,6 @@ emacsclient --eval "(agent-workspace-telegram-agent-request \"$dir\")"
 Emacs answers in that folder: `out` (what the command prints), `err` (why not), then `status` (0 done, 1 not done),
 once Telegram has the message (`send`), at once (`presence`), or once you answered (`ask`). Only a crew's agent, its
 crew linked to a group, sends or asks; anyone else is refused, and `presence` answers anyone. Nothing goes while you're
-quiet, at most `agent-workspace-telegram-agent-rate` messages a minute. Without a command (its default), agents are told only how to answer
+quiet, at most `agent-workspace-telegram-agent-rate` messages a minute. `send` doesn't need the bot to run. `ask` runs it
+until you answer, its time is over, or the command is stopped; while another Emacs runs the bot, `ask` is refused. Without a command (its default), agents are told only how to answer
 a message from Telegram.
