@@ -418,19 +418,15 @@ said, the others told still.  Whoever keeps your presence calls it."
 Not while another Emacs runs it: said.  Non-nil if it polls."
   (interactive)
   (agent-workspace-telegram-bot--finish-cancel)
-  (when (agent-workspace-telegram-bot--token-get)
-    (condition-case err
-        (if-let* ((pid (agent-workspace-telegram-bot--lock-take)))
-            (agent-workspace-telegram-bot--held pid)
-          (agent-workspace-telegram-bot--held-end)
-          (unless agent-workspace-telegram-bot--polling
-            (setq agent-workspace-telegram-bot--polling t
-                  agent-workspace-telegram-bot--failures 0
-                  agent-workspace-telegram-bot--started (floor (float-time)))
-            (agent-workspace-telegram-bot--poll)
-            (when (agent-workspace-telegram-bot-paired-p)
-              (run-hooks 'agent-workspace-telegram-bot-started-functions))))
-      (file-error (message "Telegram bot: not started, its lock can't be made: %s" (error-message-string err)))))
+  (when (and (agent-workspace-telegram-bot--token-get)
+             (agent-workspace-telegram-bot--lock-ours)
+             (not agent-workspace-telegram-bot--polling))
+    (setq agent-workspace-telegram-bot--polling t
+          agent-workspace-telegram-bot--failures 0
+          agent-workspace-telegram-bot--started (floor (float-time)))
+    (agent-workspace-telegram-bot--poll)
+    (when (agent-workspace-telegram-bot-paired-p)
+      (run-hooks 'agent-workspace-telegram-bot-started-functions)))
   agent-workspace-telegram-bot--polling)
 
 (defun agent-workspace-telegram-bot-stop ()
@@ -2046,6 +2042,17 @@ Stopped by hand, it stays so until a crew opens with none open before."
   "A user error if another Emacs runs the bot, saying which."
   (when-let* ((pid (agent-workspace-telegram-bot-elsewhere)))
     (user-error "Another Emacs (pid %d) runs the Telegram bot: set it up there, or close its crews first" pid)))
+
+(defun agent-workspace-telegram-bot--lock-ours ()
+  "The bot's lock taken: non-nil if this Emacs has it, else why not is said."
+  (condition-case err
+      (if-let* ((pid (agent-workspace-telegram-bot--lock-take)))
+          (progn (agent-workspace-telegram-bot--held pid) nil)
+        (agent-workspace-telegram-bot--held-end)
+        t)
+    (file-error
+     (message "Telegram bot: not started, its lock can't be made: %s" (error-message-string err))
+     nil)))
 
 (defun agent-workspace-telegram-bot--held (pid)
   "The bot not started, as the Emacs of PID runs it: said once.

@@ -1403,6 +1403,22 @@ again before it stopped: it goes on."
       (agent-workspace-telegram-bot-stop)
       (should-not (process-live-p process)))))
 
+(ert-deftest agent-workspace-telegram-bot/its-lock-not-made ()
+  "Its lock can't be made: not started, why said; without curl, that error
+is its own."
+  (agent-workspace-telegram-test-with
+    (agent-workspace-telegram-test-bot-paired)
+    (agent-workspace-telegram-bot-stop)
+    (let ((said nil))
+      (cl-letf (((symbol-function 'agent-workspace-telegram-bot--lock-take)
+                 (lambda () (signal 'file-error '("Making lock" "Read-only file system"))))
+                ((symbol-function 'message) (lambda (format &rest args) (push (apply #'format format args) said))))
+        (should-not (agent-workspace-telegram-bot-start)))
+      (should (string-search "Read-only file system" (car said))))
+    (let ((agent-workspace-telegram-bot-http-function
+           (lambda (&rest _) (signal 'file-missing '("Searching for program" "No such file or directory" "curl")))))
+      (should-error (agent-workspace-telegram-bot-start) :type 'file-missing))))
+
 (ert-deftest agent-workspace-telegram-bot/pairing-without-a-crew ()
   "No crew open: it runs until you're paired, then stops, what you sent
 forgotten by Telegram; with one open by then, it goes on."
