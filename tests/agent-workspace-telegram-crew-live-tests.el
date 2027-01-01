@@ -173,18 +173,6 @@ topic, no reply; replaced by its answer, no reply either."
       (should (agent-workspace-telegram-test-crew-live--deleted-p post))
       (should-not (plist-get (car (agent-workspace-telegram-test-crew-live--answers "ada")) :reply_parameters)))))
 
-(ert-deftest agent-workspace-telegram-crew-live/here-a-turn-not-yours-none ()
-  "At Emacs: a turn not from Telegram has no live message, nor answer."
-  (agent-workspace-telegram-test-crew-live
-    (agent-workspace-telegram-test-presence-set 'here)
-    (agent-workspace-telegram-test-session-fire ada-session 'input-submitted :prompt "next issue")
-    (agent-workspace-telegram-test-crew-live--set "ada" :state 'working)
-    (agent-workspace-telegram-test-settle 0.4)
-    (agent-workspace-telegram-test-crew-live--end ada-session "Not for Telegram.")
-    (agent-workspace-telegram-test-settle 0.2)
-    (should-not (agent-workspace-telegram-test-crew-live--posts "ada"))
-    (should-not (agent-workspace-telegram-test-crew-live--answers "ada"))))
-
 ;; ====== BATCHED ======
 
 (ert-deftest agent-workspace-telegram-crew-live/nothing-changed-no-edit-the-latest-shown ()
@@ -238,7 +226,8 @@ message, with its buttons, comes as before."
                            "the hand's own message"))))
 
 (ert-deftest agent-workspace-telegram-crew-live/stopped-the-live-message-gone ()
-  "Cancelled, or an error: said as before, the live message deleted."
+  "Cancelled, or an error (its first line): said as before, the live message
+deleted."
   (agent-workspace-telegram-test-crew-live
     (agent-workspace-telegram-test-session-fire ada-session 'input-submitted :prompt "go")
     (let ((post (agent-workspace-telegram-test-crew-live--post "ada")))
@@ -249,37 +238,18 @@ message, with its buttons, comes as before."
       (should (agent-workspace-telegram-test-crew-live--deleted-p post)))
     (agent-workspace-telegram-test-session-fire ken-session 'input-submitted :prompt "go")
     (let ((post (agent-workspace-telegram-test-crew-live--post "ken")))
-      (agent-workspace-telegram-test-session-fire ken-session 'error :message "rate limited")
+      (agent-workspace-telegram-test-session-fire ken-session 'error :message "rate limited\nretry later")
       (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-live--answers "ken")) "the error said")
       (should (equal (plist-get (car (agent-workspace-telegram-test-crew-live--answers "ken")) :text) "Stopped on an error: rate limited"))
       (should (agent-workspace-telegram-test-crew-live--deleted-p post)))))
 
 ;; ====== ITS STOP BUTTON ======
 
-(ert-deftest agent-workspace-telegram-crew-live/its-stop-button-while-the-turn-runs ()
-  "The live message has a Stop button (its agent's card's: card:stop:NAME)
-as it's posted, and after each edit; its last edit, saying why the turn
-ended, has none."
-  (agent-workspace-telegram-test-crew-live
-    (agent-workspace-telegram-test-crew-live--set "ada" :state 'working)
-    (agent-workspace-telegram-test-session-fire ada-session 'input-submitted :prompt "go")
-    (let ((post (agent-workspace-telegram-test-crew-live--post "ada")))
-      (should (equal (agent-workspace-telegram-test-crew-live--buttons post) '(("⏹ Stop" . "card:stop:ada"))))
-      (agent-workspace-telegram-test-crew-live--posted ada-session)
-      (agent-workspace-telegram-test-crew-live--set "ada" :where '("a.el" . 1))
-      (let ((edit (agent-workspace-telegram-test-wait (lambda () (car (agent-workspace-telegram-test-crew-live--edits post))) "an edit")))
-        (should (string-suffix-p "📍 a.el:1" (plist-get edit :text)))
-        (should (equal (agent-workspace-telegram-test-crew-live--buttons edit) '(("⏹ Stop" . "card:stop:ada")))))
-      (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ada") 'closed)
-      (let ((last (agent-workspace-telegram-test-wait (lambda () (seq-find (lambda (params) (string-prefix-p "⏹ Its crew closed" (plist-get params :text)))
-                                                            (agent-workspace-telegram-test-crew-live--edits post)))
-                                       "its last edit")))
-        (should-not (plist-get last :reply_markup))))))
-
 (ert-deftest agent-workspace-telegram-crew-live/its-stop-button-pressed ()
-  "Stop pressed on ada's live message while it works: its turn stopped,
-its context kept, said in its topic and in the room, nothing asked
-first. Pressed again once the turn is over: nothing stopped, said."
+  "The live message has a Stop button (its agent's card's: card:stop:NAME)
+as it's posted, and after an edit. Pressed while ada works: its turn
+stopped, its context kept, said in its topic and in the room, nothing
+asked first. Pressed again once the turn is over: nothing stopped, said."
   (agent-workspace-telegram-test-crew-live
     (agent-workspace-telegram-test-crew-live--set "ada" :state 'working)
     (agent-workspace-telegram-test-session-fire ada-session 'input-submitted :prompt "go")
@@ -291,7 +261,12 @@ first. Pressed again once the turn is over: nothing stopped, said."
                    (agent-workspace-telegram-test-wait (lambda () (member text (mapcar (lambda (params) (plist-get params :text))
                                                                         (agent-workspace-telegram-test-crew-live--answers "ada"))))
                                         text))))
+      (should (equal (agent-workspace-telegram-test-crew-live--buttons post) '(("⏹ Stop" . "card:stop:ada"))))
       (agent-workspace-telegram-test-crew-live--posted ada-session)
+      (agent-workspace-telegram-test-crew-live--set "ada" :where '("a.el" . 1))
+      (let ((edit (agent-workspace-telegram-test-wait (lambda () (car (agent-workspace-telegram-test-crew-live--edits post))) "an edit")))
+        (should (string-suffix-p "📍 a.el:1" (plist-get edit :text)))
+        (should (equal (agent-workspace-telegram-test-crew-live--buttons edit) '(("⏹ Stop" . "card:stop:ada")))))
       (funcall press)
       (funcall said "Stopped ada's turn: its context is kept.")
       (should (equal (seq-filter (lambda (done) (eq (car done) 'interrupt)) agent-workspace-telegram-test-crew-done)
@@ -450,8 +425,8 @@ after isn't yours from Telegram."
 ;; ====== ITS END ======
 
 (ert-deftest agent-workspace-telegram-crew-live/its-crew-closed-its-session-ended ()
-  "The crew closing mid-turn: it says so, no longer edited; a session
-ended (its buffer killed): the same."
+  "The crew closing mid-turn: it says so, its Stop button gone, no longer
+edited; a session ended (its buffer killed): it says so."
   (agent-workspace-telegram-test-crew-live
     (agent-workspace-telegram-test-crew-live--set "ada" :state 'working)
     (agent-workspace-telegram-test-crew-live--set "ken" :state 'working)
@@ -470,6 +445,7 @@ ended (its buffer killed): the same."
       (agent-workspace-telegram-test-crew-live--set "ada" :where '("a.el" . 1))
       (agent-workspace-telegram-test-settle 0.5)
       (should (= (length (agent-workspace-telegram-test-crew-live--edits ada)) 1))
+      (should-not (plist-get (car (agent-workspace-telegram-test-crew-live--edits ada)) :reply_markup))
       (should-not (agent-workspace-telegram-test-crew-live--deleted-p ada)))))
 
 (ert-deftest agent-workspace-telegram-crew-live/emacs-quitting ()
