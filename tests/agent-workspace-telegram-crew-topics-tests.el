@@ -45,15 +45,6 @@ kept with the link; given again, not made again."
                    (agent-workspace-telegram-test-crew-agent "ken")))
     (should-not (agent-workspace-telegram-crew-topic-agent agent-workspace-telegram-test-crew-topics--group 1))))
 
-(ert-deftest agent-workspace-telegram-crew-topics/an-agent-joining ()
-  (agent-workspace-telegram-test-crew
-    (agent-workspace-telegram-test-crew-link)
-    (let ((eve (list :name "eve" :role "tester" :colour "green" :project "/proj/" :state 'waking)))
-      (setq agent-workspace-telegram-test-crew-agents (append agent-workspace-telegram-test-crew-agents (list eve)))
-      (run-hook-with-args 'agent-workspace-change-functions eve 'created)
-      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-thread "eve")) "eve's topic"))
-    (should (equal (car (last (agent-workspace-telegram-test-crew-topics--made))) '("eve · tester" 9367192)))))
-
 (ert-deftest agent-workspace-telegram-crew-topics/asked-twice-made-once ()
   (agent-workspace-telegram-test-crew
     (agent-workspace-telegram-groups--link "/proj/" agent-workspace-telegram-test-group nil)
@@ -84,8 +75,9 @@ kept with the link; given again, not made again."
                      (list (list thread "ava · builder") (list thread "ava · lead")))))))
 
 (ert-deftest agent-workspace-telegram-crew-topics/a-worker-s-keeps-its-name ()
-  "A worker's topic: made \"bob · worker\", with an issue or none; taking
-and finishing issues calls nothing; a new name renames it."
+  "A worker joining: its topic made, \"bob · worker\", with an issue or none,
+its colour's icon; taking and finishing issues calls nothing; a new name
+renames it."
   (agent-workspace-telegram-test-crew
     (agent-workspace-telegram-test-crew-link)
     (let ((bob (agent-workspace-telegram-test-crew-worker "bob"))
@@ -95,7 +87,7 @@ and finishing issues calls nothing; a new name renames it."
         (run-hook-with-args 'agent-workspace-change-functions worker 'created)
         (agent-workspace-telegram-test-wait
          (lambda () (agent-workspace-telegram-test-crew-thread (plist-get worker :name))) "its topic"))
-      (should (equal (mapcar #'car (last (agent-workspace-telegram-test-crew-topics--made) 2)) '("bob · worker" "eve · worker")))
+      (should (equal (last (agent-workspace-telegram-test-crew-topics--made) 2) '(("bob · worker" 9367192) ("eve · worker" 9367192))))
       (agent-workspace-telegram-test-settle 0.2)
       (let ((made (length (agent-workspace-telegram-test-crew-topics--made))))
         (agent-workspace-telegram-test-crew-takes bob "builder" "proj-1")
