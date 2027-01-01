@@ -293,8 +293,11 @@ open with the crew back: sent again as you go away."
 
 (ert-deftest agent-workspace-telegram-crew-coordinator/an-agent-workspace-without-questions ()
   "An Agent workspace without questions: you going away sends raised hands
-as before, and nothing fails."
+as before, no question, and nothing fails."
   (agent-workspace-telegram-test-coordinator
+    ;; One open, its hook not told: only `agent-workspace-questions' has it.
+    (let ((agent-workspace-question-functions nil))
+      (agent-workspace-telegram-test-coordinator--open "q1"))
     (cl-letf (((symbol-function 'agent-workspace-questions) nil))
       (agent-workspace-telegram-test-presence-set 'here)
       (agent-workspace-telegram-crew-coordinator--presence-h 'here 'away)
