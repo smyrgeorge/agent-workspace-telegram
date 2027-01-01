@@ -87,8 +87,10 @@ anything else, none."
 
 (ert-deftest agent-workspace-telegram-commands/status ()
   "What waits for you, sent again below with its buttons (the earlier
-one's gone); each crew open, its group, its agents; your presence."
+one's gone); each crew open, its group, its agents, each with its role, or
+as a worker with none; your presence."
   (agent-workspace-telegram-test-crew
+    (plist-put (agent-workspace-telegram-test-crew-agent "ken") :role nil)
     (let ((agent-workspace-telegram-test-presence-change-functions nil)
           (waits t))
       (agent-workspace-telegram-test-presence-set 'here)
@@ -100,24 +102,16 @@ one's gone); each crew open, its group, its agents; your presence."
         (let ((first-id (plist-get (car (last agent-workspace-telegram-test-bot-sent)) :message_id))
               (text (agent-workspace-telegram-test-commands--say "/status")))
           (should (string-prefix-p "Waiting on you: 1 (sent again below)." text))
-          (should (string-search "crew · proj (no group: /link in one):\n• ada (builder): working\n• ken (reviewer): at the desk" text))
+          (should (string-search "crew · proj (no group: /link in one):\n• ada (builder): working\n• ken (worker): at the desk" text))
           (should (string-suffix-p "You: here." text))
           (agent-workspace-telegram-test-wait (lambda () (equal (plist-get (agent-workspace-telegram-test-bot-last-sent) :text) "Allow npm install?"))
                                "sent again")
           (should (plist-get (agent-workspace-telegram-test-bot-last-sent) :reply_markup))
           (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-of "editMessageText")) "the first one's gone")
           (should (equal (plist-get (car (agent-workspace-telegram-test-bot-calls-of "editMessageText")) :message_id) first-id)))
+        (plist-put (agent-workspace-telegram-test-crew-agent "ken") :role "reviewer")
         (agent-workspace-telegram-test-crew-link)
         (should (string-search "crew · proj (Crew proj):" (agent-workspace-telegram-status-text nil)))))))
-
-(ert-deftest agent-workspace-telegram-commands/status-a-worker ()
-  "A worker in /status: worker with no issue, its role with one."
-  (agent-workspace-telegram-test-crew
-    (let ((bob (agent-workspace-telegram-test-crew-worker "bob")))
-      (cl-letf (((symbol-function 'agent-workspace-state-text) (lambda (_agent) "at the desk")))
-        (should (string-search "• bob (worker): at the desk" (agent-workspace-telegram-status-text nil)))
-        (plist-put bob :role "builder")
-        (should (string-search "• bob (builder): at the desk" (agent-workspace-telegram-status-text nil)))))))
 
 (ert-deftest agent-workspace-telegram-commands/status-a-permission-as-it-is ()
   "A permission waiting in a crew with no group: its command as it is."

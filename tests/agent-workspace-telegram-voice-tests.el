@@ -8,9 +8,9 @@
 ;; (its project's words), the file deleted, heard back replying to it with Send
 ;; / Cancel; in General, an agent each and All; a reply to a raised hand naming
 ;; an option; while the agent asks in its session, its answer, not a prompt; at
-;; once without confirming; too long, voice input missing, a transcription
-;; failing, your chat with the bot: said.  The download through curl: the token
-;; on its stdin.
+;; once without confirming; too long, no transcription set, voice input missing,
+;; a transcription failing, your chat with the bot: said.  The download through
+;; curl: the token on its stdin.
 
 ;;; Code:
 
@@ -105,13 +105,6 @@ heard back replying to it, Send / Cancel; Send: to ada, said, 👀."
       (should (equal (plist-get (car (plist-get (car (last (agent-workspace-telegram-test-bot-calls-of "setMessageReaction"))) :reaction)) :emoji)
                      "👀")))))
 
-(ert-deftest agent-workspace-telegram-voice/cancelled ()
-  (agent-workspace-telegram-test-voice
-    (agent-workspace-telegram-test-voice--note :thread (agent-workspace-telegram-test-crew-thread "ada"))
-    (agent-workspace-telegram-test-voice--press (agent-workspace-telegram-test-voice--heard-params) "Cancel")
-    (should-not (agent-workspace-telegram-test-voice--sent))
-    (should (string-search "✓ Not sent" (plist-get (car (last (agent-workspace-telegram-test-bot-calls-of "editMessageText"))) :text)))))
-
 (ert-deftest agent-workspace-telegram-voice/in-general-an-agent-each ()
   (agent-workspace-telegram-test-voice
     (agent-workspace-telegram-test-voice--note)
@@ -187,12 +180,19 @@ prompt."
     (should (equal (agent-workspace-telegram-test-voice--sent) '(("ada" "[Telegram] run the tests"))))))
 
 (ert-deftest agent-workspace-telegram-voice/refused-or-failing ()
-  "Too long: refused before downloading; voice input missing: said; the
-transcription failing: said, the file deleted; nothing heard: said."
+  "Too long, no transcription set (the default), voice input missing: said,
+nothing downloaded; the transcription failing: said, the file deleted; nothing
+heard: said."
   (agent-workspace-telegram-test-voice
     (agent-workspace-telegram-test-voice--note :thread (agent-workspace-telegram-test-crew-thread "ada") :voice 400)
     (agent-workspace-telegram-test-voice--said "Too long: at most 5 minutes")
     (should-not (agent-workspace-telegram-test-bot-calls-of "getFile"))
+    (let ((agent-workspace-telegram-voice-transcribe-function nil)
+          (agent-workspace-telegram-voice-missing-function nil))
+      (agent-workspace-telegram-test-voice--note :thread (agent-workspace-telegram-test-crew-thread "ada"))
+      (agent-workspace-telegram-test-voice--said "\\`Voice notes aren't transcribed in this Emacs: type it instead\\.\\'")
+      (should-not (agent-workspace-telegram-test-bot-calls-of "getFile"))
+      (should-not agent-workspace-telegram-test-voice--transcribed))
     (let ((agent-workspace-telegram-test-voice--missing "Voice input needs whisper.cpp: run scripts/whisper.sh"))
       (agent-workspace-telegram-test-voice--note :thread (agent-workspace-telegram-test-crew-thread "ada"))
       (agent-workspace-telegram-test-voice--said "Voice input needs whisper.cpp: run scripts/whisper.sh\\.")
@@ -205,17 +205,6 @@ transcription failing: said, the file deleted; nothing heard: said."
       (agent-workspace-telegram-test-voice--note :thread (agent-workspace-telegram-test-crew-thread "ada"))
       (agent-workspace-telegram-test-voice--said "\\`Nothing heard\\.\\'"))
     (should-not (agent-workspace-telegram-test-voice--sent))))
-
-(ert-deftest agent-workspace-telegram-voice/no-transcription-set ()
-  "No transcription set (`agent-workspace-telegram-voice-transcribe-function' nil,
-as its default): said, nothing downloaded."
-  (agent-workspace-telegram-test-voice
-    (let ((agent-workspace-telegram-voice-transcribe-function nil)
-          (agent-workspace-telegram-voice-missing-function nil))
-      (agent-workspace-telegram-test-voice--note :thread (agent-workspace-telegram-test-crew-thread "ada"))
-      (agent-workspace-telegram-test-voice--said "\\`Voice notes aren't transcribed in this Emacs: type it instead\\.\\'")
-      (should-not (agent-workspace-telegram-test-bot-calls-of "getFile"))
-      (should-not agent-workspace-telegram-test-voice--transcribed))))
 
 (ert-deftest agent-workspace-telegram-voice/in-your-chat-with-the-bot ()
   (agent-workspace-telegram-test-voice

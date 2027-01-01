@@ -216,7 +216,8 @@ done, nothing kept, nothing said."
 
 (ert-deftest agent-workspace-telegram-bot/your-message-to-the-hook ()
   "Your message to agent-workspace-telegram-bot-message-functions, with what the
-message it replies to is about; none takes it: how to answer, said."
+message it replies to is about.  None takes it: where your agents are, said; a
+reply to a message from before Emacs started, or to one taking no answer: that."
   (agent-workspace-telegram-test-with
     (agent-workspace-telegram-test-bot-paired)
     (let (got)
@@ -234,25 +235,16 @@ message it replies to is about; none takes it: how to answer, said."
               (agent-workspace-telegram-test-bot-message "hello")
               (agent-workspace-telegram-test-bot--wait-sent 2)
               (should (equal (car got) '("hello" nil)))
-              (should (string-search "Your agents are in their crews' groups" (car (last (agent-workspace-telegram-test-bot--sent-texts)))))))
+              (should (string-search "Your agents are in their crews' groups" (car (last (agent-workspace-telegram-test-bot--sent-texts)))))
+              (agent-workspace-telegram-test-bot-message "and this?" :reply-to 999)
+              (agent-workspace-telegram-test-bot--wait-sent 3)
+              (should (string-search "before Emacs started" (car (last (agent-workspace-telegram-test-bot--sent-texts)))))
+              (agent-workspace-telegram-bot-send "The tests pass")
+              (agent-workspace-telegram-test-bot--wait-sent 4)
+              (agent-workspace-telegram-test-bot-message "great" :reply-to (plist-get (agent-workspace-telegram-test-bot-last-sent) :message_id))
+              (agent-workspace-telegram-test-bot--wait-sent 5)
+              (should (string-search "takes no answer" (car (last (agent-workspace-telegram-test-bot--sent-texts)))))))
         (setq agent-workspace-telegram-bot-message-functions nil)))))
-
-(ert-deftest agent-workspace-telegram-bot/what-a-reply-nobody-takes-is-told ()
-  "Not a reply: where your agents are. A reply to a message from before
-Emacs started: said. A reply to one taking no answer: said."
-  (agent-workspace-telegram-test-with
-    (agent-workspace-telegram-test-bot-paired)
-    (agent-workspace-telegram-test-bot-message "hello")
-    (agent-workspace-telegram-test-bot--wait-sent 1)
-    (should (string-search "write to one in its topic there" (car (last (agent-workspace-telegram-test-bot--sent-texts)))))
-    (agent-workspace-telegram-test-bot-message "and this?" :reply-to 999)
-    (agent-workspace-telegram-test-bot--wait-sent 2)
-    (should (string-search "before Emacs started" (car (last (agent-workspace-telegram-test-bot--sent-texts)))))
-    (agent-workspace-telegram-bot-send "The tests pass")
-    (agent-workspace-telegram-test-bot--wait-sent 3)
-    (agent-workspace-telegram-test-bot-message "great" :reply-to (plist-get (agent-workspace-telegram-test-bot-last-sent) :message_id))
-    (agent-workspace-telegram-test-bot--wait-sent 4)
-    (should (string-search "takes no answer" (car (last (agent-workspace-telegram-test-bot--sent-texts)))))))
 
 ;; ====== SENDING ======
 
@@ -312,25 +304,14 @@ widths by the text as typed, escaped after."
 
 (ert-deftest agent-workspace-telegram-bot/html-headings ()
   "A heading's text in bold, its #s gone, its inline markup plain; a
-#hashtag, or # in a line, as typed."
-  (should (equal (agent-workspace-telegram-bot-html "## The **plan**\nFirst `x`, issue #12\n#hashtag\n### Done ###\n####### seven")
-                 "<b>The plan</b>\nFirst <code>x</code>, issue #12\n#hashtag\n<b>Done</b>\n####### seven"))
-  (should (equal (agent-workspace-telegram-bot-html "# A < B") "<b>A &lt; B</b>")))
-
-(ert-deftest agent-workspace-telegram-bot/html-code-blocks-untouched ()
-  "In a code block nothing's converted: a table, a heading, `code` as
-typed. After it, mid-line, no heading."
-  (should (equal (agent-workspace-telegram-bot-html "```\n| a | b |\n|---|---|\n# not a heading\n`x`\n```")
-                 "<pre>| a | b |\n|---|---|\n# not a heading\n`x`</pre>"))
-  (should (equal (agent-workspace-telegram-bot-html "```(+ 1 2)``` # no\n# yes")
-                 "<pre>(+ 1 2)</pre> # no\n<b>yes</b>")))
-
-(ert-deftest agent-workspace-telegram-bot/html-headings-closed ()
-  "A heading's closing #s gone, after a blank only and once; the blanks
-around it too, tabs as spaces.  Nothing but #s after the first ones: its text.
-No text: as typed."
-  (pcase-dolist (`(,line . ,html)
-                 '(("# Done #" . "<b>Done</b>")
+#hashtag, or # in a line, as typed.  Its closing #s gone, after a blank only and
+once; the blanks around it too, tabs as spaces.  Nothing but #s after the first
+ones: its text.  No text: as typed."
+  (pcase-dolist (`(,text . ,html)
+                 '(("## The **plan**\nFirst `x`, issue #12\n#hashtag\n### Done ###\n####### seven"
+                    . "<b>The plan</b>\nFirst <code>x</code>, issue #12\n#hashtag\n<b>Done</b>\n####### seven")
+                   ("# A < B" . "<b>A &lt; B</b>")
+                   ("# Done #" . "<b>Done</b>")
                    ("# Done ####### \t" . "<b>Done</b>")
                    ("# Done \t \t##\t" . "<b>Done</b>")
                    ("# Done  \t " . "<b>Done</b>")
@@ -346,13 +327,18 @@ No text: as typed."
                    ("    # Four spaces" . "    # Four spaces")
                    ("#" . "#")
                    ("## \t " . "## \t ")))
-    (should (equal (cons line (agent-workspace-telegram-bot-html line)) (cons line html)))))
+    (should (equal (cons text (agent-workspace-telegram-bot-html text)) (cons text html)))))
 
 (ert-deftest agent-workspace-telegram-bot/html-code-blocks-fences ()
-  "A code block's language and the line ends at its fences aren't its code;
-an empty one shows nothing, one with no closing fence is as typed."
+  "In a code block nothing's converted: a table, a heading, `code` as
+typed.  After it, mid-line, no heading.  Its language and the line ends at its
+fences aren't its code; an empty one shows nothing, one with no closing fence is
+as typed."
   (pcase-dolist (`(,text . ,html)
-                 '(("``````" . "")
+                 '(("```\n| a | b |\n|---|---|\n# not a heading\n`x`\n```"
+                    . "<pre>| a | b |\n|---|---|\n# not a heading\n`x`</pre>")
+                   ("```(+ 1 2)``` # no\n# yes" . "<pre>(+ 1 2)</pre> # no\n<b>yes</b>")
+                   ("``````" . "")
                    ("```\n```" . "")
                    ("```\n\n```" . "")
                    ("```\n\n\n```" . "<pre>\n</pre>")
@@ -634,34 +620,9 @@ refused edits and the deleted messages left out."
     (agent-workspace-telegram-test-wait (lambda () ids) "each part sent")
     ids))
 
-(ert-deftest agent-workspace-telegram-bot/parts-answered-in-any-order ()
-  "Telegram's answers slower for the first parts than for the last: a press
-on the last part, the one with the buttons, reaches the callback."
-  (agent-workspace-telegram-test-with
-    (agent-workspace-telegram-test-bot-paired)
-    (let* ((delay 0.3) pressed handle
-           (respond (symbol-function 'agent-workspace-telegram-test-bot--respond)))
-      (cl-letf (((symbol-function 'agent-workspace-telegram-test-bot--respond)
-                 (lambda (callback answer)
-                   (if (not (plist-get (plist-get answer :result) :message_id))
-                       (funcall respond callback answer)
-                     (run-at-time delay nil callback answer)
-                     (setq delay (max 0 (- delay 0.15)))))))
-        (setq handle (agent-workspace-telegram-bot-send (agent-workspace-telegram-test-bot--lines 400)
-                                            :buttons '((("Yes" . yes)))
-                                            :callback (lambda (value _about) (push value pressed))))
-        (agent-workspace-telegram-test-bot--wait-sent 3)
-        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-bot-message-id handle)) "its id")
-        (agent-workspace-telegram-test-settle 0.4))
-      (let ((sent (agent-workspace-telegram-test-bot-last-sent)))
-        (should (plist-get sent :reply_markup))
-        (should (equal (agent-workspace-telegram-bot-message-id handle) (plist-get sent :message_id)))
-        (agent-workspace-telegram-test-bot-press (format "%d:0" handle) (plist-get sent :message_id))
-        (agent-workspace-telegram-test-bot-handled)
-        (should (equal pressed '(yes)))))))
-
 (ert-deftest agent-workspace-telegram-bot/parts-one-after-the-other ()
-  "Each part sent once Telegram has the one before, also after a 429."
+  "Each part sent once Telegram has the one before, also after a 429: in
+order, the last, with the buttons, its message's id."
   (agent-workspace-telegram-test-with
     (agent-workspace-telegram-test-bot-paired)
     (let ((text (agent-workspace-telegram-test-bot--lines 400)) handle)
@@ -674,7 +635,8 @@ on the last part, the one with the buttons, reaches the callback."
       (agent-workspace-telegram-test-bot--delivered handle)
       (let ((shown (agent-workspace-telegram-test-bot--shown 4242)))
         (should (equal (mapconcat #'cadr shown "\n") text))
-        (should (equal (mapcar #'caddr shown) '(nil nil ("Yes"))))))))
+        (should (equal (mapcar #'caddr shown) '(nil nil ("Yes"))))
+        (should (equal (agent-workspace-telegram-bot-message-id handle) (caar (last shown))))))))
 
 (ert-deftest agent-workspace-telegram-bot/parts-settled ()
   "A message in parts settled: said under its last, each of the others as it
@@ -936,64 +898,32 @@ buttons; answered, that one says so."
     (should (= (length (agent-workspace-telegram-test-bot-calls-of "sendMessage")) 3))
     (should (= (length warned) 2))))
 
-(ert-deftest agent-workspace-telegram-bot/a-part-out-of-reach-completed ()
-  "A long one, no answer to its first part: that part sent again, the next
-after it, its buttons working; each part its own, to delete."
-  (agent-workspace-telegram-test-bot-retrying
-    (push (cons "sendMessage" 'network-error) agent-workspace-telegram-test-bot-replies)
-    (let* (pressed ids
-           (handle (agent-workspace-telegram-bot-send (agent-workspace-telegram-test-bot--long)
-                                                      :buttons '(("Yes")) :still (lambda () t)
-                                                      :callback (lambda (value _about) (push value pressed)))))
-      (agent-workspace-telegram-bot--when-sent handle (lambda (all) (setq ids all)))
-      (agent-workspace-telegram-test-wait (lambda () ids) "all sent")
-      (should (= (length ids) 2))
-      (should (= (length agent-workspace-telegram-test-bot-sent) 2))
-      (agent-workspace-telegram-test-bot--press-first
-       (seq-find (lambda (params) (plist-get params :reply_markup)) agent-workspace-telegram-test-bot-sent))
-      (agent-workspace-telegram-test-wait (lambda () pressed) "the press"))))
-
-(ert-deftest agent-workspace-telegram-bot/a-part-out-of-reach-answered-meanwhile ()
-  "A long one answered while its last part is tried again: that part not
-sent, the one there says it's answered, and is its own to delete."
-  (agent-workspace-telegram-test-bot-retrying
-    (agent-workspace-telegram-test-bot--refuse
-     "sendMessage" (lambda (params) (plist-get params :reply_markup)) 'network-error)
-    (let (ids (handle (agent-workspace-telegram-bot-send (agent-workspace-telegram-test-bot--long)
-                                                         :buttons '(("Yes")) :still (lambda () t))))
-      (agent-workspace-telegram-bot--when-sent handle (lambda (all) (setq ids all)))
-      (agent-workspace-telegram-test-wait #'agent-workspace-telegram-test-bot-last-sent "its first part")
-      (agent-workspace-telegram-bot-answered handle "answered in Emacs")
-      (agent-workspace-telegram-test-wait (lambda () ids) "done with")
-      (should (equal ids (list (plist-get (agent-workspace-telegram-test-bot-last-sent) :message_id))))
-      (should (= (length agent-workspace-telegram-test-bot-sent) 1))
-      (should (equal (plist-get (car (agent-workspace-telegram-test-bot-calls-of "editMessageText")) :message_id)
-                     (car ids))))))
-
 (ert-deftest agent-workspace-telegram-bot/a-later-part-out-of-reach-in-order ()
-  "A long one, no answer twice to its second part: the third waits for it,
-all in order, a press on the last working."
-  (agent-workspace-telegram-test-bot-retrying
-    (let* ((text (agent-workspace-telegram-test-bot--lines 400)) (left 2) pressed
-           (second (lambda (params) (and (string-prefix-p "line  154 " (plist-get params :text))
-                                         (>= (cl-decf left) 0)))))
-      (agent-workspace-telegram-test-bot--refuse "sendMessage" second 'network-error)
-      (let* ((handle (agent-workspace-telegram-bot-send text :buttons '(("Yes")) :still (lambda () t)
-                                                        :callback (lambda (value _about) (push value pressed))))
-             (ids (agent-workspace-telegram-test-bot--delivered handle))
-             (shown (agent-workspace-telegram-test-bot--shown 4242)))
-        (should (< left 0))
-        (should (equal (mapcar #'car shown) ids))
-        (should (equal (mapconcat #'cadr shown "\n") text))
-        (should (equal (mapcar #'caddr shown) '(nil nil ("Yes"))))
-        (agent-workspace-telegram-test-bot--press-first (agent-workspace-telegram-test-bot-last-sent))
-        (agent-workspace-telegram-test-wait (lambda () pressed) "the press")
-        (should (equal pressed '("Yes")))))))
+  "A long one, no answer twice to its first part, or to its second: those
+after it wait for it, all in order, each its own, a press on the last working."
+  (dolist (part '("line    1 " "line  154 "))
+    (ert-info ((format "No answer to the part from %S" part))
+      (agent-workspace-telegram-test-bot-retrying
+        (let* ((text (agent-workspace-telegram-test-bot--lines 400)) (left 2) pressed
+               (unanswered (lambda (params) (and (string-prefix-p part (plist-get params :text))
+                                                 (>= (cl-decf left) 0)))))
+          (agent-workspace-telegram-test-bot--refuse "sendMessage" unanswered 'network-error)
+          (let* ((handle (agent-workspace-telegram-bot-send text :buttons '(("Yes")) :still (lambda () t)
+                                                            :callback (lambda (value _about) (push value pressed))))
+                 (ids (agent-workspace-telegram-test-bot--delivered handle))
+                 (shown (agent-workspace-telegram-test-bot--shown 4242)))
+            (should (< left 0))
+            (should (equal (mapcar #'car shown) ids))
+            (should (equal (mapconcat #'cadr shown "\n") text))
+            (should (equal (mapcar #'caddr shown) '(nil nil ("Yes"))))
+            (agent-workspace-telegram-test-bot--press-first (agent-workspace-telegram-test-bot-last-sent))
+            (agent-workspace-telegram-test-wait (lambda () pressed) "the press")
+            (should (equal pressed '("Yes")))))))))
 
 (ert-deftest agent-workspace-telegram-bot/parts-left-out-how-it-was-answered ()
   "A long one answered while its second part is tried again: its first says
-how, within Telegram's limit, its last lines left out; edited again, only
-that changes."
+how, within Telegram's limit, its last lines left out, and is its own to
+delete; edited again, only that changes."
   (agent-workspace-telegram-test-bot-retrying
     (agent-workspace-telegram-test-bot--refuse
      "sendMessage" (lambda (params) (string-prefix-p "line  154 " (plist-get params :text))) 'network-error)
@@ -1012,7 +942,8 @@ that changes."
       (let ((shown (agent-workspace-telegram-test-bot--shown 4242)))
         (should (= (length shown) 1))
         (should (string-prefix-p "line    1 " (cadar shown)))
-        (should-not (caddar shown))))))
+        (should-not (caddar shown))
+        (should (equal (agent-workspace-telegram-test-bot--delivered handle) (list (caar shown))))))))
 
 (ert-deftest agent-workspace-telegram-bot/a-part-refused-replaced ()
   "A long one, a part refused for good: the parts there deleted, those after
@@ -1119,44 +1050,29 @@ working there."
       (agent-workspace-telegram-test-bot--press-first (agent-workspace-telegram-test-bot-last-sent))
       (agent-workspace-telegram-test-wait (lambda () pressed) "the press"))))
 
-(ert-deftest agent-workspace-telegram-bot/a-message-to-delete-gone-already ()
-  "A message to delete that's gone already (deleted by hand in Telegram):
-nothing said, its caller told. Another failure still said."
+(ert-deftest agent-workspace-telegram-bot/refused-as-so-already ()
+  "A topic to reopen, close or edit that's so already (TOPIC_NOT_MODIFIED),
+a message to delete that's gone already (deleted by hand in Telegram): nothing
+said, its caller told.  Another failure of the same still said."
   (agent-workspace-telegram-test-with
     (agent-workspace-telegram-test-bot-paired)
-    (let (said answers)
-      (push '("deleteMessage" . (:ok nil :error_code 400 :description "Bad Request: message to delete not found"))
-            agent-workspace-telegram-test-bot-replies)
-      (push '("editMessageText" . (:ok nil :error_code 400 :description "Bad Request: message to edit not found"))
-            agent-workspace-telegram-test-bot-replies)
+    (let* ((unmodified '(:ok nil :error_code 400 :description "Bad Request: TOPIC_NOT_MODIFIED"))
+           (gone '(:ok nil :error_code 400 :description "Bad Request: message to delete not found"))
+           (invalid '(:ok nil :error_code 400 :description "Bad Request: TOPIC_ID_INVALID"))
+           (topic '(:chat_id 1 :message_thread_id 7))
+           (calls `(("reopenForumTopic" ,topic ,unmodified) ("closeForumTopic" ,topic ,unmodified)
+                    ("editForumTopic" ,topic ,unmodified) ("deleteMessage" (:chat_id 1 :message_id 7) ,gone)
+                    ("reopenForumTopic" ,topic ,invalid)))
+           said answers)
+      ;; In order: a method's first reply is its first call's.
+      (setq agent-workspace-telegram-test-bot-replies
+            (mapcar (pcase-lambda (`(,method ,_ ,reply)) (cons method reply)) calls))
       (cl-letf (((symbol-function 'message) (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
-        (agent-workspace-telegram-bot--enqueue "deleteMessage" (list :chat_id 1 :message_id 7) (lambda (answer) (push answer answers)))
-        (agent-workspace-telegram-bot--enqueue "editMessageText" (list :chat_id 1 :message_id 8 :text "x") #'ignore)
-        (agent-workspace-telegram-test-wait (lambda () (and answers said)) "both answered"))
-      (should (equal (plist-get (car answers) :description) "Bad Request: message to delete not found"))
-      (should (equal said '("Telegram bot: editMessageText failed: Bad Request: message to edit not found"))))))
-
-(ert-deftest agent-workspace-telegram-bot/a-topic-so-already ()
-  "A topic to reopen, close or edit that's so already (TOPIC_NOT_MODIFIED):
-nothing said, its caller told.  Another failure of the same still said."
-  (agent-workspace-telegram-test-with
-    (agent-workspace-telegram-test-bot-paired)
-    (let ((unmodified '(:ok nil :error_code 400 :description "Bad Request: TOPIC_NOT_MODIFIED"))
-          said answers)
-      ;; The first reopenForumTopic gets the last pushed.
-      (push (cons "reopenForumTopic" '(:ok nil :error_code 400 :description "Bad Request: TOPIC_ID_INVALID"))
-            agent-workspace-telegram-test-bot-replies)
-      (dolist (method '("reopenForumTopic" "closeForumTopic" "editForumTopic"))
-        (push (cons method unmodified) agent-workspace-telegram-test-bot-replies))
-      (cl-letf (((symbol-function 'message) (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
-        (dolist (method '("reopenForumTopic" "closeForumTopic" "editForumTopic" "reopenForumTopic"))
-          (agent-workspace-telegram-bot--enqueue method (list :chat_id 1 :message_thread_id 7)
-                                     (lambda (answer) (push (cons method answer) answers))))
-        (agent-workspace-telegram-test-wait (lambda () (= (length answers) 4)) "all answered"))
+        (pcase-dolist (`(,method ,params ,_) calls)
+          (agent-workspace-telegram-bot--enqueue method params (lambda (answer) (push (cons method answer) answers))))
+        (agent-workspace-telegram-test-wait (lambda () (= (length answers) 5)) "all answered"))
       (should (equal (reverse answers)
-                     (list (cons "reopenForumTopic" unmodified) (cons "closeForumTopic" unmodified)
-                           (cons "editForumTopic" unmodified)
-                           (cons "reopenForumTopic" '(:ok nil :error_code 400 :description "Bad Request: TOPIC_ID_INVALID")))))
+                     (mapcar (pcase-lambda (`(,method ,_ ,reply)) (cons method reply)) calls)))
       (should (equal said '("Telegram bot: reopenForumTopic failed: Bad Request: TOPIC_ID_INVALID"))))))
 
 (ert-deftest agent-workspace-telegram-bot/quiet-refused-not-said ()

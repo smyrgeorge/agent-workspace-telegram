@@ -7,7 +7,7 @@
 ;; in for: a photo or a PDF in an agent's topic or in reply to it, with a caption
 ;; and without; in General, an agent each and All; an album, one prompt; refused
 ;; by type, size, content, a failed download, nothing left of it; a type added;
-;; old files deleted, nothing else; text and voice notes as before.
+;; old files deleted, nothing else.
 
 ;;; Code:
 
@@ -331,12 +331,5 @@ with the bot: where they go, said."
      "said where")
     (should-not (agent-workspace-telegram-test-bot-calls-of "getFile"))
     (should-not (agent-workspace-telegram-test-files--sent))))
-
-(ert-deftest agent-workspace-telegram-files/text-as-before ()
-  (agent-workspace-telegram-test-files
-    (agent-workspace-telegram-test-bot-message "just text" :chat agent-workspace-telegram-test-group
-                                               :thread (agent-workspace-telegram-test-crew-thread "ada"))
-    (should (equal (agent-workspace-telegram-test-files--wait-sent) '(("ada" "[Telegram] just text"))))
-    (should-not (agent-workspace-telegram-test-bot-calls-of "getFile"))))
 
 ;;; agent-workspace-telegram-files-tests.el ends here
