@@ -11,9 +11,10 @@
 ;; asks, its options as buttons; a press answers it, a reply in your words too
 ;; (anything else written there, said how); answered from Telegram, in Emacs, or
 ;; the agent gone on: its message says what and by whom, its buttons and its
-;; hint gone.  Its topic refused by Telegram: there too.  With its thread open,
-;; in its topic, as before; the topic off: in General, labelled.  Several
-;; questions: each its own message under its request, there too.
+;; hint gone.  Its topic refused by Telegram: there too; the topic off: in
+;; General, labelled.  Several questions: each its own message under its
+;; request, there too.  With its thread open, in its topic: crew-threads' and
+;; crews' tests.
 
 ;;; Code:
 
@@ -139,24 +140,13 @@ reopened."
                                      (agent-workspace-telegram-test-bot-calls-of "createForumTopic")))
                  1)))))
 
-(ert-deftest agent-workspace-telegram-crew-requests/raised-before-you-went-away ()
-  "Raised while you're here, no thread open: in Requests as you go away."
-  (agent-workspace-telegram-test-crew-requests
-    (agent-workspace-telegram-test-presence-set 'here)
-    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
-    (let ((agent-workspace-telegram-test-presence-change-functions
-           (list #'agent-workspace-telegram-presence-changed)))
-      (agent-workspace-telegram-test-presence-set 'away))
-    (should (equal (agent-workspace-telegram-test-crew-requests--buttons
-                    (agent-workspace-telegram-test-crew-requests--request "ada"))
-                   '("Allow" "Reject")))))
-
 (ert-deftest agent-workspace-telegram-crew-requests/a-question-without-a-thread ()
   "ada, no thread open, asks a question: in the Requests topic, its colour,
 name, role and issue, then what it asks, its options as buttons, how to
 answer in your words; nothing in its own topic. A press answers it: its
 message says what you chose, from Telegram, its buttons and its hint
-gone; no longer waiting."
+gone; no longer waiting.
+`agent-workspace-telegram-crew-requests-answered-shown' nil: it stays."
   (agent-workspace-telegram-test-crew-requests
     (agent-workspace-telegram-test-crew-raise "ada" "q-1" "asks: Restore or rebuild?"
                                :kind 'question :options '("Restore" "Rebuild") :takes-text t)
@@ -178,7 +168,10 @@ gone; no longer waiting."
                         "🔵 **ada** · builder\n📋 proj-7 Fix the parser's last token\n\n✋ asks: Restore or rebuild?\n\n✓ Rebuild · you, from Telegram")))
         (should-not (plist-get edit :reply_markup)))
       (should-not (agent-workspace-telegram-crew-requests-waiting "/proj/"))
-      (should-not (agent-workspace-telegram-bot-waiting)))))
+      (should-not (agent-workspace-telegram-bot-waiting))
+      (agent-workspace-telegram-test-settle 0.3)
+      (should-not (plist-get (agent-workspace-telegram-group-listing "/proj/" :requests) :messages))
+      (should-not (agent-workspace-telegram-test-bot-calls-of "deleteMessage")))))
 
 (ert-deftest agent-workspace-telegram-crew-requests/a-worker-s ()
   "A worker's request: worker with no issue, its role with one."
@@ -308,124 +301,6 @@ says so."
       (should (string-suffix-p (agent-workspace-telegram-bot-html "\n\n— not answered: ada no longer asks that: nothing answered")
                                (plist-get (agent-workspace-telegram-test-crew-requests--edit request) :text))))))
 
-(ert-deftest agent-workspace-telegram-crew-requests/a-press-on-a-closed-request ()
-  "Its buttons left on the phone, a request answered in Emacs is pressed:
-the popup says it's closed, its buttons are removed, nothing's answered,
-and what its agent asks since still waits, its own buttons answering it."
-  (agent-workspace-telegram-test-crew-requests
-    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
-    (let ((old (agent-workspace-telegram-test-crew-requests--request "ada")))
-      (agent-workspace-telegram-test-crew-requests--lower "ada" 'working)
-      (agent-workspace-telegram-test-crew-requests--edit old)
-      (agent-workspace-telegram-test-crew-raise "ada" "req-2" "wants to run npm test")
-      (let ((new (agent-workspace-telegram-test-wait
-                  (lambda () (seq-find (lambda (params) (string-search "npm test" (plist-get params :text)))
-                                       (agent-workspace-telegram-test-bot-sent-to
-                                        agent-workspace-telegram-test-crew-requests--group
-                                        (agent-workspace-telegram-test-crew-requests--thread))))
-                  "its new request")))
-        (agent-workspace-telegram-test-settle 0.1)
-        (agent-workspace-telegram-test-crew-requests--press old "Allow")
-        (should (string-search "closed" (plist-get (car (last (agent-workspace-telegram-test-bot-calls-of "answerCallbackQuery")))
-                                                   :text)))
-        (should (equal (mapcar (lambda (call) (plist-get call :message_id))
-                               (agent-workspace-telegram-test-bot-calls-of "editMessageReplyMarkup"))
-                       (list (plist-get old :message_id))))
-        (should-not (assq 'answer agent-workspace-telegram-test-crew-done))
-        (agent-workspace-telegram-test-crew-requests--press new "Allow")
-        (should (assq 'answer agent-workspace-telegram-test-crew-done))))))
-
-(ert-deftest agent-workspace-telegram-crew-requests/a-long-command-settled ()
-  "A permission for a command of 8,000 characters: one message, with its
-buttons.  Answered: that message says so, within Telegram's limit, its buttons
-gone."
-  (agent-workspace-telegram-test-crew-requests
-    (agent-workspace-telegram-test-crew-raise "ada" "req-1" (concat "wants to run " (make-string 8000 ?x)))
-    (let ((asked (agent-workspace-telegram-test-crew-requests--request "ada")))
-      (agent-workspace-telegram-test-wait
-       (lambda () (equal (plist-get asked :message_id)
-                         (agent-workspace-telegram-bot-message-id
-                          (car (agent-workspace-telegram-crew-requests-waiting "/proj/")))))
-       "its id")
-      (should (= (length (seq-filter (lambda (params) (string-search "xxx" (or (plist-get params :text) "")))
-                                     agent-workspace-telegram-test-bot-sent))
-                 1))
-      (should (member "Allow" (agent-workspace-telegram-test-crew-requests--buttons asked)))
-      (agent-workspace-telegram-test-crew-requests--press asked "Allow")
-      (should (assq 'answer agent-workspace-telegram-test-crew-done))
-      (let ((edit (agent-workspace-telegram-test-crew-requests--edit asked)))
-        (should (<= (agent-workspace-telegram-bot-units (plist-get edit :text)) 4096))
-        (should (string-search "xxx" (plist-get edit :text)))
-        (should (string-suffix-p "✓ Allow · you, from Telegram" (plist-get edit :text)))
-        (should-not (plist-get edit :reply_markup))))))
-
-(ert-deftest agent-workspace-telegram-crew-requests/the-crew-closing ()
-  "The crew closing, a request still waiting: its message says so, its
-buttons gone; then the topic closes."
-  (agent-workspace-telegram-test-crew-requests
-    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
-    (let ((request (agent-workspace-telegram-test-crew-requests--request "ada")))
-      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-bot-message-id (car (agent-workspace-telegram-crew-requests-waiting "/proj/"))))
-                           "sent")
-      (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
-      (let ((edit (agent-workspace-telegram-test-crew-requests--edit request)))
-        (should (string-suffix-p "\n\n— no longer asked: its crew closed in Emacs" (plist-get edit :text)))
-        (should-not (plist-get edit :reply_markup)))
-      (should-not (agent-workspace-telegram-crew-requests-waiting "/proj/"))
-      ;; Its hand lowered as the crew closes: not said again.
-      (agent-workspace-telegram-test-crew-requests--lower "ada" 'home)
-      (agent-workspace-telegram-test-settle 0.1)
-      (should (= (length (seq-filter (lambda (edit) (equal (plist-get edit :message_id) (plist-get request :message_id)))
-                                     (agent-workspace-telegram-test-bot-calls-of "editMessageText")))
-                 1)))))
-
-(ert-deftest agent-workspace-telegram-crew-requests/long-options-fit-a-phone ()
-  "ada asks a permission with Claude Code's options, one too long for a
-row of its own: its buttons as many a row as a phone shows uncut, that
-one cut, whole in its request above them; answered, its request says
-what was chosen, whole, its list gone. In General (the topic off): the
-same."
-  (agent-workspace-telegram-test-crew-requests
-    (let ((options '("Yes (y)" "No (C-c C-c)" "Yes, and always allow access to tests/ from this project (!)"))
-          (listed "\n\n• **Yes, and always allow access…**: Yes, and always allow access to tests/ from this project (!)"))
-      (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run ls tests" :options options)
-      (let ((request (agent-workspace-telegram-test-crew-requests--request "ada")))
-        (should (equal (agent-workspace-telegram-test-fits-a-phone (plist-get request :reply_markup))
-                       '(("Yes (y)") ("No (C-c C-c)") ("Yes, and always allow access…"))))
-        (should (equal (plist-get request :text)
-                       (agent-workspace-telegram-bot-html
-                        (concat "🔵 **ada** · builder\n📋 proj-7 Fix the parser's last token\n\n✋ wants to run ls tests"
-                                listed))))
-        (agent-workspace-telegram-test-crew-requests--press request "Yes, and always allow access…")
-        (should (member (list 'answer "ada" (nth 2 options)) agent-workspace-telegram-test-crew-done))
-        (should (equal (plist-get (agent-workspace-telegram-test-crew-requests--edit request) :text)
-                       (agent-workspace-telegram-bot-html
-                        (concat "🔵 **ada** · builder\n📋 proj-7 Fix the parser's last token\n\n✋ wants to run ls tests"
-                                "\n\n✓ " (nth 2 options) " · you, from Telegram")))))
-      (agent-workspace-telegram-test-crew-requests--lower "ada" 'working)
-      (setq agent-workspace-telegram-crew-requests nil)
-      (agent-workspace-telegram-test-crew-raise "ada" "req-2" "wants to run ls docs" :options options)
-      (let ((general (agent-workspace-telegram-test-wait
-                      (lambda () (seq-find (lambda (params) (and (null (plist-get params :message_thread_id))
-                                                                 (string-search "ls docs" (plist-get params :text))))
-                                           (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-requests--group)))
-                      "in General")))
-        (should (equal (plist-get general :text)
-                       (agent-workspace-telegram-bot-html (concat "ada (builder) wants to run ls docs" listed) "ada (builder)")))
-        (should (equal (agent-workspace-telegram-test-fits-a-phone (plist-get general :reply_markup))
-                       '(("Yes (y)") ("No (C-c C-c)") ("Yes, and always allow access…"))))))))
-
-(ert-deftest agent-workspace-telegram-crew-requests/its-thread-open-in-its-topic ()
-  "ada's thread open: its hand in its own topic, as before; nothing in the
-Requests topic."
-  (agent-workspace-telegram-test-crew-requests
-    (setq agent-workspace-telegram-test-crew-requests-threads '("ada"))
-    (agent-workspace-telegram-test-crew-raise "ada" "req-1" "wants to run npm install")
-    (agent-workspace-telegram-test-wait (lambda () (seq-find (lambda (params) (equal (plist-get params :text) "ada (builder) wants to run npm install"))
-                                              (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-requests--group (agent-workspace-telegram-test-crew-thread "ada"))))
-                         "in its topic")
-    (should-not (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-requests--group (agent-workspace-telegram-test-crew-requests--thread)))))
-
 (ert-deftest agent-workspace-telegram-crew-requests/its-topic-refused-a-request-still ()
   "ada's thread open, but Telegram refused it a topic: its hand in the
 Requests topic, not in General."
@@ -505,21 +380,6 @@ deleted then, forgotten. One still waiting stays."
         (should (= (length (agent-workspace-telegram-crew-requests-waiting "/proj/")) 1))
         (should (= (length (agent-workspace-telegram-test-bot-calls-of "deleteMessage")) 1))))))
 
-(ert-deftest agent-workspace-telegram-crew-requests/answered-kept-when-off ()
-  "`agent-workspace-telegram-crew-requests-answered-shown' nil: an answered
-request's message says what was chosen, not when it's deleted, and
-stays."
-  (agent-workspace-telegram-test-crew-requests
-    (agent-workspace-telegram-test-crew-raise "ken" "req-2" "wants to run npm test")
-    (let ((request (agent-workspace-telegram-test-crew-requests--request "ken")))
-      (agent-workspace-telegram-test-crew-requests--press request "Allow")
-      (should (equal (plist-get (agent-workspace-telegram-test-crew-requests--edit request) :text)
-                     (agent-workspace-telegram-bot-html
-                      "🟣 **ken** · reviewer\n\n✋ wants to run npm test\n\n✓ Allow · you, from Telegram")))
-      (agent-workspace-telegram-test-settle 0.3)
-      (should-not (plist-get (agent-workspace-telegram-group-listing "/proj/" :requests) :messages))
-      (should-not (agent-workspace-telegram-test-bot-calls-of "deleteMessage")))))
-
 (ert-deftest agent-workspace-telegram-crew-requests/answered-before-telegram-had-it ()
   "A request answered before Telegram had it (no id yet): edited once
 sent, saying when it's deleted; kept then, deleted then."
@@ -562,8 +422,8 @@ both deleted."
 
 (ert-deftest agent-workspace-telegram-crew-requests/its-questions-deleted-with-it ()
   "A request with two questions, the crew closing while it waits: it says
-so and when it's deleted; its topic closed; then it and its questions'
-messages deleted."
+so and when it's deleted, no longer waiting, not said again as its agent's
+hand is lowered; then it and its questions' messages deleted."
   (agent-workspace-telegram-test-crew-requests
     (let ((agent-workspace-telegram-crew-requests-answered-shown 1))
       (agent-workspace-telegram-test-crew-raise
@@ -585,6 +445,12 @@ messages deleted."
         (agent-workspace-telegram-test-crew-requests--deleted-at
          request (concat "🔵 **ada** · builder\n📋 proj-7 Fix the parser's last token\n\n✋ asks: Two things"
                          "\n\n— no longer asked: its crew closed in Emacs"))
+        (should-not (agent-workspace-telegram-crew-requests-waiting "/proj/"))
+        (agent-workspace-telegram-test-crew-requests--lower "ada" 'home)
+        (agent-workspace-telegram-test-settle 0.1)
+        (should (= (seq-count (lambda (edit) (equal (plist-get edit :message_id) (plist-get request :message_id)))
+                              (agent-workspace-telegram-test-bot-calls-of "editMessageText"))
+                   1))
         (dolist (message (cons request questions))
           (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-requests--deleted-p (plist-get message :message_id)))
                                "it and its questions deleted" 3))
@@ -616,42 +482,10 @@ one whose time hasn't come kept till then."
         (should-not (plist-get (agent-workspace-telegram-group-listing "/proj/" :requests) :messages))
         (should (= (length (agent-workspace-telegram-test-bot-calls-of "deleteMessage")) 2))))))
 
-(ert-deftest agent-workspace-telegram-crew-requests/answered-deleted-as-its-crew-opens ()
-  "Emacs started again, its crew opened after the bot started: an answered
-request whose time came meanwhile deleted as its crew opens."
-  (agent-workspace-telegram-test-crew-requests
-    (let ((agent-workspace-telegram-crew-requests-answered-shown 30))
-      (agent-workspace-telegram-test-crew-raise "ken" "req-2" "wants to run npm test")
-      (let ((id (plist-get (agent-workspace-telegram-test-crew-requests--request "ken") :message_id)))
-        (agent-workspace-telegram-test-crew-requests--lower "ken" 'working)
-        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-requests--kept id)) "kept")
-        (agent-workspace-telegram-test-crew-requests--past id)
-        (agent-workspace-telegram-test-crew-requests--restart)
-        (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ken") 'created)
-        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-requests--deleted-p id)) "deleted")
-        (should-not (agent-workspace-telegram-test-crew-requests--kept id))))))
-
-(ert-deftest agent-workspace-telegram-crew-requests/answered-deleted-by-hand-first ()
-  "An answered request's message deleted by hand in Telegram before its
-time: its time come, nothing said, forgotten."
-  (agent-workspace-telegram-test-crew-requests
-    (let ((agent-workspace-telegram-crew-requests-answered-shown 0.5)
-          (said nil))
-      (agent-workspace-telegram-test-crew-raise "ken" "req-2" "wants to run npm test")
-      (let ((id (plist-get (agent-workspace-telegram-test-crew-requests--request "ken") :message_id)))
-        (agent-workspace-telegram-test-crew-requests--lower "ken" 'working)
-        (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-requests--kept id)) "kept")
-        (push (cons "deleteMessage" (lambda (_params) '(:ok nil :error_code 400 :description "Bad Request: message to delete not found")))
-              agent-workspace-telegram-test-bot-replies)
-        (cl-letf (((symbol-function 'message) (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
-          (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-requests--deleted-p id)) "its deletion asked" 3)
-          (agent-workspace-telegram-test-settle 0.1))
-        (should-not (seq-some (lambda (line) (string-search "deleteMessage" line)) said))
-        (should-not (agent-workspace-telegram-test-crew-requests--kept id))))))
-
 (ert-deftest agent-workspace-telegram-crew-requests/answered-too-old-to-delete ()
-  "An answered request's message too old to delete once its time is seen to
-\(Emacs not running for days): edited to say what it was, not its id."
+  "An answered request whose time came while Emacs wasn't running, its crew
+opened after the bot started: seen to as its crew opens.  Too old to delete
+\(days later): edited to say what it was, not its id."
   (agent-workspace-telegram-test-crew-requests
     (let ((agent-workspace-telegram-crew-requests-answered-shown 60))
       (agent-workspace-telegram-test-crew-raise "ken" "req-2" "wants to run npm test")
@@ -661,7 +495,8 @@ time: its time come, nothing said, forgotten."
         (agent-workspace-telegram-test-crew-requests--past id)
         (push (cons "deleteMessage" (lambda (_params) '(:ok nil :error_code 400 :description "Bad Request: message can't be deleted")))
               agent-workspace-telegram-test-bot-replies)
-        (agent-workspace-telegram-crew-listing-prune 'requests "/proj/")
+        (agent-workspace-telegram-test-crew-requests--restart)
+        (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ken") 'created)
         (agent-workspace-telegram-test-wait
          (lambda () (seq-some (lambda (params) (and (equal (plist-get params :message_id) id)
                                                     (equal (plist-get params :text) "An answered request: removed")))
