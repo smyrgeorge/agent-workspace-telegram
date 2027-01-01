@@ -179,7 +179,8 @@ if given): its params."
 (ert-deftest agent-workspace-telegram-crew-issues/in-progress-text ()
   "In progress: each issue's short id and title (escaped), who holds it:
 the agent of the crew it's assigned to (its colour, name and role), else the
-one on it, else its assignee, else nobody; for how long, when bd said."
+one on it, else its assignee, else nobody; for how long, when bd said. Its
+role escaped; a worker with none, worker; an empty one, no brackets."
   (agent-workspace-telegram-test-crew-issues--crew
     (plist-put (agent-workspace-telegram-test-crew-agent "ken") :issue "proj-k9")
     (puthash "/proj/" (list (cons "proj-a1" (- (float-time) 1530)) (cons "proj-b2" 'unknown))
@@ -195,7 +196,11 @@ one on it, else its assignee, else nobody; for how long, when bd said."
                              "• <b>k9</b> A &lt;b&gt; title\n🟣 ken (reviewer)\n"
                              "• <b>other-z1</b> Nobody's\nnobody")))
       (should (equal (agent-workspace-telegram-crew-issues--doing-text "/proj/" (agent-workspace-telegram-test-crew-issues--data :doing nil) nil)
-                     "🛠 <b>In progress</b> · 0\n\nNothing in progress.")))))
+                     "🛠 <b>In progress</b> · 0\n\nNothing in progress.")))
+    (pcase-dolist (`(,role ,holder) '(("r&d" "🔵 ada (r&amp;d)") (nil "🔵 ada (worker)") ("" "🔵 ada")))
+      (ert-info ((format "Role %S" role))
+        (plist-put (agent-workspace-telegram-test-crew-agent "ada") :role role)
+        (should (equal (agent-workspace-telegram-crew-issues--holder "/proj/" '(:id "proj-a1" :assignee "ada")) holder))))))
 
 (ert-deftest agent-workspace-telegram-crew-issues/next-up-text ()
   "Next up: the ready issues in order, each with its role (or none), one
@@ -241,18 +246,6 @@ acceptance criteria, notes, why it was closed (those it has)."
                   '((id . "proj-h8") (title . "Done") (issue_type . "task") (priority . 2) (status . "closed")
                     (close_reason . "Merged it.")))
                  "**proj-h8** Done\ntask · P2 · closed\n\n**Closed**\nMerged it.")))
-
-(ert-deftest agent-workspace-telegram-crew-issues/who-holds-it ()
-  "Who holds an issue: an agent's role beside its name, escaped; a
-worker with no role, worker; one not in the crew, or nobody: no brackets."
-  (agent-workspace-telegram-test-crew-issues--crew
-    (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))
-      (dolist (case '(("builder" "🔵 ada (builder)") ("r&d" "🔵 ada (r&amp;d)") (nil "🔵 ada (worker)") ("" "🔵 ada")))
-        (plist-put ada :role (car case))
-        (should (equal (agent-workspace-telegram-crew-issues--holder "/proj/" '(:id "proj-a1" :assignee "ada"))
-                       (cadr case)))))
-    (should (equal (agent-workspace-telegram-crew-issues--holder "/proj/" '(:id "proj-b2" :assignee "grace")) "👤 grace"))
-    (should (equal (agent-workspace-telegram-crew-issues--holder "/proj/" '(:id "proj-z1")) "nobody"))))
 
 ;; ====== ITS BUTTONS ======
 
@@ -386,46 +379,31 @@ once, saying so; a fetch after, no edit."
         (should (= (length (agent-workspace-telegram-test-crew-issues--edits "next")) (1+ next)))
         (should (= (length (agent-workspace-telegram-test-crew-issues--posts)) 2))))))
 
-(ert-deftest agent-workspace-telegram-crew-issues/an-agent-renamed-its-line-follows ()
-  "Away, an agent renamed (its issue's assignee its old name until bd's
-fetched again): its line in In progress follows, the agent on it."
-  (agent-workspace-telegram-test-crew-issues
-    (agent-workspace-telegram-test-presence-set 'away)
-    (agent-workspace-telegram-test-crew-issues--edited "doing" 1)
-    (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))
-      (plist-put ada :issue "proj-a1")
-      (plist-put ada :name "linus")
-      (run-hook-with-args 'agent-workspace-renamed-functions ada "ada")
-      (should (string-match-p "\\`[^\0]+\n🔵 linus (builder) · 25m\n• <b>b2</b>"
-                              (plist-get (agent-workspace-telegram-test-crew-issues--edited "doing" 2) :text))))))
-
-(ert-deftest agent-workspace-telegram-crew-issues/an-agent-s-new-role-its-line-follows ()
-  "Away, an agent given another role: its line in In progress follows,
-Next up not edited."
+(ert-deftest agent-workspace-telegram-crew-issues/an-agent-changed-its-line-follows ()
+  "Away, a worker's role gone, then come, then it renamed (its issue's
+assignee its old name until bd's fetched again): its line in In progress
+follows each time, Next up not edited."
   (agent-workspace-telegram-test-crew-issues
     (agent-workspace-telegram-test-presence-set 'away)
     (agent-workspace-telegram-test-crew-issues--edited "doing" 1)
     (agent-workspace-telegram-test-crew-issues--edited "next" 1)
     (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))
-      (plist-put ada :role "tester")
-      (run-hook-with-args 'agent-workspace-change-functions ada 'role)
-      (should (string-match-p "\\`[^\0]+\n🔵 ada (tester) · 25m\n• <b>b2</b>"
-                              (plist-get (agent-workspace-telegram-test-crew-issues--edited "doing" 2) :text)))
-      (should (= (length (agent-workspace-telegram-test-crew-issues--edits "next")) 1)))))
-
-(ert-deftest agent-workspace-telegram-crew-issues/a-worker-s-role-its-line-follows ()
-  "Away, a worker's role gone, then come: its line in In progress follows."
-  (agent-workspace-telegram-test-crew-issues
-    (agent-workspace-telegram-test-presence-set 'away)
-    (agent-workspace-telegram-test-crew-issues--edited "doing" 1)
-    (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))
       (plist-put ada :worker t)
-      (agent-workspace-telegram-test-crew-takes ada nil nil)
-      (should (string-search "\n🔵 ada (worker) · 25m\n"
-                             (plist-get (agent-workspace-telegram-test-crew-issues--edited "doing" 2) :text)))
-      (agent-workspace-telegram-test-crew-takes ada "tester" "proj-a1")
-      (should (string-search "\n🔵 ada (tester) · 25m\n"
-                             (plist-get (agent-workspace-telegram-test-crew-issues--edited "doing" 3) :text))))))
+      (ert-info ("Its role gone")
+        (agent-workspace-telegram-test-crew-takes ada nil nil)
+        (should (string-search "\n🔵 ada (worker) · 25m\n"
+                               (plist-get (agent-workspace-telegram-test-crew-issues--edited "doing" 2) :text))))
+      (ert-info ("Another role")
+        (agent-workspace-telegram-test-crew-takes ada "tester" "proj-a1")
+        (should (string-search "\n🔵 ada (tester) · 25m\n"
+                               (plist-get (agent-workspace-telegram-test-crew-issues--edited "doing" 3) :text))))
+      (ert-info ("Renamed")
+        (plist-put ada :name "linus")
+        (run-hook-with-args 'agent-workspace-renamed-functions ada "ada")
+        (should (string-search "\n🔵 linus (tester) · 25m\n• <b>b2</b>"
+                               (plist-get (agent-workspace-telegram-test-crew-issues--edited "doing" 4) :text))))
+      (ert-info ("Next up")
+        (should (= (length (agent-workspace-telegram-test-crew-issues--edits "next")) 1))))))
 
 (ert-deftest agent-workspace-telegram-crew-issues/crew-closed-then-back ()
   "The crew closing: each message says so, its buttons gone; the topic

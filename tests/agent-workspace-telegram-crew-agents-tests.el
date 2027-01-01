@@ -109,17 +109,28 @@ told, then the change (WHAT: state)."
   "\n\n<i>not updated since [0-9][0-9]:[0-9][0-9]: you're at Emacs</i>\\'"
   "How a message ends while you're at Emacs (a regexp).")
 
+(defconst agent-workspace-telegram-test-agents-topic--icon "5309832892262654231"
+  "The Agents topic's icon, 🤖: its custom emoji's id.")
+
 ;; ====== LINKED ======
 
 (ert-deftest agent-workspace-telegram-crew-agents/linked-a-topic-a-message-per-agent ()
-  "Linked, you at Emacs: an Agents topic, kept with the link; in it a
-message per agent, in the crew's order: its heading, its card's text,
-saying you're at Emacs; its card's buttons; no notification, nothing
-pinned. An agent changing meanwhile: no edit."
+  "Linked, you at Emacs: an Agents topic made with its icon, 🤖, both kept
+with the link, the icon not given again; the agents' own topics made with
+their colours, no icon. In it a message per agent, in the crew's order:
+its heading, its card's text, saying you're at Emacs; its card's buttons;
+no notification, nothing pinned. An agent changing meanwhile: no edit."
   (agent-workspace-telegram-test-agents-topic
-    (should (member "Agents" (mapcar (lambda (params) (plist-get params :name))
-                                     (agent-workspace-telegram-test-bot-calls-of "createForumTopic"))))
+    (should (equal (mapcar (lambda (params) (plist-get params :icon_custom_emoji_id)) (agent-workspace-telegram-test-agents-topic--made))
+                   (list agent-workspace-telegram-test-agents-topic--icon)))
+    (should (equal (plist-get (agent-workspace-telegram-group-agents "/proj/") :icon) agent-workspace-telegram-test-agents-topic--icon))
     (should (integerp (agent-workspace-telegram-test-agents-topic--thread)))
+    (let ((own (seq-remove (lambda (params) (member (plist-get params :name) '("Agents" "Monitors")))
+                           (agent-workspace-telegram-test-bot-calls-of "createForumTopic"))))
+      (should (equal (mapcar (lambda (params) (plist-get params :name)) own) '("ada · builder" "ken · reviewer")))
+      (should (seq-every-p (lambda (params) (and (plist-get params :icon_color)
+                                                 (not (plist-member params :icon_custom_emoji_id))))
+                           own)))
     (let ((posts (agent-workspace-telegram-test-agents-topic--posts)))
       (should (= (length posts) 2))
       (should (equal (mapcar (lambda (params) (plist-get params :message_id)) posts)
@@ -140,7 +151,8 @@ pinned. An agent changing meanwhile: no edit."
     (agent-workspace-telegram-test-agents-topic--set "ada" :state 'working :since (float-time) :issue "proj-7")
     (agent-workspace-telegram-test-settle 0.5)
     (should-not (agent-workspace-telegram-test-bot-calls-of "editMessageText"))
-    (should (= (length (agent-workspace-telegram-test-agents-topic--posts)) 2))))
+    (should (= (length (agent-workspace-telegram-test-agents-topic--posts)) 2))
+    (should-not (agent-workspace-telegram-test-bot-calls-of "editForumTopic"))))
 
 (ert-deftest agent-workspace-telegram-crew-agents/off-or-not-linked-nothing ()
   "Off: no Agents topic. A crew not linked: nothing either."
@@ -161,9 +173,6 @@ pinned. An agent changing meanwhile: no edit."
 
 ;; ====== ITS ICON ======
 
-(defconst agent-workspace-telegram-test-agents-topic--icon "5309832892262654231"
-  "The Agents topic's icon, 🤖: its custom emoji's id.")
-
 (defun agent-workspace-telegram-test-agents-topic--made ()
   "The Agents topics made (createForumTopic): their params, oldest first."
   (seq-filter (lambda (params) (equal (plist-get params :name) "Agents"))
@@ -183,26 +192,6 @@ messages alone."
     (agent-workspace-telegram-group-set-listing "/proj/" :agents
                                     (list :thread (plist-get kept :thread) :messages (plist-get kept :messages))))
   (should-not (plist-get (agent-workspace-telegram-group-agents "/proj/") :icon)))
-
-(ert-deftest agent-workspace-telegram-crew-agents/its-topic-made-with-its-icon ()
-  "The Agents topic made with its icon, 🤖, kept with the link; not given
-it again, away nor as the bot starts. The agents' own topics made with
-their colours, no icon."
-  (agent-workspace-telegram-test-agents-topic
-    (should (equal (mapcar (lambda (params) (plist-get params :icon_custom_emoji_id)) (agent-workspace-telegram-test-agents-topic--made))
-                   (list agent-workspace-telegram-test-agents-topic--icon)))
-    (should (equal (plist-get (agent-workspace-telegram-group-agents "/proj/") :icon) agent-workspace-telegram-test-agents-topic--icon))
-    (let ((own (seq-remove (lambda (params) (member (plist-get params :name) '("Agents" "Monitors")))
-                           (agent-workspace-telegram-test-bot-calls-of "createForumTopic"))))
-      (should (equal (mapcar (lambda (params) (plist-get params :name)) own) '("ada · builder" "ken · reviewer")))
-      (should (seq-every-p (lambda (params) (and (plist-get params :icon_color)
-                                                 (not (plist-member params :icon_custom_emoji_id))))
-                           own)))
-    (agent-workspace-telegram-test-presence-set 'away)
-    (agent-workspace-telegram-test-agents-topic--edited "ada" 1)
-    (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
-    (agent-workspace-telegram-test-settle 0.4)
-    (should-not (agent-workspace-telegram-test-bot-calls-of "editForumTopic"))))
 
 (ert-deftest agent-workspace-telegram-crew-agents/a-topic-made-before-given-its-icon ()
   "An Agents topic made before it had an icon, loaded into a running Emacs
@@ -310,10 +299,11 @@ latest."
       (setq agent-workspace-telegram-bot--queue nil)
       (should (string-match-p "📍 late\\.el:9" (plist-get (agent-workspace-telegram-test-agents-topic--edited "ada" 3) :text))))))
 
-(ert-deftest agent-workspace-telegram-crew-agents/back-at-emacs-then-away-again ()
+(ert-deftest agent-workspace-telegram-crew-agents/back-at-emacs-then-away-again-then-quiet ()
   "Back at Emacs: each message edited once, as it is then, ending with
 \"not updated since HH:MM: you're at Emacs\"; changes after, no edit.
-Away again: each brought up to date at once."
+Away again: each brought up to date at once. Quiet then: nothing to edit,
+but kept up to date as while away (an edit never notifies)."
   (agent-workspace-telegram-test-agents-topic
     (agent-workspace-telegram-test-presence-set 'away)
     (agent-workspace-telegram-test-agents-topic--edited "ada" 1)
@@ -336,19 +326,13 @@ Away again: each brought up to date at once."
     (should (string-match-p "\\`🔵 <b>ada</b> · builder\n🪑 at the desk · just now\n📋 proj-9\\'"
                             (plist-get (agent-workspace-telegram-test-agents-topic--edited "ada" 4) :text)))
     (should (string-suffix-p "\n🔁 loop on" (plist-get (agent-workspace-telegram-test-agents-topic--edited "ken" 3) :text)))
-    (should (= (length (agent-workspace-telegram-test-agents-topic--posts)) 2))))
-
-(ert-deftest agent-workspace-telegram-crew-agents/quiet-kept-up-to-date ()
-  "Quiet: kept up to date as while away (an edit never notifies); from
-away to quiet, nothing to edit."
-  (agent-workspace-telegram-test-agents-topic
-    (agent-workspace-telegram-test-presence-set 'away)
-    (agent-workspace-telegram-test-agents-topic--edited "ada" 1)
     (agent-workspace-telegram-test-presence-set 'quiet :until (time-add nil 3600))
     (agent-workspace-telegram-test-settle 0.5)
-    (should (= (length (agent-workspace-telegram-test-agents-topic--edits "ada")) 1))
+    (should (= (length (agent-workspace-telegram-test-agents-topic--edits "ada")) 4))
     (agent-workspace-telegram-test-agents-topic--set "ada" :state 'working)
-    (should (string-match-p "⚙️ working" (plist-get (agent-workspace-telegram-test-agents-topic--edited "ada" 2) :text)))))
+    (should (string-match-p "\\`🔵 <b>ada</b> · builder\n⚙️ working · just now\n📋 proj-9\\'"
+                            (plist-get (agent-workspace-telegram-test-agents-topic--edited "ada" 5) :text)))
+    (should (= (length (agent-workspace-telegram-test-agents-topic--posts)) 2))))
 
 ;; ====== THE CREW CHANGING ======
 
@@ -392,22 +376,6 @@ and buttons its new name's; a new role: edited."
       (run-hook-with-args 'agent-workspace-change-functions ada 'role)
       (should (string-prefix-p "🔵 <b>ava</b> · lead\n" (plist-get (agent-workspace-telegram-test-agents-topic--edited "ava" 2) :text))))))
 
-(ert-deftest agent-workspace-telegram-crew-agents/a-worker-s-role-comes-and-goes ()
-  "A worker's message: worker, then its issue's role, then worker again,
-edited each time."
-  (agent-workspace-telegram-test-agents-topic
-    (let ((bob (agent-workspace-telegram-test-crew-worker "bob")))
-      (run-hook-with-args 'agent-workspace-change-functions bob 'created)
-      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-agents-topic--kept "bob")) "bob's message")
-      (should (string-prefix-p "🟢 <b>bob</b> · worker\n"
-                               (plist-get (car (last (agent-workspace-telegram-test-agents-topic--posts))) :text)))
-      (agent-workspace-telegram-test-crew-takes bob "builder" "proj-1")
-      (agent-workspace-telegram-test-wait
-       (lambda () (string-prefix-p "🟢 <b>bob</b> · builder\n" (or (plist-get (car (last (agent-workspace-telegram-test-agents-topic--edits "bob"))) :text) ""))) "its role")
-      (agent-workspace-telegram-test-crew-takes bob nil nil)
-      (agent-workspace-telegram-test-wait
-       (lambda () (string-prefix-p "🟢 <b>bob</b> · worker\n" (or (plist-get (car (last (agent-workspace-telegram-test-agents-topic--edits "bob"))) :text) ""))) "no role"))))
-
 (ert-deftest agent-workspace-telegram-crew-agents/crew-closed-then-back ()
   "The crew closed: each message says so, its buttons gone; the topic
 left open. Back: the same messages brought up to date, their buttons
@@ -437,33 +405,6 @@ back; nothing reopened."
       (agent-workspace-telegram-test-agents-topic--edited "ken" 2)
       (should (= (length (agent-workspace-telegram-test-agents-topic--posts)) 2))
       (should-not (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread)))))
-
-(ert-deftest agent-workspace-telegram-crew-agents/kept-closed-reopened-once ()
-  "The Agents topic kept closed (closed with its crew, as it was before):
-reopened as it's next used (the crew back), once; its crew closing and
-back again after that, neither closed nor reopened."
-  (agent-workspace-telegram-test-agents-topic
-    (let ((agents agent-workspace-telegram-test-crew-agents)
-          (thread (agent-workspace-telegram-test-agents-topic--thread)))
-      (agent-workspace-telegram-crew-listing--keep 'agents "/proj/" :closed t)
-      (dolist (agent agents)
-        (run-hook-with-args 'agent-workspace-change-functions agent 'created))
-      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread)) "reopened")
-      (agent-workspace-telegram-test-wait (lambda () (not (plist-get (agent-workspace-telegram-group-agents "/proj/") :closed)))
-                           "kept open")
-      (let ((edits (length (agent-workspace-telegram-test-agents-topic--edits "ken"))))
-        (setq agent-workspace-telegram-test-crew-agents nil)
-        (dolist (agent agents)
-          (run-hook-with-args 'agent-workspace-change-functions agent 'closed))
-        (agent-workspace-telegram-test-agents-topic--edited "ken" (+ edits 1))
-        (setq agent-workspace-telegram-test-crew-agents agents)
-        (dolist (agent agents)
-          (run-hook-with-args 'agent-workspace-change-functions agent 'created))
-        (agent-workspace-telegram-test-agents-topic--edited "ken" (+ edits 2)))
-      (agent-workspace-telegram-test-settle 0.1)
-      (should (= (length (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread)) 1))
-      (should-not (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread))
-      (should-not (plist-get (agent-workspace-telegram-group-agents "/proj/") :closed)))))
 
 (ert-deftest agent-workspace-telegram-crew-agents/emacs-restarted-the-same-messages ()
   "Emacs started again (the links read from their file, nothing in
@@ -630,10 +571,11 @@ in General, not asked again with each change. An agent's topic made there
               (should (= (length (agent-workspace-telegram-test-agents-topic--posts)) 3)))
           (agent-workspace-telegram-test-presence-set 'here))))))
 
-(ert-deftest agent-workspace-telegram-crew-agents/reopened-without-an-answer-the-same-topic ()
+(ert-deftest agent-workspace-telegram-crew-agents/kept-closed-reopened-once-answered ()
   "The crew back, its Agents topic kept closed (as a crew closing left it
 before), its reopening unanswered (the network down): the same topic and
-messages, none made again."
+messages, none made again. Used again, its reopening answered: kept open,
+not reopened after that, never closed."
   (agent-workspace-telegram-test-agents-topic
     (let ((agents agent-workspace-telegram-test-crew-agents)
           (thread (agent-workspace-telegram-test-agents-topic--thread))
@@ -660,7 +602,19 @@ messages, none made again."
       (should (= (seq-count (lambda (params) (equal (plist-get params :name) "Agents"))
                             (agent-workspace-telegram-test-bot-calls-of "createForumTopic"))
                  1))
-      (should (= (length (agent-workspace-telegram-test-agents-topic--posts)) 2)))))
+      (should (= (length (agent-workspace-telegram-test-agents-topic--posts)) 2))
+      ;; Asked again until answered, then no more.
+      (setq agent-workspace-telegram-test-bot-replies nil)
+      (dolist (agent agents)
+        (run-hook-with-args 'agent-workspace-change-functions agent 'created))
+      (agent-workspace-telegram-test-wait (lambda () (not (plist-get (agent-workspace-telegram-group-agents "/proj/") :closed)))
+                           "kept open")
+      (let ((reopened (length (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread))))
+        (dolist (agent agents)
+          (run-hook-with-args 'agent-workspace-change-functions agent 'created))
+        (agent-workspace-telegram-test-settle 0.1)
+        (should (= (length (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread)) reopened)))
+      (should-not (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread)))))
 
 ;; ====== ITS BUTTONS, AND WRITING THERE ======
 

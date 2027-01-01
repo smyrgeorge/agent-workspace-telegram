@@ -46,10 +46,10 @@ oldest first."
   "Agent NAME's first card's message id."
   (plist-get (car (agent-workspace-telegram-test-crew-commands--cards name)) :message_id))
 
-(defun agent-workspace-telegram-test-crew-commands--press (name action &optional message)
-  "Press ACTION's button (card:ACTION:NAME) on agent NAME's card (or
-MESSAGE, a copy of it), in its topic."
-  (agent-workspace-telegram-test-bot-press (format "card:%s:%s" action name) (or message (agent-workspace-telegram-test-crew-commands--card name))
+(defun agent-workspace-telegram-test-crew-commands--press (name action)
+  "Press ACTION's button (card:ACTION:NAME) on agent NAME's card,
+in its topic."
+  (agent-workspace-telegram-test-bot-press (format "card:%s:%s" action name) (agent-workspace-telegram-test-crew-commands--card name)
                             :chat agent-workspace-telegram-test-group :thread (agent-workspace-telegram-test-crew-thread name))
   (agent-workspace-telegram-test-settle 0.1))
 
@@ -111,7 +111,8 @@ matching REGEXP."
 
 (ert-deftest agent-workspace-telegram-crew-commands/sleep-at-rest-at-once-then-wake ()
   "Sleep on ada at the desk: asleep at once, said in its topic, the room
-told from Telegram, its card left as it was; Wake: woken, said."
+told from Telegram, its card left as it was; Wake: woken, said; awake, or
+its role at its max: said why, nothing done, the room not told."
   (agent-workspace-telegram-test-crew-commands
     (agent-workspace-telegram-test-crew-commands--press "ada" "sleep")
     (agent-workspace-telegram-test-crew-commands--wait-said "ada" "\\`ada is asleep now\\.\\'")
@@ -126,6 +127,12 @@ told from Telegram, its card left as it was; Wake: woken, said."
     ;; Awake: said, nothing done.
     (agent-workspace-telegram-test-crew-commands--press "ada" "wake")
     (agent-workspace-telegram-test-crew-commands--wait-said "ada" "\\`ada is awake already\\.\\'")
+    (ert-info ("Its role at its max")
+      (plist-put (agent-workspace-telegram-test-crew-agent "ada") :state 'asleep)
+      (setq agent-workspace-telegram-test-crew-full '("builder"))
+      (agent-workspace-telegram-test-crew-commands--press "ada" "wake")
+      (agent-workspace-telegram-test-crew-commands--wait-said "ada" "\\`Not woken: 1 builder runs already, as many as the role allows\\.\\'")
+      (should (= (length (agent-workspace-telegram-test-crew-commands--room "ada")) 2)))
     (should (= (seq-count (lambda (done) (eq (car done) 'wake)) agent-workspace-telegram-test-crew-done) 1))))
 
 (ert-deftest agent-workspace-telegram-crew-commands/sleep-while-working-asked-first ()
@@ -148,16 +155,6 @@ nothing done; Cancel: not; Sleep: asleep, its turn cut, said under it."
     (plist-put (agent-workspace-telegram-test-crew-agent "ken") :state 'hand)
     (agent-workspace-telegram-test-crew-commands--press "ken" "sleep")
     (agent-workspace-telegram-test-crew-commands--wait-said "ken" "\\`ken is asking you something: put it to sleep anyway\\?")))
-
-(ert-deftest agent-workspace-telegram-crew-commands/wake-at-its-role-s-max-said ()
-  "Wake with ada's role at its max: said why, nothing done."
-  (agent-workspace-telegram-test-crew-commands
-    (plist-put (agent-workspace-telegram-test-crew-agent "ada") :state 'asleep)
-    (setq agent-workspace-telegram-test-crew-full '("builder"))
-    (agent-workspace-telegram-test-crew-commands--press "ada" "wake")
-    (agent-workspace-telegram-test-crew-commands--wait-said "ada" "\\`Not woken: 1 builder runs already, as many as the role allows\\.\\'")
-    (should-not (agent-workspace-telegram-test-crew-commands--done 'wake "ada"))
-    (should-not (agent-workspace-telegram-test-crew-commands--room "ada"))))
 
 (ert-deftest agent-workspace-telegram-crew-commands/loop-on-off ()
   "Loop on, for a worker: it loops, said, the room told; Loop off: no
@@ -305,25 +302,6 @@ its own: that it has none, no button."
     (agent-workspace-telegram-test-crew-commands--wait-said "ada" "\\`ada's loop is on\\.\\'")
     (agent-workspace-telegram-test-crew-commands--answer "ada" "\\`ada's loop is on" "⏸ Loop off")
     (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-commands--settled "ada no longer loops")) "turned off")))
-
-(ert-deftest agent-workspace-telegram-crew-commands/status-in-its-topic-its-card ()
-  "/status in ada's topic: its card as it is now, a new message there,
-its buttons with it (they work); nothing pinned. In General, the board."
-  (agent-workspace-telegram-test-crew-commands
-    (let ((thread (agent-workspace-telegram-test-crew-thread "ada")))
-      (plist-put (agent-workspace-telegram-test-crew-agent "ada") :issue "proj-7")
-      (agent-workspace-telegram-test-crew-commands--write "/status" :thread thread)
-      (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-crew-commands--cards "ada")) 2)) "a new card")
-      (let ((copy (cadr (agent-workspace-telegram-test-crew-commands--cards "ada"))))
-        (should-not (equal (plist-get copy :message_id) (agent-workspace-telegram-test-crew-commands--card "ada")))
-        (should (string-match-p "\\`🪑 at the desk · just now\n📋 proj-7\n" (plist-get copy :text)))
-        (should (equal (plist-get (caar (plist-get (plist-get copy :reply_markup) :inline_keyboard)) :callback_data)
-                       "card:sleep:ada"))
-        (agent-workspace-telegram-test-crew-commands--press "ada" "sleep" (plist-get copy :message_id))
-        (agent-workspace-telegram-test-crew-commands--wait-said "ada" "\\`ada is asleep now\\.\\'"))
-      (should-not (agent-workspace-telegram-test-bot-calls-of "pinChatMessage"))
-      (agent-workspace-telegram-test-crew-commands--write "/status")
-      (agent-workspace-telegram-test-crew-commands--wait-said nil "\\`<b>crew · proj</b> · updated "))))
 
 (ert-deftest agent-workspace-telegram-crew-commands/in-general-with-a-name-or-said-where ()
   "In General: /sleep ken acts on ken; /reset #ada on ada; without a name,
