@@ -4,22 +4,22 @@
 
 ;; agent-workspace-telegram-crew-monitors.el, on the stand-in Telegram and crew
 ;; (the test helper), its monitors stood in for, its group linked:
-;; a Monitors topic only with monitors, its icon 👀 (one made before given it
-;; as the bot starts), a message per monitor (its name and status, when, do,
-;; its last firing, next), posted without a notification, its buttons with
-;; it, never pinned. Its text for each status and outcome. At Emacs: saying
-;; so, not edited. Away: a firing or a pause edits its message, stamped;
-;; nothing changed no edit; batched. Back: each edited once, saying you're
+;; a Monitors topic only with monitors, its icon 👀, a message per monitor
+;; (its name and status, when, do, its last firing, next), posted without a
+;; notification, its buttons with it, never pinned. Its text for each status
+;; and outcome. At Emacs: saying so, not edited. Away: a firing or a pause
+;; edits its message, stamped; nothing changed no edit. Back: saying you're
 ;; at Emacs; away again, brought up to date. Its stamp: no change since
 ;; its text last changed (its day if not today), kept as you come and go
 ;; and its crew closes and is back. A monitor added: its message;
 ;; removed, deleted. A temporary one: ⏳, its end and its maker; ended,
 ;; its message says why, its buttons gone, deleted a while later (kept
 ;; through its crew opening and closing and Emacs restarting; made again
-;; meanwhile, its again). Emacs restarted: the same messages edited, those
-;; of monitors gone deleted. The crew closed (an edit on its way too): said,
-;; the topic left open; back, brought up to date. Written there: #name
-;; to that agent.
+;; meanwhile, its again). One removed while Emacs wasn't running: its message
+;; deleted. The crew closed (an edit on its way too): said, the topic left
+;; open; back, brought up to date. What every listing topic does alike
+;; (batched edits, Emacs restarted, a topic made before its icon, writing
+;; there): agent-workspace-telegram-crew-agents-tests.el.
 ;; Its buttons, what each did in the press's popup, nothing posted in the
 ;; topic: Pause and Resume (its message edited at once, at Emacs too), Run
 ;; now (Run or Cancel first on its message; not on, why), Firings (in its
@@ -332,26 +332,12 @@ what it does (its tries), its last firing with its outcome, next."
                    (concat "⛔ <b>broken</b> · refused\n"
                            "<i>it calls what waits: sleep-for</i>")))))
 
-(ert-deftest agent-workspace-telegram-crew-monitors/off-text ()
-  "An off monitor's message (a file of its name turned it off): 🔕 and off
-on its head line, not the on monitor's ⏲; under it, the file that turned
-it off, as another status's why."
-  (should (equal (agent-workspace-telegram-crew-monitors-text
-                  (agent-workspace-telegram-test-crew-monitors--status
-                   "idle-too-long" :status 'off
-                   :off "/proj/.agent-workspace/monitors/idle-too-long.el"
-                   :why "turned off by .agent-workspace/monitors/idle-too-long.el"
-                   :when '(:idle 10 :agents ("#lead" "#scribe")) :when-text "idle 10m (#lead, #scribe)"
-                   :do '(:restart) :do-text "start it again, fresh" :tries 1))
-                 (concat "🔕 <b>idle-too-long</b> · off\n"
-                         "<i>turned off by .agent-workspace/monitors/idle-too-long.el</i>\n"
-                         "When: idle 10m (#lead, #scribe) · Do: start it again, fresh"))))
-
 (ert-deftest agent-workspace-telegram-crew-monitors/from-text ()
   "A monitor that isn't the project's own file says where it comes from,
 under when and what it does (its :origin-text): a starter, one a file
-changed, replaced or turned off. The project's own, a temporary one, or an
-Agent workspace that doesn't say: nothing."
+changed, replaced or turned off. One turned off: 🔕 and off on its head
+line, not ⏲, the file that turned it off under it. The project's own, a
+temporary one, or an Agent workspace that doesn't say: nothing."
   (let ((system-time-locale "C")
         (status (lambda (&rest props)
                   (apply #'agent-workspace-telegram-test-crew-monitors--status "stuck-on-issue"
@@ -373,10 +359,11 @@ Agent workspace that doesn't say: nothing."
                            "From: starter, :when changed by project, replaced by local")))
     (should (equal (agent-workspace-telegram-crew-monitors-text
                     (funcall status :origin 'project :origin-text "starter, turned off by project" :status 'off
+                             :do '(:restart) :do-text "start it again, fresh" :tries 1
                              :why "turned off by .agent-workspace/monitors/stuck-on-issue.el"))
                    (concat "🔕 <b>stuck-on-issue</b> · off\n"
                            "<i>turned off by .agent-workspace/monitors/stuck-on-issue.el</i>\n"
-                           "When: an agent stalled 20m · Do: message #lead (3 tries)\n"
+                           "When: an agent stalled 20m · Do: start it again, fresh\n"
                            "From: starter, turned off by project")))
     (dolist (from '("project" "temporary" nil))
       (should-not (string-match-p "From:" (agent-workspace-telegram-crew-monitors-text
@@ -432,12 +419,18 @@ firing, no why nor next."
 ;; ====== LINKED ======
 
 (ert-deftest agent-workspace-telegram-crew-monitors/linked-a-topic-a-message-per-monitor ()
-  "Linked, you at Emacs: a Monitors topic, kept with the link; in it a
-message per monitor, in the crew's order, saying you're at Emacs; its
-buttons (Pause, Run now, Firings), no notification, nothing pinned. A
-monitor changing meanwhile: no edit."
+  "Linked, you at Emacs: a Monitors topic made with its icon, 👀, both
+kept with the link; in it a message per monitor, in the crew's order,
+saying you're at Emacs; its buttons (Pause, Run now, Firings), no
+notification, nothing pinned. A monitor changing meanwhile: no edit."
   (agent-workspace-telegram-test-crew-monitors
     (should (= (agent-workspace-telegram-test-crew-monitors--topic-made) 1))
+    (let ((icon "5357121491508928442"))
+      (should (equal (mapcar (lambda (params) (plist-get params :icon_custom_emoji_id))
+                             (seq-filter (lambda (params) (equal (plist-get params :name) "Monitors"))
+                                         (agent-workspace-telegram-test-bot-calls-of "createForumTopic")))
+                     (list icon)))
+      (should (equal (plist-get (agent-workspace-telegram-group-monitors "/proj/") :icon) icon)))
     (should (integerp (agent-workspace-telegram-test-crew-monitors--thread)))
     (let ((posts (agent-workspace-telegram-test-crew-monitors--posts)))
       (should (= (length posts) 2))
@@ -476,41 +469,6 @@ or not."
       (agent-workspace-telegram-test-settle 0.3)
       (should (= (agent-workspace-telegram-test-crew-monitors--topic-made) 0))
       (should-not (agent-workspace-telegram-group-monitors "/proj/")))))
-
-(ert-deftest agent-workspace-telegram-crew-monitors/its-icon ()
-  "The Monitors topic made with its icon, 👀, kept with the link. One made
-before it had an icon: given 👀 alone as the bot starts (you at Emacs),
-the same topic and messages, none edited, kept; not given it again."
-  (agent-workspace-telegram-test-crew-monitors
-    (let ((icon "5357121491508928442")
-          (thread (agent-workspace-telegram-test-crew-monitors--thread))
-          (ids (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup")))
-          (icons (lambda () (seq-filter (lambda (params) (equal (plist-get params :message_thread_id)
-                                                                (agent-workspace-telegram-test-crew-monitors--thread)))
-                                        (agent-workspace-telegram-test-bot-calls-of "editForumTopic")))))
-      (should (equal (mapcar (lambda (params) (plist-get params :icon_custom_emoji_id))
-                             (seq-filter (lambda (params) (equal (plist-get params :name) "Monitors"))
-                                         (agent-workspace-telegram-test-bot-calls-of "createForumTopic")))
-                     (list icon)))
-      (should (equal (plist-get (agent-workspace-telegram-group-monitors "/proj/") :icon) icon))
-      (should-not (funcall icons))
-      (let ((kept (agent-workspace-telegram-group-monitors "/proj/")))
-        (agent-workspace-telegram-group-set-listing "/proj/" :monitors
-                                        (list :thread thread :messages (plist-get kept :messages))))
-      (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
-      (agent-workspace-telegram-test-wait (lambda () (plist-get (agent-workspace-telegram-group-monitors "/proj/") :icon)) "its icon kept")
-      (should (equal (funcall icons)
-                     (list (list :chat_id agent-workspace-telegram-test-crew-monitors--group :message_thread_id thread
-                                 :icon_custom_emoji_id icon))))
-      (should (equal (plist-get (agent-workspace-telegram-group-monitors "/proj/") :icon) icon))
-      (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
-      (agent-workspace-telegram-test-settle 0.4)
-      (should (= (length (funcall icons)) 1))
-      (should-not (agent-workspace-telegram-test-bot-calls-of "editMessageText"))
-      (should (equal (agent-workspace-telegram-test-crew-monitors--thread) thread))
-      (should (equal (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup")) ids))
-      (should (= (agent-workspace-telegram-test-crew-monitors--topic-made) 1))
-      (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 2)))))
 
 ;; ====== WHILE YOU'RE AWAY ======
 
@@ -598,65 +556,7 @@ closed and back: that time kept."
                            "stuck-on-issue's edit kept")
       (should (= (agent-workspace-telegram-test-crew-monitors--changed "stuck-on-issue") before)))))
 
-(ert-deftest agent-workspace-telegram-crew-monitors/batched ()
-  "Away: several changes within an interval, one edit showing the latest."
-  (agent-workspace-telegram-test-crew-monitors
-    (agent-workspace-telegram-test-presence-set 'away)
-    (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1)
-    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :next (agent-workspace-telegram-test-crew-monitors--at 9 10))
-    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :next (agent-workspace-telegram-test-crew-monitors--at 9 20))
-    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :next (agent-workspace-telegram-test-crew-monitors--at 9 30))
-    (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2)
-    (agent-workspace-telegram-test-settle 0.6)
-    (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue")) 2))
-    (should (string-match-p "\nNext: 09:30\n" (plist-get (car (last (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue"))) :text)))))
-
-(ert-deftest agent-workspace-telegram-crew-monitors/back-at-emacs-then-away-again ()
-  "Back at Emacs: each message edited once, as it is then, ending with
-\"not updated since HH:MM: you're at Emacs\"; changes after, no edit.
-Away again: each brought up to date at once."
-  (agent-workspace-telegram-test-crew-monitors
-    (agent-workspace-telegram-test-presence-set 'away)
-    (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 1)
-    (agent-workspace-telegram-test-crew-monitors--edited "standup" 1)
-    (agent-workspace-telegram-test-presence-set 'here)
-    (should (string-match-p (concat "\\`⏲ <b>stuck-on-issue</b> · on\nWhen: [^\n]+" agent-workspace-telegram-test-crew-monitors--here)
-                            (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2) :text)))
-    (agent-workspace-telegram-test-crew-monitors--edited "standup" 2)
-    (agent-workspace-telegram-test-crew-monitors--set "stuck-on-issue" :status 'paused :paused t)
-    (agent-workspace-telegram-test-settle 0.6)
-    (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue")) 2))
-    (agent-workspace-telegram-test-presence-set 'away)
-    (should (string-match-p (concat "\\`⏸ <b>stuck-on-issue</b> · paused\n[^\n]+" agent-workspace-telegram-test-crew-monitors--stamp)
-                            (plist-get (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 3) :text)))
-    (agent-workspace-telegram-test-crew-monitors--edited "standup" 3)
-    (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 2))))
-
 ;; ====== THE MONITORS CHANGING ======
-
-(ert-deftest agent-workspace-telegram-crew-monitors/a-monitor-added-and-removed ()
-  "A monitor added (at Emacs too): its message, at the end. One removed:
-its message deleted, forgotten."
-  (agent-workspace-telegram-test-crew-monitors
-    (setq agent-workspace-telegram-test-crew-monitors (append agent-workspace-telegram-test-crew-monitors
-                                      (list (agent-workspace-telegram-test-crew-monitors--status "hands" :when '(:hand 30)
-                                                                         :when-text "a hand raised 30m"))))
-    (agent-workspace-telegram-test-crew-monitors--set "hands")
-    (agent-workspace-telegram-test-crew-monitors--posted "hands")
-    (let ((post (car (last (agent-workspace-telegram-test-crew-monitors--posts)))))
-      (should (string-match-p (concat "\\`⏲ <b>hands</b> · on\nWhen: a hand raised 30m · Do: message it (3 tries)"
-                                      agent-workspace-telegram-test-crew-monitors--here)
-                              (plist-get post :text)))
-      (should (plist-get post :disable_notification)))
-    (let ((id (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue"))
-          (status (car agent-workspace-telegram-test-crew-monitors)))
-      (setq agent-workspace-telegram-test-crew-monitors (cdr agent-workspace-telegram-test-crew-monitors))
-      (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (plist-put (copy-sequence status) :status 'removed))
-      (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_id) id))
-                                                (agent-workspace-telegram-test-bot-calls-of "deleteMessage")))
-                           "stuck-on-issue's message deleted")
-      (should-not (agent-workspace-telegram-test-crew-monitors--kept "stuck-on-issue"))
-      (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 3)))))
 
 (defun agent-workspace-telegram-test-crew-monitors--end (name ended)
   "Temporary monitor NAME ended, ENDED why (\"ended: it fired once\"), as
@@ -822,8 +722,8 @@ tried again, as the bot starts again too."
       (should (= (length (agent-workspace-telegram-test-bot-calls-of "deleteMessage")) 1)))))
 
 (ert-deftest agent-workspace-telegram-crew-monitors/deleted-or-refused-otherwise-not-edited ()
-  "A monitor's message Telegram deletes: not edited.  One it refuses to
-delete for another reason: said in Emacs, not edited."
+  "A monitor removed, its message Telegram deletes: forgotten, not edited.
+One it refuses to delete for another reason: said in Emacs, not edited."
   (agent-workspace-telegram-test-crew-monitors
     (let ((standup (agent-workspace-telegram-test-crew-monitors--id "standup"))
           (stuck (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue")))
@@ -832,6 +732,7 @@ delete for another reason: said in Emacs, not edited."
                     (agent-workspace-telegram-test-wait
                      (lambda () (agent-workspace-telegram-test-crew-monitors--deleted-p standup)) "standup's deleted")
                     (agent-workspace-telegram-test-settle 0.2)))
+      (should-not (agent-workspace-telegram-test-crew-monitors--kept "standup"))
       (agent-workspace-telegram-test-crew-monitors--refuse "deleteMessage" "Bad Request: CHAT_ADMIN_REQUIRED")
       (should (equal (agent-workspace-telegram-test-crew-monitors--bot-errors
                        (agent-workspace-telegram-test-crew-monitors--remove "stuck-on-issue")
@@ -841,35 +742,6 @@ delete for another reason: said in Emacs, not edited."
                      '("Telegram bot: deleteMessage failed: Bad Request: CHAT_ADMIN_REQUIRED")))
       (should-not (agent-workspace-telegram-test-crew-monitors--edits "standup" standup))
       (should-not (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue" stuck)))))
-
-(ert-deftest agent-workspace-telegram-crew-monitors/emacs-restarted-the-same-messages ()
-  "Emacs started again (the links read from their file, nothing in
-memory): the same messages, a changed one edited, an unchanged one not,
-none posted; one whose monitor was removed meanwhile, deleted."
-  (agent-workspace-telegram-test-crew-monitors
-    (setq agent-workspace-telegram-test-crew-monitors (append agent-workspace-telegram-test-crew-monitors (list (agent-workspace-telegram-test-crew-monitors--status "hands"))))
-    (agent-workspace-telegram-test-crew-monitors--set "hands")
-    (agent-workspace-telegram-test-crew-monitors--posted "hands")
-    (agent-workspace-telegram-test-presence-set 'away)
-    (dolist (name '("stuck-on-issue" "standup" "hands"))
-      (agent-workspace-telegram-test-crew-monitors--edited name 1))
-    (let ((ids (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup")))
-          (hands (agent-workspace-telegram-test-crew-monitors--id "hands")))
-      (agent-workspace-telegram-crew-listing-forget 'monitors)
-      (setq agent-workspace-telegram-groups--read nil agent-workspace-telegram-groups--links nil)
-      (setq agent-workspace-telegram-test-crew-monitors (butlast agent-workspace-telegram-test-crew-monitors))
-      (plist-put (car agent-workspace-telegram-test-crew-monitors) :next (agent-workspace-telegram-test-crew-monitors--at 9 10))
-      (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
-      (agent-workspace-telegram-test-crew-monitors--edited "stuck-on-issue" 2)
-      (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_id) hands))
-                                                (agent-workspace-telegram-test-bot-calls-of "deleteMessage")))
-                           "hands' message deleted")
-      (agent-workspace-telegram-test-settle 0.5)
-      (should (equal (list (agent-workspace-telegram-test-crew-monitors--id "stuck-on-issue") (agent-workspace-telegram-test-crew-monitors--id "standup")) ids))
-      (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "standup")) 1))
-      (should (= (length (agent-workspace-telegram-test-crew-monitors--edits "stuck-on-issue")) 2))
-      (should-not (agent-workspace-telegram-test-crew-monitors--kept "hands"))
-      (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 3)))))
 
 (ert-deftest agent-workspace-telegram-crew-monitors/a-message-with-old-buttons-gets-the-new-ones ()
   "A message kept with other buttons than its monitor's now (sent by an
@@ -990,21 +862,6 @@ Monitors topic made, a message per monitor at once, though none changed."
     (agent-workspace-telegram-test-crew-monitors--posted "stuck-on-issue" "standup")
     (should (= (agent-workspace-telegram-test-crew-monitors--topic-made) 1))
     (should (= (length (agent-workspace-telegram-test-crew-monitors--posts)) 2))))
-
-;; ====== WRITING THERE ======
-
-(ert-deftest agent-workspace-telegram-crew-monitors/written-there-to-an-agent ()
-  "In the Monitors topic: #name to that agent; anything else, how."
-  (agent-workspace-telegram-test-crew-monitors
-    (agent-workspace-telegram-test-bot-message "#ada build it" :chat agent-workspace-telegram-test-group :thread (agent-workspace-telegram-test-crew-monitors--thread))
-    (agent-workspace-telegram-test-bot-handled)
-    (should (equal (mapcar (lambda (done) (list (nth 1 done) (nth 2 done)))
-                           (seq-filter (lambda (done) (eq (car done) 'send)) agent-workspace-telegram-test-crew-done))
-                   '(("ada" "[Telegram] build it"))))
-    (agent-workspace-telegram-test-bot-message "hello?" :chat agent-workspace-telegram-test-group :thread (agent-workspace-telegram-test-crew-monitors--thread))
-    (agent-workspace-telegram-test-wait (lambda () (seq-some (lambda (params) (string-prefix-p "To reach an agent" (plist-get params :text)))
-                                              (agent-workspace-telegram-test-crew-monitors--posts)))
-                         "how, said")))
 
 ;; ====== ITS BUTTONS ======
 

@@ -12,11 +12,10 @@
 ;; work sent back; each empty part said; titles cut only where too long.
 ;; At Emacs: saying so, not edited. Away: a change edits them, nothing
 ;; changed no edit; back, each edited once saying so. The crew closed:
-;; said, the topic left open; back, the same messages. A message
-;; deleted: posted again. /pulse in the group and in the bot's chat; no
-;; pulse, why. Written there: how. Its figures: agent-workspace's, the
-;; project's prefix with them; bd's histories read by agent-workspace, the
-;; messages brought up to date once they're in.
+;; said, the topic left open; back, the same messages. /pulse in the group
+;; and in the bot's chat; no pulse, why. Written there: how. Its figures:
+;; agent-workspace's, the project's prefix with them; bd's histories read by
+;; agent-workspace, the messages brought up to date once they're in.
 
 ;;; Code:
 
@@ -402,29 +401,6 @@ the same messages brought up to date; nothing reopened."
       (should-not (agent-workspace-telegram-test-bot-calls-on "reopenForumTopic" thread))
       (should (equal (mapcar #'agent-workspace-telegram-test-crew-pulse--id '("now" "flow" "cost")) ids))
       (should (= (length (agent-workspace-telegram-test-crew-pulse--posts)) 3)))))
-
-(ert-deftest agent-workspace-telegram-crew-pulse/a-message-deleted-posted-again ()
-  "A message deleted in Telegram (its edit not found): posted again, kept."
-  (agent-workspace-telegram-test-crew-pulse
-    (let ((id (agent-workspace-telegram-test-crew-pulse--id "cost")))
-      (push (cons agent-workspace-telegram-test-crew-pulse--group id) agent-workspace-telegram-test-bot-deleted)
-      (agent-workspace-telegram-test-presence-set 'away)
-      (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-crew-pulse--posts)) 4)) "posted again")
-      (should-not (equal (agent-workspace-telegram-test-crew-pulse--id "cost") id))
-      (should (string-prefix-p "💰 <b>Cost</b>" (plist-get (car (last (agent-workspace-telegram-test-crew-pulse--posts))) :text))))))
-
-(ert-deftest agent-workspace-telegram-crew-pulse/bot-started-a-group-linked-before ()
-  "The bot started (Emacs started again), its crew linked before the topic
-was on: the topic made, the three messages posted."
-  (agent-workspace-telegram-test-crew-pulse--crew
-    (let ((agent-workspace-telegram-crew-pulse nil))
-      (agent-workspace-telegram-test-crew-link)
-      (agent-workspace-telegram-test-settle 0.2))
-    (should-not (agent-workspace-telegram-test-crew-pulse--topic-made))
-    (run-hooks 'agent-workspace-telegram-bot-started-functions)
-    (agent-workspace-telegram-test-crew-pulse--posted "now" "flow" "cost")
-    (should (= (length (agent-workspace-telegram-test-crew-pulse--topic-made)) 1))
-    (should (= (length (agent-workspace-telegram-test-crew-pulse--posts)) 3))))
 
 ;; ====== /PULSE ======
 

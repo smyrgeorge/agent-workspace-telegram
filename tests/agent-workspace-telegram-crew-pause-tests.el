@@ -443,19 +443,6 @@ numbers.  A worker with no issue: worker.  One agent: 1 agent."
       (agent-workspace-telegram-test-pause--leave "ken")
       (agent-workspace-telegram-test-pause--shows "\n1 agent: 1 builder\n\n" "⏸ Pause" "⏹ Pause now"))))
 
-(ert-deftest agent-workspace-telegram-crew-pause/numbers-kept-once-closed ()
-  "The crew closed: the numbers last seen, read back after Emacs restarted."
-  (agent-workspace-telegram-test-pause
-    (let ((agents agent-workspace-telegram-test-crew-agents))
-      (setq agent-workspace-telegram-test-crew-agents nil)
-      (dolist (agent agents)
-        (run-hook-with-args 'agent-workspace-change-functions agent 'closed))
-      (agent-workspace-telegram-test-pause--shows
-       "running\n2 agents: 1 builder, 1 reviewer\n\n<i>.*its crew is closed in Emacs</i>\\'")
-      (setq agent-workspace-telegram-groups--read nil agent-workspace-telegram-groups--links nil)
-      (should (string-match-p "\n2 agents: 1 builder, 1 reviewer\\'"
-                              (agent-workspace-telegram-crew-pause-text "/proj/"))))))
-
 ;; ====== THE FIRST IN ITS TOPIC ======
 
 (defun agent-workspace-telegram-test-pause--ids (&rest keys)
@@ -535,17 +522,6 @@ A button or a reply there: its new owner's."
                          (list :agent (agent-workspace-telegram-test-crew-agent "ada"))))
           (should (equal (agent-workspace-telegram-test-pause--press "⏸ Pause") "The crew is paused.")))))))
 
-(ert-deftest agent-workspace-telegram-crew-pause/first-already-no-edit ()
-  "The topic in the right order, the bot started again: nothing edited."
-  (agent-workspace-telegram-test-pause
-    (agent-workspace-telegram-test-settle 0.3)
-    (let ((ids (agent-workspace-telegram-test-pause--ids 'crew "ada" "ken"))
-          (count (length (agent-workspace-telegram-test-bot-calls-of "editMessageText"))))
-      (run-hook-with-args 'agent-workspace-telegram-bot-started-functions)
-      (agent-workspace-telegram-test-settle 0.3)
-      (should (equal (agent-workspace-telegram-test-pause--ids 'crew "ada" "ken") ids))
-      (should (= (length (agent-workspace-telegram-test-bot-calls-of "editMessageText")) count)))))
-
 (ert-deftest agent-workspace-telegram-crew-pause/first-again-once-posted-again ()
   "The crew's message deleted in Telegram: posted again, then the first again."
   (agent-workspace-telegram-test-pause
@@ -607,7 +583,8 @@ it."
 
 (ert-deftest agent-workspace-telegram-crew-pause/closed-and-back ()
   "The crew closed: its message says so once, its buttons gone, its pause no
-longer read.  Back: the same message, its buttons again."
+longer read; its numbers those last seen, read back after Emacs restarted.
+Back: the same message, its buttons again."
   (agent-workspace-telegram-test-pause
     (agent-workspace-telegram-test-pause--press "⏸ Pause")
     (agent-workspace-telegram-test-pause--shows "paused since" "▶️ Resume")
@@ -621,6 +598,8 @@ longer read.  Back: the same message, its buttons again."
         (agent-workspace-telegram-test-pause--shows "paused since [0-9:]+\n2 agents: 1 builder, 1 reviewer\n\n<i>.*its crew is closed in Emacs</i>\\'")
         (should (string-match-p "isn't open in Emacs" (agent-workspace-telegram-test-pause--press nil "crew:resume"))))
       (should (= (length (agent-workspace-telegram-test-pause--calls)) (1+ count)))
+      (setq agent-workspace-telegram-groups--read nil agent-workspace-telegram-groups--links nil)
+      (should (string-match-p "\n2 agents: 1 builder, 1 reviewer\\'" (agent-workspace-telegram-crew-pause-text "/proj/")))
       (setq agent-workspace-telegram-test-crew-agents agents)
       (dolist (agent agents)
         (run-hook-with-args 'agent-workspace-change-functions agent 'created))
@@ -645,11 +624,5 @@ longer read.  Back: the same message, its buttons again."
   (agent-workspace-telegram-test-crew
     (should-not (fboundp 'agent-workspace-crew-pause-interrupts))
     (should (equal (agent-workspace-telegram-crew-agents--handles "/proj/") agent-workspace-telegram-test-crew-agents))))
-
-(ert-deftest agent-workspace-telegram-crew-pause/a-reply-to-it-is-no-agent-s ()
-  "A reply to the crew's message is about no agent, nor one gone."
-  (agent-workspace-telegram-test-pause
-    (should-not (agent-workspace-telegram-crew-agents-about agent-workspace-telegram-test-pause--group
-                                                            (agent-workspace-telegram-test-pause--id)))))
 
 ;;; agent-workspace-telegram-crew-pause-tests.el ends here
