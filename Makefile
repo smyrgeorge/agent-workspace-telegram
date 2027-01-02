@@ -67,7 +67,8 @@ checkdoc:
 # Each test file in an Emacs of its own, out of reach of the user's Emacs
 # server, JOBS at a time (scripts/test.sh); JOBS=1, all in one Emacs.
 # On a Mac with Docker running, in a container (scripts/test-docker.sh);
-# TESTS_ON=local: on the Mac.
+# TESTS_ON=local: on the Mac; TESTS_ON=docker: in a container, on Linux too,
+# or not at all.
 test:
 	@scripts/test-docker.sh scripts/test.sh $(BATCH) -L tests -- $(TEST_FILES)
 
