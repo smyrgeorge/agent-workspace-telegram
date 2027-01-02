@@ -16,7 +16,8 @@
 (defconst agent-workspace-telegram-test-script--emacs "#!/bin/sh
 # Emacs, stood in for: the last file loaded noted in $STARTED, as it starts;
 # its tests, a and b, 2 s each it says, one in each part of a file split in
-# two; no results for the second part of the file $ENDS names.
+# two; no results for the second part of the file $ENDS names.  It ends once
+# $STAY files are noted, the second part once $STAY_B are (20 s at most).
 case \"$*\" in
   *'(not (memq'*) tests=a ;;
   *'(memq'*) tests=b ;;
@@ -27,6 +28,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 echo \"$file\" >>\"$STARTED\"
+stay=$STAY; [ \"$tests\" != b ] || stay=$STAY_B
+n=0
+while [ \"$(wc -l <\"$STARTED\")\" -lt \"$stay\" ] && [ $n -lt 200 ]; do sleep 0.1; n=$((n + 1)); done
 [ \"$tests $file\" != \"b $ENDS\" ] || exit 3
 n=0
 for test in $tests; do
@@ -55,20 +59,25 @@ echo \"Ran $n tests, $n results as expected, 0 unexpected (2026-01-01 00:00:00+0
           (mapcar (lambda (name) (format "tests/%s-tests.el" name))
                   (or names '("big" "middle" "small")))))
 
-(defun agent-workspace-telegram-test-script--environment (dir times ends)
+(defun agent-workspace-telegram-test-script--environment (dir times ends &optional stay)
   "The environment of a run in DIR: TIMES its TEST_TIMES (nil: none), ENDS
-the file whose second part ends without results (nil: none)."
+the file whose second part ends without results (nil: none).
+STAY: (FILES . FILES-B), how many files are started before one ends, and
+before a file's second part does (nil: it ends at once)."
   (append (list "JOBS=2" (concat "STARTED=" dir "started") (concat "ENDS=" ends)
+                (format "STAY=%d" (or (car stay) 0)) (format "STAY_B=%d" (or (cdr stay) 0))
                 (if times (concat "TEST_TIMES=" times) "TEST_TIMES"))
           process-environment))
 
-(cl-defun agent-workspace-telegram-test-script--run (dir &key times ends names)
+(cl-defun agent-workspace-telegram-test-script--run (dir &key times ends names stay)
   "Run the test files NAMES (default: all) in the checkout DIR, 2 at a time.
-TIMES and ENDS: see `agent-workspace-telegram-test-script--environment'.
+Two started together are noted in either order: STAY keeps one going until
+the other is.  TIMES, ENDS and STAY: see
+`agent-workspace-telegram-test-script--environment'.
 A plist: `:status', `:output', `:started' (the files, in order)."
   (let ((default-directory dir)
         (started (expand-file-name "started" dir))
-        (process-environment (agent-workspace-telegram-test-script--environment dir times ends))
+        (process-environment (agent-workspace-telegram-test-script--environment dir times ends stay))
         (command (agent-workspace-telegram-test-script--command names)))
     (when (file-exists-p started) (delete-file started))
     (with-temp-buffer
@@ -105,7 +114,8 @@ Every line of it reads as a file's or a test's."
   "Without TEST_TIMES: no times yet, the biggest files first, none split;
 then this run's, kept in the checkout's .test-times."
   (let* ((dir (agent-workspace-telegram-test-script--checkout))
-         (run (agent-workspace-telegram-test-script--run dir)))
+         ;; The first two both noted before one ends, and the last starts.
+         (run (agent-workspace-telegram-test-script--run dir :stay '(2 . 2))))
     (should (eql (plist-get run :status) 0))
     (should (string-search "Running 3 test files, 2 at a time" (plist-get run :output)))
     (should (equal (car (last (plist-get run :started))) "tests/small-tests.el"))
@@ -119,7 +129,9 @@ kept there, its folder made, none in the checkout."
   (let* ((dir (agent-workspace-telegram-test-script--checkout))
          (times (expand-file-name "shared/times" (make-temp-file "times-" t))))
     (agent-workspace-telegram-test-script--slow-small times)
-    (let ((run (agent-workspace-telegram-test-script--run dir :times times)))
+    ;; The small one's second part goes on until the middle one is noted, in
+    ;; its first's place: the big one then starts after it, not beside it.
+    (let ((run (agent-workspace-telegram-test-script--run dir :times times :stay '(2 . 3))))
       (should (eql (plist-get run :status) 0))
       (should (string-search "Running 3 test files (tests/small-tests.el in 2 parts), 2 at a time"
                              (plist-get run :output)))
