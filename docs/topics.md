@@ -1,7 +1,8 @@
 # The crew's topics
 
-Besides a topic per agent, a linked crew's group has topics for the crew as a whole, each with its icon. Each one
-can be turned off ([Customization](customization.md#the-crews-topics)).
+Besides its agents' topics ([a lead's, and the threads you open](groups.md#an-agents-thread)), a linked crew's group has
+topics for the crew as a whole, each with its icon. Each one can be turned off
+([Customization](customization.md#the-crews-topics)).
 
 ## The Agents topic
 
@@ -24,11 +25,11 @@ at a glance on your phone. Each message is the agent's [card](groups.md#an-agent
 
 The buttons work as on a card, but the topic holds only the agents' messages: what a button did shows as a short popup
 on your phone ("ken is asleep now."), and so does an error. A question asked first (**Reset** or **Sleep** while the
-agent works) goes to the agent's own topic, with its buttons, and the popup says so ("Asked in ada's topic."); on
-demand, its thread closed, to General. **Mode** shows its buttons on the message itself
-([an agent's mode](groups.md#an-agents-mode)). The crew's room still says what was done, as yours from Telegram. On
-demand, an agent's message has **💬 Chat** or **✕ Close chat** on top (see
-[on demand](groups.md#an-agents-thread-on-demand)).
+agent works) goes to the agent's topic, with its buttons, and the popup says so ("Asked in ada's topic."); with no
+thread open, to General. **Mode** shows its buttons on the message itself
+([an agent's mode](groups.md#an-agents-mode)). The crew's room still says what was done, as yours from Telegram. But
+for a lead's, an agent's message has **💬 Chat** or **✕ Close chat** on top, to open or close
+[its thread](groups.md#an-agents-thread).
 
 A [worker](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#workers)'s message says its issue's role
 (`bob · builder`), and `bob · worker` with no issue: it's edited as the role comes and goes, while you're at Emacs too.
@@ -46,7 +47,7 @@ A message is edited at most once every 30 seconds (`agent-workspace-telegram-cre
 at all while the bot has messages waiting to go (`agent-workspace-telegram-crew-backlog`). While nothing happens, it's looked at
 every 5 minutes, for how long the agent has been in its state.
 
-An agent without a topic of its own (on demand, its thread closed) has nowhere else to answer you, so its message
+An agent without a [thread](groups.md#an-agents-thread) open has nowhere else to answer you, so its message
 here ends with its last answer,
 in short as in a topic: its first paragraph, cut at a sentence's end, and whether it was cancelled or stopped on an
 error. The message is edited as soon as the turn ends, without a notification:
@@ -267,8 +268,8 @@ In the Activity topic, `#ada`, `#builder` or `#all` work as in General.
 ## The Requests topic
 
 A linked crew's group has a topic named **Requests**, its icon ❓. What an agent asks of you (a permission, a question,
-a decision: its raised hand) comes there when the agent has no topic to ask in: [on demand](groups.md#an-agents-thread-on-demand),
-its thread closed, or Telegram refused to make one. An agent with its topic asks there, as above.
+a decision: its raised hand) comes there when the agent has no topic to ask in: you opened no
+[thread](groups.md#an-agents-thread) of its, or Telegram refused to make one. An agent with its topic asks there, as above.
 
 Each request says who asks, in the agent's colour, and its issue, then what it asks, with its options as buttons:
 

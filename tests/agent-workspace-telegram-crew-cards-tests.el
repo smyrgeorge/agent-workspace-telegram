@@ -28,7 +28,7 @@
 (defun agent-workspace-telegram-test-crew-cards--posts (name)
   "The cards sent to agent NAME's topic (their sendMessage's params),
 oldest first."
-  (seq-filter (lambda (params) (plist-get params :reply_markup))
+  (seq-filter (lambda (params) (string-search "<i>updated " (plist-get params :text)))
               (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-crew-cards--group (agent-workspace-telegram-test-crew-thread name))))
 
 (defun agent-workspace-telegram-test-crew-cards--status (name)
@@ -74,7 +74,8 @@ loop, with its button; another agent has none."
       (should (string-match-p "\\`🪑 at the desk · just now\n\n<i>updated [0-9][0-9]:[0-9][0-9]</i>\\'"
                               (plist-get ken :text)))
       (should (equal (agent-workspace-telegram-test-crew-cards--buttons ken)
-                     '((("💤 Sleep" . "card:sleep:ken"))
+                     '((("✕ Close chat" . "card:close:ken"))
+                       (("💤 Sleep" . "card:sleep:ken"))
                        (("↺ Reset" . "card:reset:ken"))))))
     (agent-workspace-telegram-test-crew-cards--set "ada" :state 'working :since (- (float-time) 750)
                            :issue "proj-7" :issue-title "Fix the lexer's last token & its <tests> at the end of the file, in every mode"
@@ -92,7 +93,8 @@ loop, with its button; another agent has none."
                        "✉ 2 events waiting\n\n<i>updated ")
                (plist-get ada :text)))
       (should (equal (agent-workspace-telegram-test-crew-cards--buttons ada)
-                     '((("💤 Sleep" . "card:sleep:ada") ("⏸ Loop off" . "card:loop-off:ada"))
+                     '((("✕ Close chat" . "card:close:ada"))
+                       (("💤 Sleep" . "card:sleep:ada") ("⏸ Loop off" . "card:loop-off:ada"))
                        (("↺ Reset" . "card:reset:ada") ("⏹ Stop" . "card:stop:ada"))))))
     (agent-workspace-telegram-test-crew-cards--set "ada" :state 'done)
     (agent-workspace-telegram-test-settle 0.2)
@@ -108,14 +110,14 @@ loop, with its button; another agent has none."
     (agent-workspace-telegram-test-crew-cards--set "ada" :state 'hand :ask '(:key 1 :text "wants to run npm install"))
     (let ((card (agent-workspace-telegram-test-crew-cards--status "ada")))
       (should (string-prefix-p "✋ wants to run npm install · just now\n" (plist-get card :text)))
-      (should (assoc "⏹ Stop" (cadr (agent-workspace-telegram-test-crew-cards--buttons card)))))
+      (should (assoc "⏹ Stop" (nth 2 (agent-workspace-telegram-test-crew-cards--buttons card)))))
     (agent-workspace-telegram-test-crew-cards--set "ada" :state 'waiting :ask '(:text "waiting on 2 commands"))
     (let ((card (agent-workspace-telegram-test-crew-cards--status "ada")))
       (should (string-prefix-p "⏳ waiting on 2 commands · just now\n" (plist-get card :text)))
-      (should-not (assoc "⏹ Stop" (cadr (agent-workspace-telegram-test-crew-cards--buttons card)))))
+      (should-not (assoc "⏹ Stop" (nth 2 (agent-workspace-telegram-test-crew-cards--buttons card)))))
     (agent-workspace-telegram-test-crew-cards--set "ada" :state 'asleep :ask nil)
     (let ((card (agent-workspace-telegram-test-crew-cards--status "ada")))
       (should (string-prefix-p "🌙 asleep · just now\n" (plist-get card :text)))
-      (should (equal (caar (agent-workspace-telegram-test-crew-cards--buttons card)) '("🌅 Wake" . "card:wake:ada"))))))
+      (should (equal (caadr (agent-workspace-telegram-test-crew-cards--buttons card)) '("🌅 Wake" . "card:wake:ada"))))))
 
 ;;; agent-workspace-telegram-crew-cards-tests.el ends here

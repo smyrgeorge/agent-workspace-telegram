@@ -622,8 +622,6 @@ loaded: not polling, no pairing (its file gone), no message sent."
     (clrhash agent-workspace-telegram-crew-agents--answers))
   (when (boundp 'agent-workspace-telegram-crew-requests--waiting)
     (clrhash agent-workspace-telegram-crew-requests--waiting))
-  (when (boundp 'agent-workspace-telegram-crew-threads--laid-out)
-    (clrhash agent-workspace-telegram-crew-threads--laid-out))
   (when (boundp 'agent-workspace-telegram-crew-issues--data)
     (clrhash agent-workspace-telegram-crew-issues--data)
     (clrhash agent-workspace-telegram-crew-issues--started)
@@ -781,6 +779,8 @@ not linked yet (`agent-workspace-telegram-test-crew-link')."
                   (lambda (&optional _project)
                     '(("lead" :leads t :labels ("lead")) ("builder" :labels ("build")) ("reviewer" :labels ("review"))
                       ("profiler" :labels ("perf")) ("scribe"))))
+                 ((symbol-function 'agent-workspace-role)
+                  (lambda (agent) (and (equal (plist-get agent :role) "lead") (list :leads t))))
                  ((symbol-function 'agent-workspace-agent-colour) (lambda (agent) (plist-get agent :colour)))
                  ((symbol-function 'agent-workspace-agent-project) (lambda (agent) (plist-get agent :project)))
                  ((symbol-function 'agent-workspace-agent-state) (lambda (agent) (plist-get agent :state)))
@@ -929,9 +929,11 @@ not linked yet (`agent-workspace-telegram-test-crew-link')."
     (run-hook-with-args 'agent-workspace-change-functions agent 'closed)))
 
 (defun agent-workspace-telegram-test-crew-link ()
-  "The stand-in crew linked to `agent-workspace-telegram-test-group': each agent's
-topic made."
+  "The stand-in crew linked to `agent-workspace-telegram-test-group',
+each agent's thread opened: its topic made."
   (agent-workspace-telegram-groups--link "/proj/" agent-workspace-telegram-test-group nil)
+  (dolist (agent agent-workspace-telegram-test-crew-agents)
+    (agent-workspace-telegram-crew-topic agent #'ignore))
   (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-group-topics "/proj/")) (length agent-workspace-telegram-test-crew-agents)))
                        "the agents' topics"))
 

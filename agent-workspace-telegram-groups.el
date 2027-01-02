@@ -31,8 +31,8 @@
 ;; LINKED: `agent-workspace-telegram-groups-file' keeps the links, with the
 ;; bot's id (a new bot has none: its own to make): each crew's project, its
 ;; group's chat id and title (renamed in Telegram, or /link sent there again: as
-;; it is now), its agents' topics (agent-workspace-telegram-crew-topics.el; on
-;; demand, their threads: agent-workspace-telegram-crew-threads.el), its Agents,
+;; it is now), its agents' topics (agent-workspace-telegram-crew-topics.el,
+;; agent-workspace-telegram-crew-threads.el), its Agents,
 ;; Monitors, Issues and Pulse topics and their messages
 ;; (agent-workspace-telegram-crew-agents.el,
 ;; agent-workspace-telegram-crew-monitors.el,
@@ -104,8 +104,8 @@ once PROJECT's crew is no longer linked to group CHAT (its id).")
     ("stop" . "Stop the agent's turn, its context kept: in its topic, or /stop NAME")
     ("show" . "An issue in full: /show ID (the Issues topic shows the ids)")
     ("pulse" . "The crew's pulse: what it closed, what it costs, where work waits")
-    ("chat" . "On demand: open the agent's thread, /chat NAME")
-    ("close" . "On demand: close the agent's thread, in it"))
+    ("chat" . "Open an agent's thread: /chat NAME")
+    ("close" . "Close an agent's thread: in it, or /close NAME"))
   "The bot's commands in a linked group, its own menu.
 /link and /unlink still work typed.")
 
@@ -276,7 +276,7 @@ Linked there already: its title kept as it is now."
       (run-hook-with-args 'agent-workspace-telegram-group-linked-functions project id))
     (message "Telegram: %s linked to the group %s" (agent-workspace-telegram-crew-name project) title)
     (agent-workspace-telegram-groups--say id thread
-                              (string-join (cons (format "Linked to %s: its agents come here, a topic each."
+                              (string-join (cons (format "Linked to %s: its agents come here. Send /chat NAME to open an agent's chat."
                                                          (agent-workspace-telegram-crew-name project))
                                                  (nreverse said))
                                            " "))))

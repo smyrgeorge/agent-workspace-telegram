@@ -37,12 +37,12 @@
 ;; it, a message per agent of the crew, in the crew's order: its colour, name
 ;; and role, then its card's text (agent-workspace-telegram-crew-cards.el: its
 ;; state and for how long, a raised hand's link to its topic, its issue, branch,
-;; file and line, changed files, loop, events waiting; on demand, its thread
-;; open, linked: agent-workspace-telegram-crew-threads.el), and its card's
-;; buttons (on demand, Chat or Close chat; Sleep or Wake, Loop on or off, Reset,
+;; file and line, changed files, loop, events waiting; its thread open,
+;; linked: agent-workspace-telegram-crew-threads.el), and its card's
+;; buttons (but a lead's, Chat or Close chat; Sleep or Wake, Loop on or off, Reset,
 ;; Stop while it works), which agent-workspace-telegram-crew-commands.el does as
 ;; on any card, saying what it did in the press's popup (a question asked first:
-;; in the agent's own topic), never in a message here.  An agent joining: its
+;; in the agent's topic, or General), never in a message here.  An agent joining: its
 ;; message, at the end; renamed or a new role: edited, at Emacs too; leaving the
 ;; crew: deleted.  While you're away, every
 ;; `agent-workspace-telegram-crew-agents--tick' seconds too (for how long).
@@ -114,8 +114,7 @@ in short, why it stopped under it; else nil."
 (defun agent-workspace-telegram-crew-agents--text (agent chat)
   "AGENT's message (Telegram's HTML):
 its colour, name and role, its card's text (in group CHAT: a raised hand links
-its topic), its thread opened on demand, linked; its last answer if it has no
-thread."
+its topic), its thread open, linked; its last answer if it has no thread."
   (concat (agent-workspace-telegram-crew-board-heading agent) "\n"
           (agent-workspace-telegram-crew-cards--body agent chat)
           (if-let* ((line (and (fboundp 'agent-workspace-telegram-crew-threads-card-line)

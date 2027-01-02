@@ -3,8 +3,8 @@
 **A crew of coding agents in a Telegram group.**
 
 Agent workspace Telegram brings an [Agent workspace](https://github.com/smyrgeorge/agent-workspace) crew to your
-phone. A bot of yours, run by Emacs, links a crew to a Telegram group of its own: each agent gets a topic there, where
-you talk to it, see its answers and answer its raised hands, and the crew as a whole has topics for its agents, its
+phone. A bot of yours, run by Emacs, links a crew to a Telegram group of its own: open an agent's topic there to
+talk to it, see its answers and answer its raised hands. The crew as a whole has topics for its agents, its
 activity, its requests, its issues and its pulse. Your agents never use your account: they reach you through the bot,
 which talks to you alone.
 

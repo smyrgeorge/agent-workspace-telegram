@@ -1,4 +1,4 @@
-;;; agent-workspace-telegram-crew-topics.el --- A topic per agent in its crew's Telegram group  -*- lexical-binding: t; -*-
+;;; agent-workspace-telegram-crew-topics.el --- An agent's topic in its crew's Telegram group  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -23,40 +23,38 @@
 
 ;;; Commentary:
 
-;; A topic per crew agent in its crew's group (agent-workspace-telegram.el, A
-;; CREW'S GROUP).  Loaded by agent-workspace-telegram-parts.el.
+;; An agent's topic in its crew's group (agent-workspace-telegram.el, A CREW'S
+;; GROUP).  Loaded by agent-workspace-telegram-parts.el.
 ;;
-;; In a linked group (agent-workspace-telegram-groups.el), each agent of the
-;; crew a topic of its own, named by its name and role ("ada · builder"), its
-;; icon the nearest of Telegram's six colours to the agent's: made when the
-;; group is linked (each agent there) and when an agent joins; renamed with it
-;; (a new name, a new role; a worker's stays "bob · worker" whatever role its
-;; issue gives it, as each renaming is a line in the group); closed when it
-;; leaves the crew or the crew closes, reopened when it's back (a crew started
-;; again from its crew.json: its agents by their names; a name used again, by a
-;; worker now or no longer: renamed too).  Telegram's line for each close and
-;; reopen ("closed the topic"), the bot's own, deleted as it comes, after Emacs
-;; restarts too (a close sent as it quit); left if Telegram refuses (the bot
-;; can't delete messages there, the line over 48 hours old), not said.  One you
-;; close or reopen by hand is yours: left.  Kept with the link, by the agent's
-;; name: the same topic the next time Emacs starts.  A topic deleted in Telegram
-;; (a message there refused: sent to General instead): made again with the next
-;; one.  Telegram refusing to make one (the bot no longer an admin, the group's
-;; topics off): said once, there and in Emacs.
+;; In a linked group (agent-workspace-telegram-groups.el), a lead
+;; (agent-workspace's role that leads) has a topic of its own, always: made when
+;; the group is linked and when it joins.  Any other agent's is its thread, made
+;; when you open it (agent-workspace-telegram-crew-threads.el: Chat on its
+;; card), kept marked :chat, deleted when you close it or it leaves the crew.  A
+;; lead that no longer leads keeps its topic, as its thread.
 ;;
-;; ON DEMAND (`agent-workspace-telegram-crew-threads-of': its crew.json's
-;; setting, else `agent-workspace-telegram-crew-threads'): a topic of its own
-;; only for a lead (agent-workspace's role that leads), as above.  Any other
-;; agent's is its thread, made when you open it
-;; (agent-workspace-telegram-crew-threads.el: Chat on its card), kept marked
-;; :chat, closed and reopened with its crew, deleted when you close it or it
-;; leaves the crew.  Laid out again
-;; (`agent-workspace-telegram-crew-topics-lay-out') as an agent joins (its crew
-;; back) and as its crew's mode changes
-;; (agent-workspace-telegram-crew-threads.el): on demand, a topic not marked
-;; (made per agent) deleted, but one where something waits for you (a raised
-;; hand, a question, a turn of yours from Telegram), marked, its thread until
-;; you close it; per agent, each one's made or reopened, the marks gone.
+;; A topic is named by its agent's name and role ("ada · builder"), its icon the
+;; nearest of Telegram's six colours to the agent's; renamed with it (a new
+;; name, a new role; a worker's stays "bob · worker" whatever role its issue
+;; gives it, as each renaming is a line in the group); closed when the crew
+;; closes (a lead's when it leaves the crew too), reopened when it's back (a
+;; crew started again from its crew.json: its agents by their names; a name used
+;; again, by a worker now or no longer: renamed too).  Telegram's line for each
+;; close and reopen ("closed the topic"), the bot's own, deleted as it comes,
+;; after Emacs restarts too (a close sent as it quit); left if Telegram refuses
+;; (the bot can't delete messages there, the line over 48 hours old), not said.
+;; One you close or reopen by hand is yours: left.  Kept with the link, by the
+;; agent's name: the same topic the next time Emacs starts.  A topic deleted in
+;; Telegram (a message there refused: sent to General instead): a lead's made
+;; again with the next one.  Telegram refusing to make one (the bot no longer an
+;; admin, the group's topics off): said once, there and in Emacs.
+;;
+;; LAID OUT (`agent-workspace-telegram-crew-topics-lay-out') as an agent joins
+;; (its crew back) and as the bot starts
+;; (agent-workspace-telegram-crew-threads.el): a topic neither a lead's nor
+;; marked (made when each agent had one) deleted, but one where something waits
+;; for you (a raised hand, a question, a turn of yours from Telegram): marked,
+;; its thread until you close it.
 ;;
 ;; `agent-workspace-telegram-crew-topic' gives an agent's (made or reopened
 ;; first); `agent-workspace-telegram-crew-topic-agent' the agent a topic is;
@@ -83,7 +81,6 @@
 (declare-function agent-workspace-agent-colour "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-agent-project "agent-workspace-core" (agent) t)
 (declare-function agent-workspace-role "agent-workspace-core")
-(declare-function agent-workspace-crew-setting "agent-workspace-saved")
 
 (defconst agent-workspace-telegram-crew-topics--colors
   '(("blue" . 7322096) ("cyan" . 7322096) ("magenta" . 13338331) ("black" . 13338331)
@@ -181,10 +178,10 @@ told."
        (let ((thread (plist-get (plist-get answer :result) :message_thread_id)))
          (cond ((and thread (equal (agent-workspace-telegram-group project) chat))
                 (setq agent-workspace-telegram-crew-topics--refused (delete chat agent-workspace-telegram-crew-topics--refused))
-                ;; Not its own: its thread, opened on demand.
+                ;; Not a lead's own: its thread, opened by you.
                 (agent-workspace-telegram-crew-topics--put project name (append (list :thread thread)
                                                                     (and (agent-workspace-worker-p agent) (list :worker t))
-                                                                    (unless (agent-workspace-telegram-crew-own-topic-p agent)
+                                                                    (unless (agent-workspace-telegram-crew-lead-p agent)
                                                                       (list :chat t))))
                 (run-hook-with-args 'agent-workspace-telegram-crew-topic-made-functions agent chat thread))
                (thread)
@@ -268,29 +265,13 @@ forgotten, if it has one."
                                (list :chat_id chat :message_thread_id (plist-get topic :thread))
                                #'ignore)))
 
-;; PER AGENT OR ON DEMAND
-(defun agent-workspace-telegram-crew-threads-of (project)
-  "How PROJECT's crew's agents get a topic in its group:
-`per-agent' or `on-demand', as its crew.json says (\"settings\": {\"telegram\":
-{\"threads\": ...}}), else `agent-workspace-telegram-crew-threads'."
-  (let* ((said (and project (fboundp 'agent-workspace-crew-setting)
-                    (agent-workspace-crew-setting project 'telegram 'threads)))
-         (mode (if (stringp said) (intern said) said)))
-    (cond ((memq mode '(per-agent on-demand)) mode)
-          ((eq agent-workspace-telegram-crew-threads 'on-demand) 'on-demand)
-          (t 'per-agent))))
-
+;; ITS OWN, OR ITS THREAD
 (defun agent-workspace-telegram-crew-lead-p (agent)
-  "Non-nil if AGENT's role leads its crew (agent-workspace's roles: leads)."
+  "Non-nil if AGENT's role leads its crew (agent-workspace's roles: leads).
+It has a topic of its own, always; any other agent, a thread you open."
   (and (fboundp 'agent-workspace-role)
        (plist-get (agent-workspace-role agent) :leads)
        t))
-
-(defun agent-workspace-telegram-crew-own-topic-p (agent)
-  "Non-nil if AGENT has a topic of its own, always:
-its crew's agents each one (per agent), or it's a lead."
-  (or (eq (agent-workspace-telegram-crew-threads-of (agent-workspace-agent-project agent)) 'per-agent)
-      (agent-workspace-telegram-crew-lead-p agent)))
 
 (defun agent-workspace-telegram-crew-topics--waiting-p (agent)
   "Non-nil if something in AGENT's topic waits for you:
@@ -303,14 +284,15 @@ question), or its turn now yours from Telegram."
         (and (fboundp 'agent-workspace-telegram-crew-from-telegram-p) (agent-workspace-telegram-crew-from-telegram-p agent)))))
 
 (defun agent-workspace-telegram-crew-topics-lay-out (agent)
-  "AGENT's topic as its crew's mode says (see ON DEMAND above), its crew linked:
-its own made or reopened, a thread's mark gone; on demand, a topic not its
-thread deleted, unless something there waits for you (then its thread, marked)."
+  "AGENT's topic laid out (see LAID OUT above), its crew linked:
+a lead's made or reopened, a thread's mark gone; any other's thread reopened, a
+topic not its thread deleted, unless something there waits for you (then its
+thread, marked)."
   (let* ((project (agent-workspace-agent-project agent))
          (name (agent-workspace-agent-name agent))
          (topic (agent-workspace-telegram-crew-topics--get project name)))
     (cond ((not (agent-workspace-telegram-group project)))
-          ((agent-workspace-telegram-crew-own-topic-p agent)
+          ((agent-workspace-telegram-crew-lead-p agent)
            (when (plist-get topic :chat)
              (agent-workspace-telegram-crew-topics--set project name :chat nil))
            (agent-workspace-telegram-crew-topic agent #'ignore))
@@ -325,12 +307,12 @@ thread deleted, unless something there waits for you (then its thread, marked)."
   "Non-nil if AGENT has a thread open in its crew's group:
 what it asks you goes there, else to the crew's Requests topic
 \(agent-workspace-telegram-crew-requests.el); its answers go there, else on its
-message in the Agents topic (agent-workspace-telegram-crew-agents.el).  A topic
-of its own (`agent-workspace-telegram-crew-own-topic-p'), made or reopened as
-it's needed (`agent-workspace-telegram-crew-topic'); on demand, the one you
-opened \(closed with its crew too), until you close it
+message in the Agents topic (agent-workspace-telegram-crew-agents.el).  A
+lead's own topic, always, made or reopened as it's needed
+\(`agent-workspace-telegram-crew-topic'); any other's, the one you opened
+\(closed with its crew too), until you close it
 \(agent-workspace-telegram-crew-threads.el)."
-  (or (agent-workspace-telegram-crew-own-topic-p agent)
+  (or (agent-workspace-telegram-crew-lead-p agent)
       (and (agent-workspace-telegram-crew-topics--get (agent-workspace-agent-project agent) (agent-workspace-agent-name agent))
            t)))
 
@@ -348,24 +330,23 @@ crew isn't open); nil if THREAD is no agent's."
 (defun agent-workspace-telegram-crew-topics--change-h (agent what)
   "AGENT changed (WHAT, `agent-workspace-change-functions'):
 joined (its crew back too), its topic laid out
-\(`agent-workspace-telegram-crew-topics-lay-out': made or reopened; on demand,
-only a lead's, or its thread); a new role, renamed (made, a lead's now; on
-demand, a lead's no longer, its thread until you close it), but a worker's,
-its issue's, nothing; its crew closed, closed; gone, closed (on demand, its
-thread deleted)."
+\(`agent-workspace-telegram-crew-topics-lay-out': a lead's made or reopened, a
+thread reopened); a new role, renamed (made, a lead's now; a lead's no longer,
+its thread until you close it), but a worker's, its issue's, nothing; its crew
+closed, closed; gone, a lead's closed, a thread deleted."
   (let ((project (agent-workspace-agent-project agent))
         (name (agent-workspace-agent-name agent)))
     (pcase what
       ('created (agent-workspace-telegram-crew-topics-lay-out agent))
       ('role (cond ((agent-workspace-worker-p agent))
                    ((not (agent-workspace-telegram-crew-topics--get project name))
-                    (when (agent-workspace-telegram-crew-own-topic-p agent)
+                    (when (agent-workspace-telegram-crew-lead-p agent)
                       (agent-workspace-telegram-crew-topic agent #'ignore)))
                    (t (agent-workspace-telegram-crew-topics--rename agent)
-                      ;; A lead no longer, on demand: its topic its thread.
-                      (unless (agent-workspace-telegram-crew-own-topic-p agent)
+                      ;; A lead no longer: its topic its thread.
+                      (unless (agent-workspace-telegram-crew-lead-p agent)
                         (agent-workspace-telegram-crew-topics--set project name :chat t)))))
-      ('forgotten (if (agent-workspace-telegram-crew-own-topic-p agent)
+      ('forgotten (if (agent-workspace-telegram-crew-lead-p agent)
                       (agent-workspace-telegram-crew-topics--close project name)
                     (agent-workspace-telegram-crew-topics--delete project name)))
       ('closed (agent-workspace-telegram-crew-topics--close project name)))))
@@ -380,20 +361,19 @@ its topic follows it, renamed."
       (agent-workspace-telegram-crew-topics--rename agent))))
 
 (defun agent-workspace-telegram-crew-topics--linked-h (project _chat)
-  "PROJECT's crew just linked to a group:
-a topic for each of its agents (on demand, each lead)."
+  "PROJECT's crew just linked to a group: a topic for each of its leads."
   (dolist (agent (and (featurep 'agent-workspace-core) (agent-workspace-agents project)))
     (agent-workspace-telegram-crew-topics-lay-out agent)))
 
 (defun agent-workspace-telegram-crew-topics--failed-h (chat thread why)
   "Telegram refused a message to topic THREAD of group CHAT (WHY;
 `agent-workspace-telegram-bot-group-thread-failed-functions'): an agent's topic
-deleted there, forgotten, a new one made with its next message."
+deleted there, forgotten; a lead's made again with its next message."
   (when-let* ((project (agent-workspace-telegram-group-crew chat))
               (name (car (seq-find (lambda (topic) (equal (plist-get (cdr topic) :thread) thread))
                                    (agent-workspace-telegram-group-topics project)))))
     (agent-workspace-telegram-crew-topics--put project name nil)
-    (message "Telegram: %s's topic is gone (%s): a new one with its next message" name why)))
+    (message "Telegram: %s's topic is gone (%s)" name why)))
 
 (provide 'agent-workspace-telegram-crew-topics)
 

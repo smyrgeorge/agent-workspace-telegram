@@ -4,7 +4,7 @@ Agent workspace Telegram's user options are in the `agent-workspace-telegram` cu
 (`M-x customize-group RET agent-workspace-telegram`), or can be set with `setq` in your init file:
 
 ```elisp
-(setq agent-workspace-telegram-crew-threads 'on-demand
+(setq agent-workspace-telegram-crew-forward-brief nil
       agent-workspace-telegram-crew-pulse nil)
 ```
 
@@ -38,7 +38,6 @@ Where the bot's token is kept: auth-source by default (host `api.telegram.org`, 
 | Option | Default | What it does |
 |---|---|---|
 | `agent-workspace-telegram-groups-file` | `"agent-workspace-telegram-groups.eld"` in `user-emacs-directory` | The crews' groups, their topics and messages. No secret |
-| `agent-workspace-telegram-crew-threads` | `per-agent` | How an agent gets a topic, for the crews whose `crew.json` doesn't say: `per-agent` or `on-demand` ([An agent's thread, on demand](groups.md#an-agents-thread-on-demand)) |
 | `agent-workspace-telegram-crew-backlog` | `3` | Messages in the bot's queue beyond which an agent's answers wait, then go together |
 | `agent-workspace-telegram-crew-forward-brief` | `t` | Answer in short the turns you didn't start from Telegram: its first paragraph, a **More** button. `nil`: every answer in full |
 | `agent-workspace-telegram-crew-forward-brief-max` | `600` | Characters of a first paragraph beyond which it's cut at a sentence's end |

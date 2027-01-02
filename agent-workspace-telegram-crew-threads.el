@@ -1,4 +1,4 @@
-;;; agent-workspace-telegram-crew-threads.el --- An agent's thread in its crew's group, on demand  -*- lexical-binding: t; -*-
+;;; agent-workspace-telegram-crew-threads.el --- An agent's thread in its crew's group  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -23,21 +23,21 @@
 
 ;;; Commentary:
 
-;; An agent's thread, on demand (agent-workspace-telegram.el, AN AGENT'S
-;; THREAD).  Loaded by agent-workspace-telegram-parts.el, after
+;; An agent's thread (agent-workspace-telegram.el, AN AGENT'S THREAD).  Loaded
+;; by agent-workspace-telegram-parts.el, after
 ;; agent-workspace-telegram-crew-topics.el (the topics),
 ;; agent-workspace-telegram-crew-cards.el and
 ;; agent-workspace-telegram-crew-agents.el (its card),
 ;; agent-workspace-telegram-crew-commands.el (its buttons' presses).
 ;;
-;; A crew on demand (`agent-workspace-telegram-crew-threads-of'): an agent not a
-;; lead has no topic until you open its thread, with 💬 Chat on its card (its
-;; message in the Agents topic, or /status's), or /chat NAME anywhere in the
-;; group.  Its topic made (agent-workspace-telegram-crew-topics.el: named and
-;; coloured as an agent's topic is; one closed with its crew, reopened), its
-;; first message what it's for, with a Close chat button; its card then links
-;; it, its Chat button now Close chat.  From then on what you write there goes
-;; to the agent, and its answers, its questions and its live message come there
+;; An agent not a lead has no topic until you open its thread, with 💬 Chat on
+;; its card (its message in the Agents topic, or /status's), or /chat NAME
+;; anywhere in the group.  Its topic made
+;; (agent-workspace-telegram-crew-topics.el: named and coloured as an agent's
+;; topic is; one closed with its crew, reopened), its first message what it's
+;; for, with a Close chat button; its card then links it, its Chat button now
+;; Close chat.  From then on what you write there goes to the agent, and its
+;; answers, its questions and its live message come there
 ;; (`agent-workspace-telegram-crew-thread-open-p'), its last answer on its card
 ;; posted there in full first (agent-workspace-telegram-crew-agents.el).
 ;;
@@ -51,24 +51,17 @@
 ;; Said in the press's popup, or where you wrote /close (in the thread itself,
 ;; the topic going says it).
 ;;
-;; A lead, or a crew per agent: a topic of its own, always; no Chat nor Close
-;; chat on its card, /chat says where it is, /close that it stays.
+;; A lead (`agent-workspace-telegram-crew-lead-p'): a topic of its own, always;
+;; no Chat nor Close chat on its card, /chat says where it is, /close that it
+;; stays.
 ;;
-;; THE MODE CHANGING: a crew's setting in its crew.json changed (by hand then
-;; gR, or `agent-workspace-crew-setting-set':
-;; agent-workspace-crew-setting-functions), each of its agents' topics laid out
-;; again (`agent-workspace-telegram-crew-topics-lay-out'), its card's buttons
-;; with it, said in General when its mode is another; on demand, the topics of
-;; agents gone from the crew deleted too (closed as they left, per agent), once
-;; the crew is open and was laid out (as it opens, its settings come before its
-;; agents).  As the bot starts (and this file is loaded into a running Emacs),
-;; each linked crew's laid out: `agent-workspace-telegram-crew-threads' changed
-;; meanwhile.
+;; AS THE BOT STARTS (and this file is loaded into a running Emacs), each
+;; linked crew's topics are laid out
+;; (`agent-workspace-telegram-crew-topics-lay-out'), its cards' buttons with
+;; them: a group from when each agent had a topic of its own.
 
 ;;; Code:
 
-(require 'cl-lib)
-(require 'seq)
 (require 'subr-x)
 (require 'agent-workspace-telegram-crew-commands)
 
@@ -80,23 +73,18 @@
 (defvar agent-workspace-telegram-bot--reply-chat)
 (defvar agent-workspace-telegram-bot--reply-thread)
 
-(defvar agent-workspace-telegram-crew-threads--laid-out (make-hash-table :test #'equal)
-  "Each linked crew's mode its topics were last laid out in:
-PROJECT → `per-agent' or `on-demand'.")
-
 (defconst agent-workspace-telegram-crew-threads--regexp
   "\\`/\\(chat\\|close\\)\\(?:@[A-Za-z0-9_]+\\)?\\(?:\\s-+#?\\([^ \t\n]+\\)\\)?\\s-*\\'"
   "/chat or /close, and the agent's name after it, if given.")
 
 ;; ITS THREAD
 (defun agent-workspace-telegram-crew-chat-p (agent)
-  "Non-nil if AGENT's thread opens on demand:
-its crew linked and on demand, it not a lead."
+  "Non-nil if AGENT's topic is a thread you open: its crew linked, it no lead."
   (and (agent-workspace-telegram-group (agent-workspace-agent-project agent))
-       (not (agent-workspace-telegram-crew-own-topic-p agent))))
+       (not (agent-workspace-telegram-crew-lead-p agent))))
 
 (defun agent-workspace-telegram-crew-thread (agent)
-  "AGENT's thread, opened on demand, if it's open: (:thread ID...)."
+  "AGENT's thread, if you opened it: (:thread ID...)."
   (and (agent-workspace-telegram-crew-chat-p agent)
        (agent-workspace-telegram-crew-topics--get (agent-workspace-agent-project agent) (agent-workspace-agent-name agent))))
 
@@ -108,8 +96,8 @@ In Telegram's HTML: open, linked; else nil."
     (format "💬 <a href=\"%s\">its chat</a> is open" url)))
 
 (defun agent-workspace-telegram-crew-threads-buttons (agent)
-  "AGENT's card's row for its thread, on demand:
-Close chat while it's open, else Chat; nil if it has a topic of its own."
+  "AGENT's card's row for its thread:
+Close chat while it's open, else Chat; nil for a lead, its topic its own."
   (when (agent-workspace-telegram-crew-chat-p agent)
     (list (if (agent-workspace-telegram-crew-thread agent) '("✕ Close chat" . "close") '("💬 Chat" . "chat")))))
 
@@ -139,9 +127,10 @@ Its thread opened or closed: its line and buttons."
 
 (defun agent-workspace-telegram-crew-threads--made-h (agent chat thread)
   "AGENT's topic THREAD just made in CHAT: what it's for, said there.
-In `agent-workspace-telegram-crew-topic-made-functions': its thread,
-opened on demand: what it's for, with its Close chat button."
-  (unless (agent-workspace-telegram-crew-own-topic-p agent)
+In `agent-workspace-telegram-crew-topic-made-functions': a thread's, with its
+Close chat button; a lead's own topic has its own line
+\(agent-workspace-telegram-crew-talk.el)."
+  (unless (agent-workspace-telegram-crew-lead-p agent)
     (let ((name (agent-workspace-agent-name agent)))
       (agent-workspace-telegram-bot--enqueue
        "sendMessage"
@@ -203,68 +192,15 @@ to send it said.  Non-nil if it took it
               (t (agent-workspace-telegram-crew-close agent)))
         t))))
 
-;; THE MODE CHANGING
-(defun agent-workspace-telegram-crew-threads--lay-out (project &optional sweep)
-  "PROJECT's crew's agents' topics laid out as its mode says.
-Their cards' buttons with them (it linked, open in Emacs, its agents
-there).  SWEEP,
-on demand: the topics of agents no longer in the crew deleted too, but
-threads (a topic made per agent, closed as it left).  The mode it was
-laid out in before, or nil (none yet)."
-  (when-let* (((and (agent-workspace-telegram-group project) (featurep 'agent-workspace-core)
-                    (fboundp 'agent-workspace-agents)))
-              (agents (agent-workspace-agents project)))
-    (dolist (agent agents)
-      (agent-workspace-telegram-crew-topics-lay-out agent))
-    (when (and sweep (eq (agent-workspace-telegram-crew-threads-of project) 'on-demand))
-      (dolist (topic (agent-workspace-telegram-group-topics project))
-        (unless (or (plist-get (cdr topic) :chat)
-                    (seq-find (lambda (agent) (equal (agent-workspace-agent-name agent) (car topic))) agents))
-          (agent-workspace-telegram-crew-topics--delete project (car topic)))))
-    (mapc #'agent-workspace-telegram-crew-threads--card agents)
-    (prog1 (gethash project agent-workspace-telegram-crew-threads--laid-out)
-      (puthash project (agent-workspace-telegram-crew-threads-of project) agent-workspace-telegram-crew-threads--laid-out))))
-
-(defun agent-workspace-telegram-crew-threads--setting-h (project package key)
-  "PROJECT's crew's setting KEY of PACKAGE changed.
-In `agent-workspace-crew-setting-functions': Telegram's threads, its
-agents' topics laid out again, said in its group's General if its mode
-is another now."
-  (when-let* (((and (eq package 'telegram) (eq key 'threads)))
-              (project (seq-find (lambda (crew) (equal (file-name-as-directory (expand-file-name crew))
-                                                       (file-name-as-directory (expand-file-name project))))
-                                 (mapcar #'car (agent-workspace-telegram-groups--read))))
-              (chat (agent-workspace-telegram-group project)))
-    ;; Its agents gone swept only in a crew laid out already: as a crew opens,
-    ;; its settings come before its agents.
-    (let ((was (agent-workspace-telegram-crew-threads--lay-out
-                project (gethash project agent-workspace-telegram-crew-threads--laid-out)))
-          (mode (agent-workspace-telegram-crew-threads-of project)))
-      (when (and (agent-workspace-telegram-bot-paired-p) (not (eq was mode)))
-        (agent-workspace-telegram-bot-send
-         (if (eq mode 'on-demand)
-             "Your agents' chats are on demand now: press 💬 Chat on an agent's message in Agents (or send /chat NAME) to open its thread. Leads keep their own topics."
-           "Every agent has its own topic again.")
-         :chat chat)))))
-
-(defun agent-workspace-telegram-crew-threads--linked-h (project _chat)
-  "PROJECT's crew just linked: its topics laid out in its mode, kept.
-In `agent-workspace-telegram-group-linked-functions'.  Its topics laid out in
-its mode (agent-workspace-telegram-crew-topics.el), kept."
-  (puthash project (agent-workspace-telegram-crew-threads-of project) agent-workspace-telegram-crew-threads--laid-out))
-
-(defun agent-workspace-telegram-crew-threads--forget (project &rest _)
-  "PROJECT's crew no longer linked, or closing: how it was laid out forgotten.
-In `agent-workspace-telegram-group-unlinked-functions', or closing
-\(`agent-workspace-closing-functions'): how it was laid out forgotten."
-  (remhash project agent-workspace-telegram-crew-threads--laid-out))
-
+;; AS THE BOT STARTS
 (defun agent-workspace-telegram-crew-threads--started-h ()
-  "The bot started:
-each linked crew open in Emacs laid out (its mode changed meanwhile: the
-default's)."
+  "The bot started: each linked crew's topics laid out, its cards with them.
+In `agent-workspace-telegram-bot-started-functions'."
   (dolist (project (and (featurep 'agent-workspace-core) (fboundp 'agent-workspace-crews) (agent-workspace-crews)))
-    (agent-workspace-telegram-crew-threads--lay-out project)))
+    (when (agent-workspace-telegram-group project)
+      (let ((agents (agent-workspace-agents project)))
+        (mapc #'agent-workspace-telegram-crew-topics-lay-out agents)
+        (mapc #'agent-workspace-telegram-crew-threads--card agents)))))
 
 ;; Loaded into an Emacs whose bot runs already (scripts/config-reload.sh): each
 ;; linked crew laid out now.

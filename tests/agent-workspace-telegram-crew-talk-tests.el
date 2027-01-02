@@ -51,12 +51,14 @@
   (mapcar (lambda (done) (list (nth 1 done) (nth 2 done)))
           (reverse (seq-filter (lambda (done) (eq (car done) 'send)) agent-workspace-telegram-test-crew-done))))
 
-(ert-deftest agent-workspace-telegram-crew-talk/a-new-topic-says-what-it-s-for ()
+(ert-deftest agent-workspace-telegram-crew-talk/a-lead-s-topic-says-what-it-s-for ()
   (agent-workspace-telegram-test-crew-talk
-    (agent-workspace-telegram-test-wait (lambda () (member "Write here to talk to ada (builder)."
-                                            (agent-workspace-telegram-test-crew-talk--said (agent-workspace-telegram-test-crew-thread "ada"))))
-                         "ada's first line")
-    (should (member "Write here to talk to ken (reviewer)." (agent-workspace-telegram-test-crew-talk--said (agent-workspace-telegram-test-crew-thread "ken"))))))
+    (let ((eve (list :name "eve" :role "lead" :colour "green" :project "/proj/" :state 'desk)))
+      (run-hook-with-args 'agent-workspace-change-functions eve 'created)
+      (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-thread "eve")) "eve's topic")
+      (agent-workspace-telegram-test-wait (lambda () (equal (agent-workspace-telegram-test-crew-talk--said (agent-workspace-telegram-test-crew-thread "eve"))
+                                                            '("Write here to talk to eve (lead).")))
+                           "eve's first line"))))
 
 (ert-deftest agent-workspace-telegram-crew-talk/in-its-topic-to-the-agent ()
   "Your text in ada's topic: ada's prompt, submitted, starting with
@@ -250,15 +252,16 @@ Emacs: all the same, its question never sent to Telegram."
     (should-not (agent-workspace-telegram-test-bot-calls-of "setMessageReaction"))))
 
 (ert-deftest agent-workspace-telegram-crew-talk/a-reply-to-its-hand-in-general ()
-  "Its topic refused, ada's question in General, labelled: a reply to it
+  "A lead's topic refused, its question in General, labelled: a reply to it
 answers it, that hand alone: its hand since changed, said, nothing sent;
 answered once it's that hand again."
   (agent-workspace-telegram-test-crew-talk
     (push (cons "createForumTopic" (lambda (_) '(:ok nil :error_code 400 :description "Bad Request: not enough rights to create a topic")))
           agent-workspace-telegram-test-bot-replies)
     (agent-workspace-telegram-groups--unlink "/proj/")
+    (plist-put (agent-workspace-telegram-test-crew-agent "ada") :role "lead")
     (agent-workspace-telegram-groups--link "/proj/" agent-workspace-telegram-test-group nil)
-    (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-bot-calls-of "createForumTopic")) 4)) "topics refused")
+    (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-bot-calls-of "createForumTopic")) 3)) "its topic refused")
     (agent-workspace-telegram-test-presence-set 'away)
     (unwind-protect
         (let ((ada (agent-workspace-telegram-test-crew-agent "ada")))

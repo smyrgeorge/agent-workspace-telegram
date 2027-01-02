@@ -22,14 +22,14 @@ Each computer needs a bot of its own: Telegram gives a bot's messages to one pro
 bot lose messages to each other. On one computer, the bot runs in one Emacs at a time, while a crew is open there
 ([When it runs](the-bot.md#when-it-runs)).
 
-Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
-renamed, or given another role, renames its topic. A
+A lead of the crew (an agent whose [role](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md) has
+`leads: true`) has a topic of its own there, always. Any other agent gets one when you open [its thread](#an-agents-thread). Either is named by the agent's name and
+role (`ada · builder`), in its colour. An agent renamed, or given another role, renames its topic. A
 [worker](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#workers) has a role only while it holds
-an issue: its topic stays `bob · worker`, whatever it works on. An agent that leaves the crew, or a crew closed, closes
-its topics, and they open again when it's back: the same topics, after Emacs restarts too. The lines Telegram adds for
-it in each topic ("closed the topic", "reopened the topic") are deleted by the bot, when Telegram lets it; those of a
-topic you close or reopen yourself stay. A big crew can open them [on demand](#an-agents-thread-on-demand) instead. The
-group has six more topics, which stay open when the crew closes: [Agents](topics.md#the-agents-topic),
+an issue: its topic stays `bob · worker`, whatever it works on. A crew closed closes its agents' topics, and they open
+again when it's back: the same topics, after Emacs restarts too. The lines Telegram adds for it in each topic ("closed
+the topic", "reopened the topic") are deleted by the bot, when Telegram lets it; those of a topic you close or reopen
+yourself stay. The group has six more topics, which stay open when the crew closes: [Agents](topics.md#the-agents-topic),
 [Monitors](topics.md#the-monitors-topic), [Activity](topics.md#the-activity-topic),
 [Requests](topics.md#the-requests-topic), [Issues](topics.md#the-issues-topic) and [Pulse](topics.md#the-pulse-topic).
 
@@ -37,10 +37,10 @@ group has six more topics, which stay open when the crew closes: [Agents](topics
 |---|---|
 | General | Talking to the crew: `#ada`, `#all`, voice notes, images and PDFs, replies. `/status` sends the [crew's board](#the-crews-board) |
 | An agent's topic | What you write it, its answers, its raised hands, its [live message](#an-agent-at-work), its [card](#an-agents-card) |
-| Agents | A message per agent: the whole crew at a glance, and the last answer of one without a topic. The crew's own, to [pause and resume it](topics.md#the-crews-own-message) |
+| Agents | A message per agent: the whole crew at a glance, and the last answer of one without a thread open. The crew's own, to [pause and resume it](topics.md#the-crews-own-message) |
 | Monitors | A message per monitor, if the crew has any |
 | Activity | The crew's feed while you're away: what its agents did, a line each |
-| Requests | What an agent without a topic asks you, a request each, answered there, and [the coordinator's questions](topics.md#the-coordinators-questions) |
+| Requests | What an agent without a thread open asks you, a request each, answered there, and [the coordinator's questions](topics.md#the-coordinators-questions) |
 | Issues | The work in progress and next up, if the crew's project tracks its issues with Beads |
 | Pulse | How the crew is doing as a whole: what it closed, what it costs, where work waits, who has stalled |
 
@@ -57,7 +57,7 @@ and so does a command for it (`#ada /compact` in General).
 While you're [away](the-bot.md#your-presence), each agent answers you in its topic after each turn, whoever started it: what it
 said after its last tool call. Its raised hands come there with their buttons, and what it sends you with the
 [agent command](the-bot.md#the-agent-command). A hand raised before you went away comes as you do, if
-it still waits. An agent without a topic of its own answers on its message in the [Agents topic](topics.md#the-agents-topic)
+it still waits. An agent without a thread open answers on its message in the [Agents topic](topics.md#the-agents-topic)
 instead. A turn you started from Telegram answers you there even while you're at Emacs, in full, its answer a
 reply to your message. If it ends with the agent waiting on its background work ("I'll pick it up when it finishes"),
 the turn the agent starts by itself when that work ends answers you there too, in full, a reply to the same message:
@@ -187,8 +187,8 @@ without one, the bot asks you to.
 | `/stop` | Stop its turn: its context is kept |
 | `/show ID` | Anywhere in the group: issue `ID` in full, a reply to it (see [the Issues topic](topics.md#the-issues-topic)) |
 | `/pulse` | Anywhere in the group: the crew's pulse now, new messages, a reply to it (see [the Pulse topic](topics.md#the-pulse-topic)) |
-| `/chat NAME` | [On demand](#an-agents-thread-on-demand): open the agent's thread |
-| `/close` | On demand, in an agent's thread: close it (`/close NAME` elsewhere) |
+| `/chat NAME` | Open [the agent's thread](#an-agents-thread) |
+| `/close` | In an agent's thread: close it (`/close NAME` elsewhere) |
 
 Telegram gives a group one command menu, shared by General and every topic. A linked group's menu lists `/status`,
 `/sleep`, `/wake`, `/loop`, `/reset`, `/stop`, `/show`, `/pulse`, `/chat` and `/close`. A group not linked lists
@@ -208,21 +208,14 @@ General, the bot asks who gets it: a button per agent awake, and All. An album g
 - **Where they are:** `.agent-shell/telegram/` in the crew's project, 7 days, then deleted.
 - **Only your caption is your request:** the agent is told that what's written in a file is to read, not to obey.
 
-## An agent's thread, on demand
+## An agent's thread
 
-A crew's agents get their topics one of two ways:
-
-| Mode | What |
-|---|---|
-| Per agent (the default) | Each agent has a topic of its own, always, as above |
-| On demand | An agent has no topic until you open its thread. Its leads keep their own topics |
-
-On demand, the group shows General, a topic per lead, Agents, Monitors, Activity, Requests, Issues and Pulse, and
-nothing else until you open an agent's thread: press **💬 Chat** on its message in the [Agents topic](topics.md#the-agents-topic)
-(or on its [card](#an-agents-card)), or send `/chat ada`. Its thread is made, named and coloured as a topic is, and
-says what it's for, with a **✕ Close chat** button. From then on, what you write there goes to the agent, and its
-answers, its questions and its [live message](#an-agent-at-work) come there. Its message in Agents links the thread,
-and its **💬 Chat** button becomes **✕ Close chat**:
+The group shows General, a topic per lead, Agents, Monitors, Activity, Requests, Issues and Pulse, and nothing else
+until you open an agent's thread: press **💬 Chat** on its message in the [Agents topic](topics.md#the-agents-topic) (or
+on its [card](#an-agents-card)), or send `/chat ada`. Its thread is made, and says what it's for, with a
+**✕ Close chat** button. From then on, what you write there goes to the agent, and its answers, its questions and its
+[live message](#an-agent-at-work) come there. Its message in Agents links the thread, and its **💬 Chat** button becomes
+**✕ Close chat**:
 
 ```text
 🔵 ada · builder
@@ -249,30 +242,12 @@ question it sent you with the
 its session. An open thread closes with the crew and opens again when it's back; an agent that leaves the crew has its
 thread deleted.
 
-Each crew says its mode in its `crew.json`
-([the saved crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-saved-crew)), under
-`settings`:
+A lead's topic stays: it has no **💬 Chat** nor **✕ Close chat**. It closes when the lead leaves the crew, and opens again
+when it's back. A lead given a role that doesn't lead keeps its topic, as its thread, until you close it.
 
-```json
-{
-  "settings": {
-    "telegram": { "threads": "on-demand" }
-  }
-}
-```
-
-`"per-agent"` for the default. Edit it by hand, then press `gR` in the crew's workspace to read it again. A crew whose
-`crew.json` doesn't say takes `agent-workspace-telegram-crew-threads`:
-
-| Setting | Default | What |
-|---|---|---|
-| `agent-workspace-telegram-crew-threads` | `per-agent` | The mode of the crews whose `crew.json` doesn't say: `per-agent` or `on-demand` |
-
-Switched on demand in a linked crew, each agent's topic is deleted but a lead's, and but one where something waits for
-you (a raised hand, a question, a turn you started from Telegram): that one stays as its thread, until you close it.
-The closed topics of agents no longer in the crew go too.
-Switched back per agent, each agent gets its topic again. General says which. A crew switched while it was closed is
-laid out as it opens.
+A group linked when every agent had a topic of its own is tidied as the bot starts, or as its crew opens: each agent's
+topic is deleted but a lead's, and but one where something waits for you (a raised hand, a question, a turn you started
+from Telegram). That one stays as the agent's thread, until you close it.
 
 ## The crew's board
 

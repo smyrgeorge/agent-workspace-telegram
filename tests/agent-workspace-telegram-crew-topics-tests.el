@@ -3,11 +3,12 @@
 ;;; Commentary:
 
 ;; agent-workspace-telegram-crew-topics.el, on the stand-in Telegram and crew
-;; (the test helper): a topic per agent in its crew's group, made
-;; as the group is linked (named by its name and role, its colour's icon)
-;; and as an agent joins; given again, not made again; asked twice while
-;; made, made once; renamed with a new name or role; closed when it leaves
-;; or the crew closes, reopened when it's back, after Emacs restarts too;
+;; (the test helper, each agent's thread opened as it links it): an agent's
+;; topic in its crew's group, made (named by its name and role, its colour's
+;; icon), a lead's as it joins; given again, not made again; asked twice while
+;; made, made once; renamed with a new name or role; closed as the crew
+;; closes, a lead's as it leaves too, reopened when it's back, after Emacs
+;; restarts too;
 ;; the bot's own lines for closing and reopening one deleted (one sent as
 ;; Emacs quit too), a refused deletion not said, the others left; gone in
 ;; Telegram, made again; refused, said once; a crew not linked, nothing.
@@ -30,8 +31,8 @@
     (agent-workspace-telegram-test-wait (lambda () got) "its topic")
     got))
 
-(ert-deftest agent-workspace-telegram-crew-topics/linked-a-topic-per-agent ()
-  "Linked: a topic for each agent, its name and role, its colour's icon,
+(ert-deftest agent-workspace-telegram-crew-topics/made-named-and-coloured ()
+  "An agent's topic made: its name and role, its colour's icon,
 kept with the link; given again, not made again."
   (agent-workspace-telegram-test-crew
     (agent-workspace-telegram-test-crew-link)
@@ -75,7 +76,7 @@ kept with the link; given again, not made again."
                      (list (list thread "ava · builder") (list thread "ava · lead")))))))
 
 (ert-deftest agent-workspace-telegram-crew-topics/a-worker-s-keeps-its-name ()
-  "A worker joining: its topic made, \"bob · worker\", with an issue or none,
+  "A worker's topic made, \"bob · worker\", with an issue or none,
 its colour's icon; taking and finishing issues calls nothing; a new name
 renames it."
   (agent-workspace-telegram-test-crew
@@ -84,7 +85,7 @@ renames it."
           (eve (agent-workspace-telegram-test-crew-worker "eve")))
       (plist-put eve :role "builder")
       (dolist (worker (list bob eve))
-        (run-hook-with-args 'agent-workspace-change-functions worker 'created)
+        (agent-workspace-telegram-crew-topic worker #'ignore)
         (agent-workspace-telegram-test-wait
          (lambda () (agent-workspace-telegram-test-crew-thread (plist-get worker :name))) "its topic"))
       (should (equal (last (agent-workspace-telegram-test-crew-topics--made) 2) '(("bob · worker" 9367192) ("eve · worker" 9367192))))
@@ -103,14 +104,14 @@ renames it."
                      '("rob · worker"))))))
 
 (ert-deftest agent-workspace-telegram-crew-topics/a-name-used-again-by-a-worker ()
-  "A worker named as an agent that left: its topic, reopened, is renamed a
-worker's, once; back again, only reopened."
+  "A worker named as an agent of the crew before it closed: its topic,
+reopened, is renamed a worker's, once; back again, only reopened."
   (agent-workspace-telegram-test-crew
     (agent-workspace-telegram-test-crew-link)
     (let ((ada (agent-workspace-telegram-test-crew-agent "ada"))
           (thread (agent-workspace-telegram-test-crew-thread "ada")))
       (setq agent-workspace-telegram-test-crew-agents (remq ada agent-workspace-telegram-test-crew-agents))
-      (run-hook-with-args 'agent-workspace-change-functions ada 'forgotten)
+      (run-hook-with-args 'agent-workspace-change-functions ada 'closed)
       (let ((worker (agent-workspace-telegram-test-crew-worker "ada")))
         (dotimes (i 2)
           (run-hook-with-args 'agent-workspace-change-functions worker 'created)
@@ -124,10 +125,11 @@ worker's, once; back again, only reopened."
           (agent-workspace-telegram-test-settle 0.1))))))
 
 (ert-deftest agent-workspace-telegram-crew-topics/closed-and-reopened ()
-  "Gone from the crew: closed; back: reopened, the same topic; its crew
+  "A lead gone from the crew: closed; back: reopened, the same topic; its crew
 closed, every topic closed; Emacs started again: the same topics,
 reopened as the crew comes back."
   (agent-workspace-telegram-test-crew
+    (plist-put (agent-workspace-telegram-test-crew-agent "ada") :role "lead")
     (agent-workspace-telegram-test-crew-link)
     (let ((ada (agent-workspace-telegram-test-crew-agent "ada"))
           (ken (agent-workspace-telegram-test-crew-agent "ken"))
@@ -172,7 +174,7 @@ one in a topic no agent's, one in a group not linked."
     (agent-workspace-telegram-test-crew-link)
     (let ((ada (agent-workspace-telegram-test-crew-agent "ada"))
           (thread (agent-workspace-telegram-test-crew-thread "ada")))
-      (run-hook-with-args 'agent-workspace-change-functions ada 'forgotten)
+      (run-hook-with-args 'agent-workspace-change-functions ada 'closed)
       (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-on "closeForumTopic" thread)) "closed")
       (let ((closed (agent-workspace-telegram-test-crew-topics--line thread :forum_topic_closed)))
         (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-topics--deleted-p closed)) "its closing's line deleted")
@@ -251,7 +253,7 @@ instead; its next topic a new one. Reopening one gone: a new one."
       (should-not (equal (cadr (agent-workspace-telegram-test-crew-topics--topic ada)) thread))
       (should (= (length (agent-workspace-telegram-test-crew-topics--made)) 3))
       (let ((ken (agent-workspace-telegram-test-crew-agent "ken")))
-        (run-hook-with-args 'agent-workspace-change-functions ken 'forgotten)
+        (run-hook-with-args 'agent-workspace-change-functions ken 'closed)
         (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")) "closed")
         (push '("reopenForumTopic" . (:ok nil :error_code 400 :description "Bad Request: TOPIC_ID_INVALID"))
               agent-workspace-telegram-test-bot-replies)
@@ -265,6 +267,7 @@ those waiting get no topic."
     (push (cons "createForumTopic" (lambda (_) '(:ok nil :error_code 400 :description "Bad Request: not enough rights to create a topic")))
           agent-workspace-telegram-test-bot-replies)
     (let (said)
+      (dolist (agent agent-workspace-telegram-test-crew-agents) (plist-put agent :role "lead"))
       (cl-letf (((symbol-function 'message) (lambda (format &rest args) (push (apply #'format format args) said))))
         (agent-workspace-telegram-groups--link "/proj/" agent-workspace-telegram-test-group nil)
         (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-bot-calls-of "createForumTopic")) 2)) "both tried")

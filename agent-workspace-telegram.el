@@ -27,8 +27,8 @@
 ;;; Commentary:
 
 ;; An Agent workspace crew in a Telegram group: a bot of yours, run by
-;; Emacs, through which the crew's agents reach you on your phone, each in
-;; a topic of its own, and you talk to them, answer their raised hands and
+;; Emacs, through which the crew's agents reach you on your phone, and you
+;; talk to them, each in a topic you open, answer their raised hands and
 ;; follow the crew's work.  Built on Agent workspace's public interface
 ;; (github.com/smyrgeorge/agent-workspace).
 ;;
@@ -168,23 +168,23 @@ Not there: the link alone."
 ;; A CREW'S GROUP (agent-workspace-telegram-groups.el,
 ;; agent-workspace-telegram-crew-link.el)
 ;; Your agents reach you through the bot in their crew's group: a crew of
-;; agents (Agent workspace's) in a Telegram group of yours, each agent in a
-;; topic of its own.  Once per crew: make a group in Telegram and turn its
-;; topics on (its settings: Topics), then M-x
-;; agent-workspace-telegram-crew-link (the crew of the project you're in):
-;; a link, and its QR code (in your chat with the bot too, a button), that
-;; has Telegram add the bot to the group you pick, as its admin (Manage
-;; Topics already ticked); the crew is linked there at once.  Good for 10
-;; minutes.  The group's name is yours: the bot never changes it.  By hand
-;; instead: add the bot, make it an admin with Manage Topics, send /link
-;; there: the crews open in Emacs come as buttons.  Kept across restarts;
-;; renamed in Telegram, its new name kept.  /unlink there, or M-x
-;; agent-workspace-telegram-crew-unlink, undoes it.  A crew has one group,
-;; a group one crew.  The bot hears you there, and you alone; added to a
-;; group by anyone else, it leaves (@BotFather must let it join groups:
-;; /setjoingroups, Enable, its default).  Sessions outside a crew don't
-;; reach Telegram.  One bot per Emacs: Telegram gives a bot's messages to
-;; one program only, so each computer has a bot of its own.
+;; agents (Agent workspace's) in a Telegram group of yours, its lead in a
+;; topic of its own, any other agent in one you open.  Once per crew: make
+;; a group in Telegram and turn its topics on (its settings: Topics), then
+;; M-x agent-workspace-telegram-crew-link (the crew of the project you're
+;; in): a link, and its QR code (in your chat with the bot too, a button),
+;; that has Telegram add the bot to the group you pick, as its admin
+;; (Manage Topics already ticked); the crew is linked there at once.  Good
+;; for 10 minutes.  The group's name is yours: the bot never changes it.
+;; By hand instead: add the bot, make it an admin with Manage Topics, send
+;; /link there: the crews open in Emacs come as buttons.  Kept across
+;; restarts; renamed in Telegram, its new name kept.  /unlink there, or
+;; M-x agent-workspace-telegram-crew-unlink, undoes it.  A crew has one
+;; group, a group one crew.  The bot hears you there, and you alone; added
+;; to a group by anyone else, it leaves (@BotFather must let it join
+;; groups: /setjoingroups, Enable, its default).  Sessions outside a crew
+;; don't reach Telegram.  One bot per Emacs: Telegram gives a bot's
+;; messages to one program only, so each computer has a bot of its own.
 (defcustom agent-workspace-telegram-groups-file
   (locate-user-emacs-file "agent-workspace-telegram-groups.eld")
   "The file keeping the crews' groups (no secret).
@@ -194,11 +194,11 @@ Requests, Issues and Pulse topics."
   :type 'file
   :group 'agent-workspace-telegram)
 
-;; Each agent of the crew gets a topic there
-;; (agent-workspace-telegram-crew-topics.el; on demand, once you open it:
-;; below), "ada · builder", the colour nearest its own: made as the group
-;; is linked and as an agent joins, renamed with it, closed when it leaves
-;; or the crew closes, reopened when it's back (Telegram's line for each,
+;; A lead of the crew (Agent workspace's roles that lead) has a topic there
+;; (agent-workspace-telegram-crew-topics.el), made as the group is linked
+;; and as it joins; any other agent, once you open it (below).  Named "ada ·
+;; builder", the colour nearest its agent's, it's renamed with it, closed
+;; when the crew closes, reopened when it's back (Telegram's line for each,
 ;; the bot's own, deleted); the same topics after Emacs restarts.  What you
 ;; write in an agent's topic goes to it
 ;; (agent-workspace-telegram-crew-talk.el), as the crew's room sends yours
@@ -211,37 +211,18 @@ Requests, Issues and Pulse topics."
 ;; /reset (fresh, as the crew's r does), /stop (its turn, its context
 ;; kept); Sleep and Reset asked first while it works.
 
-;; AN AGENT'S THREAD, PER AGENT OR ON DEMAND
-;; (agent-workspace-telegram-crew-topics.el,
-;; agent-workspace-telegram-crew-threads.el)
-;; Per agent: each agent a topic of its own, always, as above.  On demand:
-;; the group holds General, a topic per lead (Agent workspace's roles that
-;; lead: always their own), Agents, Monitors, Requests, Issues, Pulse and
-;; Activity, and nothing else until you press Chat on an agent's card in
-;; Agents (or /chat NAME): its thread made, named and coloured as a topic
-;; is, and what you write there, its answers, its questions and its live
-;; message go there until you close it: Close chat (there, or on its
-;; card), or /close there.  The topic is deleted (a closed one stays in
-;; Telegram's list), the agent back to its card (its answers) and Requests
-;; (its questions: one waiting in the thread asked again there); its
-;; history stays in Emacs.  Meanwhile, a turn you start in General (#name)
-;; answers you there, and what it sends with the agent command
-;; (`agent-workspace-telegram-agent-command') goes there, labelled.  Each
-;; crew says its own in its crew.json: "settings": {"telegram":
-;; {"threads": "on-demand"}} (or "per-agent"); this for the crews that
-;; don't.  Switched in a linked crew (crew.json edited, then read again):
-;; on demand, each agent's topic deleted but a lead's and those where
-;; something waits for you (a raised hand, a question, a turn of yours
-;; from Telegram), its thread until you close it; per agent, each agent's
-;; topic made.  Said in General.
-(defcustom agent-workspace-telegram-crew-threads 'per-agent
-  "How a linked crew's agents get a topic in its group.
-For the crews whose crew.json doesn't say: `per-agent', each its own,
-always; `on-demand', none until you press Chat on its card (a lead's
-always)."
-  :type '(choice (const :tag "Each agent its own topic" per-agent)
-                 (const :tag "A thread when you open it" on-demand))
-  :group 'agent-workspace-telegram)
+;; AN AGENT'S THREAD (agent-workspace-telegram-crew-threads.el)
+;; The group holds General, a topic per lead, Agents, Monitors, Requests,
+;; Issues, Pulse and Activity, and nothing else until you press Chat on an
+;; agent's card in Agents (or /chat NAME): its thread made, and what you
+;; write there, its answers, its questions and its live message go there
+;; until you close it: Close chat (there, or on its card), or /close there.
+;; The topic is deleted (a closed one stays in Telegram's list), the agent
+;; back to its card (its answers) and Requests (its questions: one waiting
+;; in the thread asked again there); its history stays in Emacs.
+;; Meanwhile, a turn you start in General (#name) answers you there, and
+;; what it sends with the agent command
+;; (`agent-workspace-telegram-agent-command') goes there, labelled.
 
 ;; WHILE YOU'RE AWAY (`agent-workspace-telegram-presence-function')
 ;; Each turn of an agent answers you in its topic, whoever started it:
@@ -661,8 +642,6 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-change-functions agent-workspace-telegram-crew-pulse--change-h)
     (agent-workspace-renamed-functions agent-workspace-telegram-crew-pulse--renamed-h)
     (agent-workspace-closing-functions agent-workspace-telegram-crew-pulse--closing-h)
-    (agent-workspace-crew-setting-functions agent-workspace-telegram-crew-threads--setting-h)
-    (agent-workspace-closing-functions agent-workspace-telegram-crew-threads--forget)
     (agent-workspace-context-functions agent-workspace-telegram-agent-context)
     (agent-workspace-change-functions agent-workspace-telegram-bot--crews-h)
     ;; After Agent workspace's own, which closes the crews.
@@ -721,8 +700,6 @@ nil: it's told only how to answer a message from Telegram."
     (agent-workspace-telegram-bot-button-functions agent-workspace-telegram-crew-commands--button-h)
     (agent-workspace-telegram-crew-topic-made-functions agent-workspace-telegram-crew-threads--made-h)
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram-crew-threads--command-h -55)
-    (agent-workspace-telegram-group-linked-functions agent-workspace-telegram-crew-threads--linked-h)
-    (agent-workspace-telegram-group-unlinked-functions agent-workspace-telegram-crew-threads--forget)
     (agent-workspace-telegram-bot-started-functions agent-workspace-telegram-crew-threads--started-h 90)
     (agent-workspace-telegram-bot-message-functions agent-workspace-telegram--command-h -50)
     (agent-workspace-telegram-bot-started-functions agent-workspace-telegram--register-commands)

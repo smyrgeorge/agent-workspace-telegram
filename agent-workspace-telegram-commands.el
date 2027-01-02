@@ -157,7 +157,7 @@ the others)."
              (agent-workspace-telegram-bot-say "Here: nothing comes to Telegram until you're away again."))
            t)
           ((or "help" "start")
-           (agent-workspace-telegram-bot-say (concat "Your crews' agents are in their groups, a topic each (M-x agent-workspace-telegram-crew-link in Emacs links one). Here:\n\n"
+           (agent-workspace-telegram-bot-say (concat "Your crews' agents are in their groups (M-x agent-workspace-telegram-crew-link in Emacs links one). Here:\n\n"
                                          (mapconcat (lambda (c) (format "/%s: %s" (car c) (cdr c)))
                                                     agent-workspace-telegram-commands "\n")))
            t))))))

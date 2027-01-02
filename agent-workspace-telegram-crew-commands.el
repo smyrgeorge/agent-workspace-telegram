@@ -45,8 +45,8 @@
 ;; Telegram.  A button pressed in the Agents topic
 ;; (agent-workspace-telegram-crew-agents.el): said in the press's popup, on your
 ;; phone, a question asked first going to the agent's topic (the popup saying
-;; so; on demand, its thread closed, General): nothing posted there but the
-;; agents' messages.  Chat and Close chat (an agent's thread, on demand:
+;; so; its thread closed, General): nothing posted there but the
+;; agents' messages.  Chat and Close chat (an agent's thread:
 ;; agent-workspace-telegram-crew-threads.el, /chat and /close too): said in the
 ;; popup wherever they're pressed.  Mode: agent-workspace-telegram-crew-modes.el.
 
@@ -102,8 +102,8 @@
   "QUESTION about AGENT asked where you asked, YES and Cancel its buttons:
 YES pressed, THEN called (no argument), what it returns said under it;
 Cancel, NO.  A press answered with a popup (in the Agents topic): asked in
-AGENT's topic instead (on demand, its thread closed: its group's
-General), the popup saying so."
+AGENT's topic instead (its thread closed: its group's General), the popup
+saying so."
   (if (agent-workspace-telegram-bot-popup-p)
       (let ((open (agent-workspace-telegram-crew-thread-open-p agent)))
         (agent-workspace-telegram--crew-where

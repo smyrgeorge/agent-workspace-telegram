@@ -38,7 +38,7 @@
 ;; Its buttons, for it alone (agent-workspace-telegram-crew-commands.el does
 ;; what they say): Sleep or Wake, Loop on or Loop off, Reset, Stop while it
 ;; works, and Mode (agent-workspace-telegram-crew-modes.el: the one that edits its
-;; card); its crew on demand, above them, 💬 Chat (its thread closed) or Close chat
+;; card); but on a lead's, above them, 💬 Chat (its thread closed) or Close chat
 ;; (open: agent-workspace-telegram-crew-threads.el).  Their data name the agent
 ;; (card:ACTION:NAME), not a message's handle: they work on any card sent, after
 ;; Emacs restarts too.
@@ -115,7 +115,8 @@ agent-workspace-telegram-crew-agents.el); nil, not (a card is in its topic)."
 
 (defun agent-workspace-telegram-crew-cards--buttons (agent)
   "AGENT's card's buttons: rows of (LABEL . ACTION);
-on demand, its thread's first (agent-workspace-telegram-crew-threads.el)."
+its thread's first, a lead's none
+\(agent-workspace-telegram-crew-threads.el)."
   (let ((state (agent-workspace-agent-state agent))
         (thread (and (fboundp 'agent-workspace-telegram-crew-threads-buttons) (agent-workspace-telegram-crew-threads-buttons agent))))
     (append (and thread (list thread))

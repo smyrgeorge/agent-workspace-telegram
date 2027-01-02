@@ -247,11 +247,11 @@ queue long, a second later.  Its session gone: it says so."
 
 (defun agent-workspace-telegram-crew-live--post (live)
   "LIVE posted in its agent's topic, no notification.
-Made or reopened first; its General when refused, or on demand while
-its thread is closed (`agent-workspace-telegram--crew-where').  A reply
-to your message when its turn is yours from there.  Its id come after its turn
-ended: deleted, or it says why.  Not posted: again with the next change (its
-topic refused, told: a new one then)."
+Made or reopened first; its General when refused, or while its thread is
+closed (`agent-workspace-telegram--crew-where').  A reply to your message when
+its turn is yours from there.  Its id come after its turn ended: deleted, or it
+says why.  Not posted: again with the next change (its topic refused, told: a
+new one then)."
   (let ((agent (plist-get live :agent)))
     (plist-put live :busy t)
     (agent-workspace-telegram--crew-where

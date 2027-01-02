@@ -122,7 +122,7 @@ as text); pressed, the hand answered."
         (progn
           (agent-workspace-telegram-test-crew-raise "ken" "req-1" "wants to run npm test")
           (agent-workspace-telegram-test-voice--said "ken (reviewer) wants to run npm test")
-          (let* ((hand (seq-find (lambda (params) (plist-get params :reply_markup))
+          (let* ((hand (seq-find (lambda (params) (string-search "wants to run npm test" (plist-get params :text)))
                                  (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-voice--group (agent-workspace-telegram-test-crew-thread "ken"))))
                  (agent-workspace-telegram-test-voice--heard "yes, allow it"))
             (agent-workspace-telegram-test-voice--note :thread (agent-workspace-telegram-test-crew-thread "ken") :reply-to (plist-get hand :message_id))
@@ -143,7 +143,7 @@ note's message says why, nothing sent beside it; the hand still waits."
           (agent-workspace-telegram-test-crew-raise "ken" "req-1" "wants to run npm test")
           (agent-workspace-telegram-test-voice--said "ken (reviewer) wants to run npm test")
           (let* ((thread (agent-workspace-telegram-test-crew-thread "ken"))
-                 (hand (seq-find (lambda (params) (plist-get params :reply_markup))
+                 (hand (seq-find (lambda (params) (string-search "wants to run npm test" (plist-get params :text)))
                                  (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-voice--group thread)))
                  (agent-workspace-telegram-test-voice--heard "yes, allow it"))
             (agent-workspace-telegram-test-voice--note :thread thread :reply-to (plist-get hand :message_id))

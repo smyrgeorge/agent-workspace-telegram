@@ -1,8 +1,8 @@
 # Getting started
 
 Agent workspace Telegram brings an [Agent workspace](https://github.com/smyrgeorge/agent-workspace) crew to a Telegram
-group: a bot of yours, run by Emacs, through which the crew's agents reach you on your phone, each in a topic of its
-own. This page installs it, makes your bot and links a crew to a group.
+group: a bot of yours, run by Emacs, through which the crew's agents reach you on your phone, each in a topic you
+open. This page installs it, makes your bot and links a crew to a group.
 
 ## Requirements
 
@@ -61,7 +61,8 @@ Then, once:
    ([The bot](the-bot.md)).
 2. **A crew's group**, once per crew. In Telegram, make a group and turn its **Topics** on (its settings). In Emacs, in
    the crew's project, `M-x agent-workspace-telegram-crew-link`, then scan its QR code (or open its link), pick the group
-   and confirm the bot as its admin. Each agent gets a topic there ([A crew in a group](groups.md)).
+   and confirm the bot as its admin. Its lead gets a topic there; press **💬 Chat** on another agent's
+   message in **Agents** to open its own ([A crew in a group](groups.md)).
 
 With the mode on, the bot runs while a crew is open in this Emacs, and in one Emacs at a time ([When it
 runs](the-bot.md#when-it-runs)). Your presence (at Emacs or away) decides what reaches you by itself: tell the package where you keep it ([Your
@@ -69,7 +70,6 @@ presence](the-bot.md#your-presence)).
 
 What the group holds:
 
-- [A crew in a group](groups.md): a topic per agent, talking to it, its raised hands, its card and live message, a
-  thread on demand.
+- [A crew in a group](groups.md): talking to an agent, its raised hands, its thread, its card and live message.
 - [The crew's topics](topics.md): Agents, Monitors, Activity, Requests, Issues and Pulse.
 - [The bot](the-bot.md): its setup, how an agent's Markdown shows, your presence, its commands, the agent command.

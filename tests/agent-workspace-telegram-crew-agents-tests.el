@@ -49,10 +49,10 @@ apart), you here (its presence hook alone); its group not linked yet."
 
 (defmacro agent-workspace-telegram-test-agents-topic (&rest body)
   "BODY as `agent-workspace-telegram-test-agents-topic--crew', its group linked:
-each agent's message posted."
+each agent's message posted, no thread open."
   (declare (indent 0))
   `(agent-workspace-telegram-test-agents-topic--crew
-     (agent-workspace-telegram-test-crew-link)
+     (agent-workspace-telegram-groups--link "/proj/" agent-workspace-telegram-test-group nil)
      (agent-workspace-telegram-test-agents-topic--posted "ada" "ken")
      ,@body))
 
@@ -71,6 +71,12 @@ each agent's message posted."
   "Wait until each agent of NAMES has its message."
   (dolist (name names)
     (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-agents-topic--id name)) (format "%s's message" name))))
+
+(defun agent-workspace-telegram-test-agents-topic--threads (&rest names)
+  "Open the thread of each agent of NAMES, waited for."
+  (dolist (name names)
+    (agent-workspace-telegram-crew-topic (agent-workspace-telegram-test-crew-agent name) #'ignore)
+    (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-thread name)) (format "%s's thread" name))))
 
 (defun agent-workspace-telegram-test-agents-topic--posts ()
   "The messages posted in the Agents topic: their params, oldest first."
@@ -116,8 +122,7 @@ told, then the change (WHAT: state)."
 
 (ert-deftest agent-workspace-telegram-crew-agents/linked-a-topic-a-message-per-agent ()
   "Linked, you at Emacs: an Agents topic made with its icon, 🤖, both kept
-with the link, the icon not given again; the agents' own topics made with
-their colours, no icon. In it a message per agent, in the crew's order:
+with the link, the icon not given again; no topic for an agent. In it a message per agent, in the crew's order:
 its heading, its card's text, saying you're at Emacs; its card's buttons;
 no notification, nothing pinned. An agent changing meanwhile: no edit."
   (agent-workspace-telegram-test-agents-topic
@@ -125,12 +130,8 @@ no notification, nothing pinned. An agent changing meanwhile: no edit."
                    (list agent-workspace-telegram-test-agents-topic--icon)))
     (should (equal (plist-get (agent-workspace-telegram-group-agents "/proj/") :icon) agent-workspace-telegram-test-agents-topic--icon))
     (should (integerp (agent-workspace-telegram-test-agents-topic--thread)))
-    (let ((own (seq-remove (lambda (params) (member (plist-get params :name) '("Agents" "Monitors")))
-                           (agent-workspace-telegram-test-bot-calls-of "createForumTopic"))))
-      (should (equal (mapcar (lambda (params) (plist-get params :name)) own) '("ada · builder" "ken · reviewer")))
-      (should (seq-every-p (lambda (params) (and (plist-get params :icon_color)
-                                                 (not (plist-member params :icon_custom_emoji_id))))
-                           own)))
+    (should-not (seq-remove (lambda (params) (member (plist-get params :name) '("Agents" "Monitors")))
+                            (agent-workspace-telegram-test-bot-calls-of "createForumTopic")))
     (let ((posts (agent-workspace-telegram-test-agents-topic--posts)))
       (should (= (length posts) 2))
       (should (equal (mapcar (lambda (params) (plist-get params :message_id)) posts)
@@ -142,7 +143,7 @@ no notification, nothing pinned. An agent changing meanwhile: no edit."
         (should (equal (plist-get ada :parse_mode) "HTML"))
         (should (plist-get ada :disable_notification))
         (should (equal (agent-workspace-telegram-test-agents-topic--buttons ada)
-                       '((("💤 Sleep" . "card:sleep:ada"))
+                       '((("💬 Chat" . "card:chat:ada")) (("💤 Sleep" . "card:sleep:ada"))
                          (("↺ Reset" . "card:reset:ada")))))
         (should (string-prefix-p (concat (plist-get (agent-workspace-telegram-test-agents-topic--kept "ada") :text) "\n\n<i>not updated since")
                                  (plist-get ada :text))))
@@ -256,7 +257,7 @@ edits its own message alone; a change showing nothing new, no edit."
     (let ((ada (agent-workspace-telegram-test-agents-topic--edited "ada" 1)))
       (should (string-match-p "\\`🔵 <b>ada</b> · builder\n🪑 at the desk · just now\\'" (plist-get ada :text)))
       (should (equal (agent-workspace-telegram-test-agents-topic--buttons ada)
-                     '((("💤 Sleep" . "card:sleep:ada"))
+                     '((("💬 Chat" . "card:chat:ada")) (("💤 Sleep" . "card:sleep:ada"))
                        (("↺ Reset" . "card:reset:ada"))))))
     (agent-workspace-telegram-test-agents-topic--edited "ken" 1)
     (agent-workspace-telegram-test-agents-topic--set "ada" :state 'working :since (- (float-time) 300)
@@ -265,7 +266,7 @@ edits its own message alone; a change showing nothing new, no edit."
       (should (string-match-p "\\`🔵 <b>ada</b> · builder\n⚙️ working · 5m\n📋 proj-7 Fix the lexer\n📍 src/lexer.rs:120\\'"
                               (plist-get ada :text)))
       (should (equal (agent-workspace-telegram-test-agents-topic--buttons ada)
-                     '((("💤 Sleep" . "card:sleep:ada"))
+                     '((("💬 Chat" . "card:chat:ada")) (("💤 Sleep" . "card:sleep:ada"))
                        (("↺ Reset" . "card:reset:ada") ("⏹ Stop" . "card:stop:ada"))))))
     (run-hook-with-args 'agent-workspace-change-functions (agent-workspace-telegram-test-crew-agent "ada") 'activity)
     (agent-workspace-telegram-test-settle 0.5)
@@ -273,7 +274,7 @@ edits its own message alone; a change showing nothing new, no edit."
     (agent-workspace-telegram-test-agents-topic--set "ada" :worker t :loop t)
     (let ((ada (agent-workspace-telegram-test-agents-topic--edited "ada" 3)))
       (should (string-suffix-p "\n🔁 loop on" (plist-get ada :text)))
-      (should (equal (cadr (car (agent-workspace-telegram-test-agents-topic--buttons ada))) '("⏸ Loop off" . "card:loop-off:ada"))))
+      (should (equal (cadr (cadr (agent-workspace-telegram-test-agents-topic--buttons ada))) '("⏸ Loop off" . "card:loop-off:ada"))))
     (should (= (length (agent-workspace-telegram-test-agents-topic--edits "ken")) 1))
     (should (= (length (agent-workspace-telegram-test-agents-topic--posts)) 2))))
 
@@ -371,7 +372,7 @@ and buttons its new name's; a new role: edited."
       (should-not (agent-workspace-telegram-test-agents-topic--kept "ada"))
       (let ((edit (agent-workspace-telegram-test-agents-topic--edited "ava" 1)))
         (should (string-prefix-p "🔵 <b>ava</b> · builder\n" (plist-get edit :text)))
-        (should (equal (caar (agent-workspace-telegram-test-agents-topic--buttons edit)) '("💤 Sleep" . "card:sleep:ava"))))
+        (should (equal (caar (agent-workspace-telegram-test-agents-topic--buttons edit)) '("💬 Chat" . "card:chat:ava"))))
       (plist-put ada :role "lead")
       (run-hook-with-args 'agent-workspace-change-functions ada 'role)
       (should (string-prefix-p "🔵 <b>ava</b> · lead\n" (plist-get (agent-workspace-telegram-test-agents-topic--edited "ava" 2) :text))))))
@@ -381,6 +382,7 @@ and buttons its new name's; a new role: edited."
 left open. Back: the same messages brought up to date, their buttons
 back; nothing reopened."
   (agent-workspace-telegram-test-agents-topic
+    (agent-workspace-telegram-test-agents-topic--threads "ada" "ken")
     (let ((agents agent-workspace-telegram-test-crew-agents)
           (thread (agent-workspace-telegram-test-agents-topic--thread)))
       (setq agent-workspace-telegram-test-crew-agents nil)
@@ -390,7 +392,7 @@ back; nothing reopened."
         (should (string-match-p "\n\n<i>not updated since [0-9:]+: its crew is closed in Emacs</i>\\'" (plist-get ada :text)))
         (should-not (plist-get ada :reply_markup)))
       (agent-workspace-telegram-test-agents-topic--edited "ken" 1)
-      ;; Its agents' own topics closed, not it.
+      ;; Its agents' threads closed, not it.
       (agent-workspace-telegram-test-wait (lambda () (= (length (agent-workspace-telegram-test-bot-calls-of "closeForumTopic")) 2))
                            "the agents' topics closed")
       (agent-workspace-telegram-test-settle 0.1)
@@ -529,7 +531,7 @@ again with its icon, each agent's message posted there."
 
 (ert-deftest agent-workspace-telegram-crew-agents/refused-said-once-not-asked-again ()
   "Telegram refusing to make the Agents topic: said once in Emacs, nothing
-in General, not asked again with each change. An agent's topic made there
+in General, not asked again with each change. A lead's topic made there
 \(the bot may now): asked again, made, each agent's message posted."
   (agent-workspace-telegram-test-crew
     (let ((agent-workspace-telegram-test-presence-change-functions nil)
@@ -563,7 +565,7 @@ in General, not asked again with each change. An agent's topic made there
                                    (seq-remove (lambda (params) (plist-get params :message_thread_id))
                                                (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-agents-topic--group))))
               (setq agent-workspace-telegram-test-bot-replies nil)
-              (let ((eve (list :name "eve" :role "tester" :colour "green" :project "/proj/" :state 'waking)))
+              (let ((eve (list :name "eve" :role "lead" :colour "green" :project "/proj/" :state 'waking)))
                 (setq agent-workspace-telegram-test-crew-agents (append agent-workspace-telegram-test-crew-agents (list eve)))
                 (run-hook-with-args 'agent-workspace-change-functions eve 'created))
               (agent-workspace-telegram-test-agents-topic--posted "ada" "ken" "eve")
@@ -646,6 +648,7 @@ params, and its buttons' row as (LABEL . DATA)."
 what it did shows in the press's popup, nothing posted in the Agents
 topic nor the agent's. /status in its topic: its card, as before."
   (agent-workspace-telegram-test-agents-topic
+    (agent-workspace-telegram-test-agents-topic--threads "ada" "ken")
     (let ((ada (length (agent-workspace-telegram-test-agents-topic--in-topic "ada")))
           (ken (length (agent-workspace-telegram-test-agents-topic--in-topic "ken"))))
       (should (equal (agent-workspace-telegram-test-agents-topic--press "ken" "sleep") "ken is asleep now."))
@@ -670,10 +673,11 @@ topic nor the agent's. /status in its topic: its card, as before."
 
 (ert-deftest agent-workspace-telegram-crew-agents/its-question-asked-in-the-agent-s-topic ()
   "Reset on ada working, Sleep on ken asking you: asked first in the
-agent's own topic with its buttons, the popup saying so, nothing done
+agent's topic with its buttons, the popup saying so, nothing done
 yet nor posted in the Agents topic; Reset there: started again, said
 under it; Cancel: nothing."
   (agent-workspace-telegram-test-agents-topic
+    (agent-workspace-telegram-test-agents-topic--threads "ada" "ken")
     (agent-workspace-telegram-test-agents-topic--set "ada" :state 'working)
     (should (equal (agent-workspace-telegram-test-agents-topic--press "ada" "reset") "Asked in ada's topic."))
     (should-not (member '(restart "ada") agent-workspace-telegram-test-crew-done))
@@ -745,16 +749,16 @@ to that agent; anything else, how."
 (defmacro agent-workspace-telegram-test-agents-topic--threadless (names &rest body)
   "BODY with the stand-in crew's sessions
 \(`agent-workspace-telegram-test-crew-sessions': `ada-session', `ken-session',
-you away), the Agents topic on, each agent's message posted there; the agents of
-NAMES without a thread of their own."
+you away), the Agents topic on, each agent's message posted there; the threads
+of the agents of NAMES closed."
   (declare (indent 1))
   `(agent-workspace-telegram-test-crew-sessions
-     (cl-letf (((symbol-function 'agent-workspace-telegram-crew-thread-open-p)
-                (lambda (agent) (not (member (plist-get agent :name) ,names)))))
-       (let ((agent-workspace-telegram-crew-agents t))
-         (agent-workspace-telegram-crew-listing-catch-up 'agents)
-         (agent-workspace-telegram-test-agents-topic--posted "ada" "ken")
-         ,@body))))
+     (dolist (name ,names)
+       (agent-workspace-telegram-crew-close (agent-workspace-telegram-test-crew-agent name)))
+     (let ((agent-workspace-telegram-crew-agents t))
+       (agent-workspace-telegram-crew-listing-catch-up 'agents)
+       (agent-workspace-telegram-test-agents-topic--posted "ada" "ken")
+       ,@body)))
 
 (defun agent-workspace-telegram-test-agents-topic--turn (session text &optional stop)
   "A turn of SESSION's, not from Telegram: TEXT said, then its end (STOP
@@ -775,44 +779,44 @@ its stop reason, default end_turn)."
 
 (ert-deftest agent-workspace-telegram-crew-agents/without-a-thread-its-answer-on-its-message ()
   "Away, ada without a thread: a turn's answer on its message, in short,
-at its end, at once; nothing in its topic (no live message, no answer).
+at its end, at once; nothing sent (no live message, no answer).
 ken, with one: in its topic, its message without an answer. Cancelled:
 said under it. Its thread made (💬 Chat): the answer there in full,
 after its first line; its message without it."
   (agent-workspace-telegram-test-agents-topic--threadless '("ada")
-    (let* ((ada (agent-workspace-telegram-test-crew-agent "ada"))
-           (thread (agent-workspace-telegram-test-crew-thread "ada"))
-           (before (agent-workspace-telegram-test-agents-topic--said thread)))
+    (let ((ada (agent-workspace-telegram-test-crew-agent "ada"))
+          (sent (lambda () (seq-filter (lambda (text) (string-match-p "parser test\\|suite ran\\|working" text))
+                                       (agent-workspace-telegram-test-agents-topic--said nil)))))
       (agent-workspace-telegram-test-agents-topic--turn ada-session "Fixed the parser test: the lexer dropped its last token.\n\nWhat changed:\n- lexer.rs")
       (agent-workspace-telegram-test-agents-topic--shows "ada" " · just now\n\n💬 Fixed the parser test: the lexer dropped its last token\\.\\'")
       (agent-workspace-telegram-test-agents-topic--turn ken-session "Reviewed it.")
       (agent-workspace-telegram-test-wait (lambda () (member "Reviewed it." (agent-workspace-telegram-test-agents-topic--said (agent-workspace-telegram-test-crew-thread "ken"))))
                            "ken's answer in its topic")
       (agent-workspace-telegram-test-settle 0.2)
-      (should (equal (agent-workspace-telegram-test-agents-topic--said thread) before))
+      (should-not (funcall sent))
       (should-not (seq-some (lambda (params) (string-search "💬" (plist-get params :text))) (agent-workspace-telegram-test-agents-topic--edits "ken")))
       (agent-workspace-telegram-test-agents-topic--turn ada-session "Half the suite ran.\n\n200 passed so far." "cancelled")
       (agent-workspace-telegram-test-agents-topic--shows "ada" "\n\n💬 Half the suite ran\\.\n\nCancelled\\.\\'")
-      (should (equal (agent-workspace-telegram-test-agents-topic--said thread) before))
+      (should-not (funcall sent))
       ;; 💬 Chat: its thread made.
-      (agent-workspace-telegram-crew-topics--put "/proj/" "ada" nil)
       (agent-workspace-telegram-crew-topic ada #'ignore)
       (agent-workspace-telegram-test-wait (lambda () (let ((new (agent-workspace-telegram-test-crew-thread "ada")))
                                         (and new (member "Half the suite ran.\n\n200 passed so far.\n\nCancelled."
                                                          (agent-workspace-telegram-test-agents-topic--said new)))))
                            "the answer in full in its new thread")
       (should (equal (agent-workspace-telegram-test-agents-topic--said (agent-workspace-telegram-test-crew-thread "ada"))
-                     '("Write here to talk to ada (builder)." "Half the suite ran.\n\n200 passed so far.\n\nCancelled.")))
-      (agent-workspace-telegram-test-agents-topic--shows "ada" " · just now\\'"))))
+                     '("Write here to talk to ada (builder). Close the chat when you're done: this topic goes, ada back to its card in Agents."
+                       "Half the suite ran.\n\n200 passed so far.\n\nCancelled.")))
+      (agent-workspace-telegram-test-agents-topic--shows "ada" " · just now\n💬 <a [^>]+>its chat</a> is open\\'"))))
 
 (ert-deftest agent-workspace-telegram-crew-agents/without-a-thread-whatever-your-presence ()
   "ada without a thread, you at Emacs: a turn's answer kept, its message
 not edited; away, it shows. A turn you started from Telegram: answers
-where you wrote, its message as it was. Its thread reopened: the answer
-kept posted there in full, once."
+where you wrote, its message as it was. Its thread opened: the answer
+kept posted there in full, once, not as it's reopened."
   (agent-workspace-telegram-test-agents-topic--threadless '("ada")
     (let ((ada (agent-workspace-telegram-test-crew-agent "ada"))
-          (thread (agent-workspace-telegram-test-crew-thread "ada")))
+          (thread nil))
       (agent-workspace-telegram-test-presence-set 'here)
       (agent-workspace-telegram-crew-listing-catch-up 'agents)
       (agent-workspace-telegram-test-agents-topic--shows "ada" " · just now\n\n<i>not updated since [0-9:]+: you're at Emacs</i>\\'")
@@ -834,15 +838,14 @@ kept posted there in full, once."
                                                                      (string-search "Halfway." (plist-get params :text))))
                                                 (agent-workspace-telegram-test-bot-sent-to agent-workspace-telegram-test-agents-topic--group)))
                            "its answer in General")
-      (should-not (member "Halfway." (agent-workspace-telegram-test-agents-topic--said thread)))
       (agent-workspace-telegram-test-settle 0.2)
       (should (string-suffix-p "\n\n💬 Merged it." (plist-get (car (last (agent-workspace-telegram-test-agents-topic--edits "ada"))) :text)))
-      ;; 💬 Chat: its thread reopened.
-      (agent-workspace-telegram-crew-topics--close "/proj/" "ada")
+      ;; 💬 Chat: its thread made.
       (agent-workspace-telegram-crew-topic ada #'ignore)
+      (setq thread (agent-workspace-telegram-test-wait (lambda () (agent-workspace-telegram-test-crew-thread "ada")) "ada's thread"))
       (agent-workspace-telegram-test-wait (lambda () (member "Merged it.\n\nThe suite passed." (agent-workspace-telegram-test-agents-topic--said thread)))
                            "the answer in full in its thread")
-      (agent-workspace-telegram-test-agents-topic--shows "ada" " · just now\\'")
+      (agent-workspace-telegram-test-agents-topic--shows "ada" "is open\\'")
       (agent-workspace-telegram-crew-topic ada #'ignore)
       (agent-workspace-telegram-crew-topics--close "/proj/" "ada")
       (agent-workspace-telegram-crew-topic ada #'ignore)

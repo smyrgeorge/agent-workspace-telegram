@@ -74,7 +74,7 @@
 ;; until a turn ends at rest or a prompt not from Telegram (yours from Emacs)
 ;; starts one.  While the turn runs, a live message there says what it's doing,
 ;; deleted as its answer comes (agent-workspace-telegram-crew-live.el).  An
-;; agent without a thread of its own
+;; agent without a thread open
 ;; (`agent-workspace-telegram-crew-thread-open-p'): a turn not yours from
 ;; Telegram has no live message, its answer kept on its message in the Agents
 ;; topic instead, whatever your presence
@@ -129,8 +129,8 @@ while it works).")
 ;; A NEW TOPIC
 (defun agent-workspace-telegram-crew-talk--intro-h (agent chat thread)
   "AGENT's topic THREAD just made in CHAT: what it's for, its first line.
-A thread opened on demand: its own (agent-workspace-telegram-crew-threads.el)."
-  (when (agent-workspace-telegram-crew-own-topic-p agent)
+A lead's: a thread has its own (agent-workspace-telegram-crew-threads.el)."
+  (when (agent-workspace-telegram-crew-lead-p agent)
     (agent-workspace-telegram-bot-send (format "Write here to talk to %s (%s)." (agent-workspace-agent-name agent)
                                    (agent-workspace-role-text agent))
                            :chat chat :thread thread)))
@@ -372,7 +372,7 @@ no longer expected."
 (defun agent-workspace-telegram-crew-talk-answers-p (buffer)
   "Non-nil if BUFFER's turn answers you in Telegram:
 a crew agent's, its crew linked, the bot paired; yours from Telegram, or you
-away and its agent with a thread of its own
+away and its agent with a thread open
 \(`agent-workspace-telegram-crew-thread-open-p')."
   (when-let* ((agent (agent-workspace-telegram-crew--agent-of buffer)))
     (and (agent-workspace-telegram-bot-paired-p)
@@ -468,7 +468,7 @@ NOTE why it stopped (nil: it ended well): to you in its agent's topic, if you're
 away or it was yours from Telegram (a reply to your message).  Not yours from
 Telegram: SAID in short, a More button for the rest
 \(`agent-workspace-telegram-crew-forward-brief'), NOTE under it all the same;
-its agent without a thread of its own, on its message in the Agents topic
+its agent without a thread open, on its message in the Agents topic
 instead, whatever your presence.  Its live message deleted; the turn forgotten,
 but whether it was yours from Telegram
 \(`agent-workspace-telegram-crew--carried')."
